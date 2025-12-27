@@ -168,15 +168,15 @@ export default function Dashboard() {
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold shrink-0">3</div>
                 <div>
-                  <p className="font-medium">Create flocks</p>
-                  <p className="text-muted-foreground">Organize birds into groups</p>
+                  <p className="font-medium">Add individual birds</p>
+                  <p className="text-muted-foreground">Track each bird's details and history</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold shrink-0">4</div>
                 <div>
-                  <p className="font-medium">Add individual birds</p>
-                  <p className="text-muted-foreground">Track each bird's details and history</p>
+                  <p className="font-medium">Create flocks</p>
+                  <p className="text-muted-foreground">Organize birds into groups</p>
                 </div>
               </div>
             </CardContent>
