@@ -1,0 +1,1012 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.1"
+  }
+  public: {
+    Tables: {
+      bird_diary_entries: {
+        Row: {
+          bird_id: string
+          body_text: string | null
+          created_at: string | null
+          created_by_user_id: string
+          entry_date: string
+          farm_id: string
+          id: string
+          title: string | null
+          updated_at: string | null
+          visibility: string
+        }
+        Insert: {
+          bird_id: string
+          body_text?: string | null
+          created_at?: string | null
+          created_by_user_id: string
+          entry_date: string
+          farm_id: string
+          id?: string
+          title?: string | null
+          updated_at?: string | null
+          visibility?: string
+        }
+        Update: {
+          bird_id?: string
+          body_text?: string | null
+          created_at?: string | null
+          created_by_user_id?: string
+          entry_date?: string
+          farm_id?: string
+          id?: string
+          title?: string | null
+          updated_at?: string | null
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bird_diary_entries_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_diary_entries_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bird_diary_media: {
+        Row: {
+          bird_id: string
+          created_at: string | null
+          diary_entry_id: string
+          farm_id: string
+          id: string
+          media_type: string
+          storage_url_or_link: string
+        }
+        Insert: {
+          bird_id: string
+          created_at?: string | null
+          diary_entry_id: string
+          farm_id: string
+          id?: string
+          media_type: string
+          storage_url_or_link: string
+        }
+        Update: {
+          bird_id?: string
+          created_at?: string | null
+          diary_entry_id?: string
+          farm_id?: string
+          id?: string
+          media_type?: string
+          storage_url_or_link?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bird_diary_media_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_diary_media_diary_entry_id_fkey"
+            columns: ["diary_entry_id"]
+            isOneToOne: false
+            referencedRelation: "bird_diary_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_diary_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bird_gallery_media: {
+        Row: {
+          bird_id: string
+          created_at: string | null
+          farm_id: string
+          id: string
+          media_type: string
+          source_context: string | null
+          storage_url_or_link: string
+          uploaded_by_user_id: string
+        }
+        Insert: {
+          bird_id: string
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          media_type: string
+          source_context?: string | null
+          storage_url_or_link: string
+          uploaded_by_user_id: string
+        }
+        Update: {
+          bird_id?: string
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          media_type?: string
+          source_context?: string | null
+          storage_url_or_link?: string
+          uploaded_by_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bird_gallery_media_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_gallery_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bird_profile_media: {
+        Row: {
+          bird_id: string
+          created_at: string | null
+          farm_id: string
+          id: string
+          is_primary: boolean
+          media_type: string
+          sort_order: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Insert: {
+          bird_id: string
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          is_primary?: boolean
+          media_type?: string
+          sort_order?: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Update: {
+          bird_id?: string
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          is_primary?: boolean
+          media_type?: string
+          sort_order?: number
+          storage_url?: string
+          uploaded_by_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bird_profile_media_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_profile_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cartons: {
+        Row: {
+          capacity_eggs: number
+          carton_number: string
+          created_at: string | null
+          farm_id: string
+          id: string
+          location_description: string | null
+          status: string
+          updated_at: string | null
+        }
+        Insert: {
+          capacity_eggs: number
+          carton_number: string
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          location_description?: string | null
+          status?: string
+          updated_at?: string | null
+        }
+        Update: {
+          capacity_eggs?: number
+          carton_number?: string
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          location_description?: string | null
+          status?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cartons_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      farm_birds: {
+        Row: {
+          avg_egg_weight_g: number | null
+          carcass_weight_kg: number | null
+          color_description: string | null
+          created_at: string | null
+          created_by_user_id: string
+          current_status: string
+          current_weight_kg: number | null
+          display_name: string | null
+          disposal_reason: string | null
+          eggs_this_cycle: number | null
+          eggs_total_lifetime: number | null
+          farm_breed_id: string
+          farm_id: string
+          flagged_for_culling: boolean | null
+          flock_id: string | null
+          growth_rate_notes: string | null
+          hatch_date: string | null
+          hatch_source_details: string | null
+          hatch_source_type: string | null
+          health_status: string | null
+          id: string
+          is_archived: boolean | null
+          is_layer: boolean
+          last_egg_date: string | null
+          last_health_check_date: string | null
+          last_health_note: string | null
+          last_treatment_date: string | null
+          last_weighed_date: string | null
+          lay_status: string | null
+          leg_band_id: string | null
+          local_bird_id: string
+          location_id: string | null
+          notes: string | null
+          pedigree_dam_bird_id: string | null
+          pedigree_sire_bird_id: string | null
+          purchase_date: string | null
+          purchase_price: number | null
+          sale_date: string | null
+          sale_price: number | null
+          sex: string
+          species_group: string
+          status_date: string | null
+          target_use: string | null
+          updated_at: string | null
+          vaccination_status: string | null
+        }
+        Insert: {
+          avg_egg_weight_g?: number | null
+          carcass_weight_kg?: number | null
+          color_description?: string | null
+          created_at?: string | null
+          created_by_user_id: string
+          current_status?: string
+          current_weight_kg?: number | null
+          display_name?: string | null
+          disposal_reason?: string | null
+          eggs_this_cycle?: number | null
+          eggs_total_lifetime?: number | null
+          farm_breed_id: string
+          farm_id: string
+          flagged_for_culling?: boolean | null
+          flock_id?: string | null
+          growth_rate_notes?: string | null
+          hatch_date?: string | null
+          hatch_source_details?: string | null
+          hatch_source_type?: string | null
+          health_status?: string | null
+          id?: string
+          is_archived?: boolean | null
+          is_layer?: boolean
+          last_egg_date?: string | null
+          last_health_check_date?: string | null
+          last_health_note?: string | null
+          last_treatment_date?: string | null
+          last_weighed_date?: string | null
+          lay_status?: string | null
+          leg_band_id?: string | null
+          local_bird_id: string
+          location_id?: string | null
+          notes?: string | null
+          pedigree_dam_bird_id?: string | null
+          pedigree_sire_bird_id?: string | null
+          purchase_date?: string | null
+          purchase_price?: number | null
+          sale_date?: string | null
+          sale_price?: number | null
+          sex: string
+          species_group: string
+          status_date?: string | null
+          target_use?: string | null
+          updated_at?: string | null
+          vaccination_status?: string | null
+        }
+        Update: {
+          avg_egg_weight_g?: number | null
+          carcass_weight_kg?: number | null
+          color_description?: string | null
+          created_at?: string | null
+          created_by_user_id?: string
+          current_status?: string
+          current_weight_kg?: number | null
+          display_name?: string | null
+          disposal_reason?: string | null
+          eggs_this_cycle?: number | null
+          eggs_total_lifetime?: number | null
+          farm_breed_id?: string
+          farm_id?: string
+          flagged_for_culling?: boolean | null
+          flock_id?: string | null
+          growth_rate_notes?: string | null
+          hatch_date?: string | null
+          hatch_source_details?: string | null
+          hatch_source_type?: string | null
+          health_status?: string | null
+          id?: string
+          is_archived?: boolean | null
+          is_layer?: boolean
+          last_egg_date?: string | null
+          last_health_check_date?: string | null
+          last_health_note?: string | null
+          last_treatment_date?: string | null
+          last_weighed_date?: string | null
+          lay_status?: string | null
+          leg_band_id?: string | null
+          local_bird_id?: string
+          location_id?: string | null
+          notes?: string | null
+          pedigree_dam_bird_id?: string | null
+          pedigree_sire_bird_id?: string | null
+          purchase_date?: string | null
+          purchase_price?: number | null
+          sale_date?: string | null
+          sale_price?: number | null
+          sex?: string
+          species_group?: string
+          status_date?: string | null
+          target_use?: string | null
+          updated_at?: string | null
+          vaccination_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_birds_farm_breed_id_fkey"
+            columns: ["farm_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_birds_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_birds_flock_id_fkey"
+            columns: ["flock_id"]
+            isOneToOne: false
+            referencedRelation: "flocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_birds_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_birds_pedigree_dam_bird_id_fkey"
+            columns: ["pedigree_dam_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_birds_pedigree_sire_bird_id_fkey"
+            columns: ["pedigree_sire_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      farm_breeds: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          global_breed_id: string | null
+          id: string
+          is_custom: boolean
+          local_name: string | null
+          notes: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          global_breed_id?: string | null
+          id?: string
+          is_custom?: boolean
+          local_name?: string | null
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          global_breed_id?: string | null
+          id?: string
+          is_custom?: boolean
+          local_name?: string | null
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_breeds_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_breeds_global_breed_id_fkey"
+            columns: ["global_breed_id"]
+            isOneToOne: false
+            referencedRelation: "global_breeds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      farms: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          farm_name: string
+          id: string
+          location: string | null
+          owner_user_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          farm_name: string
+          id?: string
+          location?: string | null
+          owner_user_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          farm_name?: string
+          id?: string
+          location?: string | null
+          owner_user_id?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      flocks: {
+        Row: {
+          created_at: string | null
+          created_by_user_id: string
+          farm_id: string
+          housing_id: string | null
+          id: string
+          name: string
+          notes: string | null
+          primary_species_group: string | null
+          purpose: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          created_by_user_id: string
+          farm_id: string
+          housing_id?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          primary_species_group?: string | null
+          purpose?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          created_by_user_id?: string
+          farm_id?: string
+          housing_id?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          primary_species_group?: string | null
+          purpose?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flocks_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flocks_housing_id_fkey"
+            columns: ["housing_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      global_breeds: {
+        Row: {
+          age_at_first_lay_weeks: number | null
+          avg_female_weight_kg: number | null
+          avg_male_weight_kg: number | null
+          avg_user_rating_hardiness: number | null
+          avg_user_rating_productivity: number | null
+          avg_user_rating_temperament: number | null
+          beginner_friendly: boolean | null
+          body_shape_notes: string | null
+          broodiness_tendency: string | null
+          child_friendly: boolean | null
+          cold_tolerance: string | null
+          common_behavior_problems: string | null
+          common_name: string
+          confinement_tolerance: string | null
+          conservation_status: string | null
+          created_at: string | null
+          default_tags: string | null
+          diet_notes: string | null
+          egg_production_category: string | null
+          egg_shell_color: string | null
+          egg_size: string | null
+          eggs_per_year_estimate: number | null
+          enrichment_requirements: string | null
+          fertility_tendency: string | null
+          flight_ability: string | null
+          foraging_ability: string | null
+          general_hardiness: string | null
+          growth_rate_category: string | null
+          hatchability_tendency: string | null
+          heat_tolerance: string | null
+          humidity_sensitivity: string | null
+          id: string
+          ideal_climate_notes: string | null
+          ideal_male_to_female_ratio: string | null
+          image_url: string | null
+          incubation_period_days: number | null
+          known_health_issues: string | null
+          noise_level: string | null
+          origin_region: string | null
+          parenting_behavior: string | null
+          primary_purpose: string | null
+          recognized_color_varieties: string | null
+          recommended_min_space_sqft_per_bird: number | null
+          registry_standard: string | null
+          scientific_name: string | null
+          species_group: string
+          standard_size_class: string | null
+          strain_type: string | null
+          temperament_summary: string | null
+          tips_count: number | null
+          typical_processing_age_weeks: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          age_at_first_lay_weeks?: number | null
+          avg_female_weight_kg?: number | null
+          avg_male_weight_kg?: number | null
+          avg_user_rating_hardiness?: number | null
+          avg_user_rating_productivity?: number | null
+          avg_user_rating_temperament?: number | null
+          beginner_friendly?: boolean | null
+          body_shape_notes?: string | null
+          broodiness_tendency?: string | null
+          child_friendly?: boolean | null
+          cold_tolerance?: string | null
+          common_behavior_problems?: string | null
+          common_name: string
+          confinement_tolerance?: string | null
+          conservation_status?: string | null
+          created_at?: string | null
+          default_tags?: string | null
+          diet_notes?: string | null
+          egg_production_category?: string | null
+          egg_shell_color?: string | null
+          egg_size?: string | null
+          eggs_per_year_estimate?: number | null
+          enrichment_requirements?: string | null
+          fertility_tendency?: string | null
+          flight_ability?: string | null
+          foraging_ability?: string | null
+          general_hardiness?: string | null
+          growth_rate_category?: string | null
+          hatchability_tendency?: string | null
+          heat_tolerance?: string | null
+          humidity_sensitivity?: string | null
+          id?: string
+          ideal_climate_notes?: string | null
+          ideal_male_to_female_ratio?: string | null
+          image_url?: string | null
+          incubation_period_days?: number | null
+          known_health_issues?: string | null
+          noise_level?: string | null
+          origin_region?: string | null
+          parenting_behavior?: string | null
+          primary_purpose?: string | null
+          recognized_color_varieties?: string | null
+          recommended_min_space_sqft_per_bird?: number | null
+          registry_standard?: string | null
+          scientific_name?: string | null
+          species_group: string
+          standard_size_class?: string | null
+          strain_type?: string | null
+          temperament_summary?: string | null
+          tips_count?: number | null
+          typical_processing_age_weeks?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          age_at_first_lay_weeks?: number | null
+          avg_female_weight_kg?: number | null
+          avg_male_weight_kg?: number | null
+          avg_user_rating_hardiness?: number | null
+          avg_user_rating_productivity?: number | null
+          avg_user_rating_temperament?: number | null
+          beginner_friendly?: boolean | null
+          body_shape_notes?: string | null
+          broodiness_tendency?: string | null
+          child_friendly?: boolean | null
+          cold_tolerance?: string | null
+          common_behavior_problems?: string | null
+          common_name?: string
+          confinement_tolerance?: string | null
+          conservation_status?: string | null
+          created_at?: string | null
+          default_tags?: string | null
+          diet_notes?: string | null
+          egg_production_category?: string | null
+          egg_shell_color?: string | null
+          egg_size?: string | null
+          eggs_per_year_estimate?: number | null
+          enrichment_requirements?: string | null
+          fertility_tendency?: string | null
+          flight_ability?: string | null
+          foraging_ability?: string | null
+          general_hardiness?: string | null
+          growth_rate_category?: string | null
+          hatchability_tendency?: string | null
+          heat_tolerance?: string | null
+          humidity_sensitivity?: string | null
+          id?: string
+          ideal_climate_notes?: string | null
+          ideal_male_to_female_ratio?: string | null
+          image_url?: string | null
+          incubation_period_days?: number | null
+          known_health_issues?: string | null
+          noise_level?: string | null
+          origin_region?: string | null
+          parenting_behavior?: string | null
+          primary_purpose?: string | null
+          recognized_color_varieties?: string | null
+          recommended_min_space_sqft_per_bird?: number | null
+          registry_standard?: string | null
+          scientific_name?: string | null
+          species_group?: string
+          standard_size_class?: string | null
+          strain_type?: string | null
+          temperament_summary?: string | null
+          tips_count?: number | null
+          typical_processing_age_weeks?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      housing: {
+        Row: {
+          capacity_notes: string | null
+          created_at: string | null
+          created_by_user_id: string
+          current_status: string
+          farm_id: string
+          id: string
+          location_description: string | null
+          name: string
+          notes: string | null
+          type: string
+          updated_at: string | null
+        }
+        Insert: {
+          capacity_notes?: string | null
+          created_at?: string | null
+          created_by_user_id: string
+          current_status?: string
+          farm_id: string
+          id?: string
+          location_description?: string | null
+          name: string
+          notes?: string | null
+          type: string
+          updated_at?: string | null
+        }
+        Update: {
+          capacity_notes?: string | null
+          created_at?: string | null
+          created_by_user_id?: string
+          current_status?: string
+          farm_id?: string
+          id?: string
+          location_description?: string | null
+          name?: string
+          notes?: string | null
+          type?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "housing_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nesting_boxes: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          housing_id: string
+          id: string
+          is_active: boolean
+          location_description: string | null
+          name_or_number: string
+          notes: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          housing_id: string
+          id?: string
+          is_active?: boolean
+          location_description?: string | null
+          name_or_number: string
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          housing_id?: string
+          id?: string
+          is_active?: boolean
+          location_description?: string | null
+          name_or_number?: string
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nesting_boxes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nesting_boxes_housing_id_fkey"
+            columns: ["housing_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string | null
+          email: string
+          full_name: string | null
+          id: string
+          updated_at: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string | null
+          email: string
+          full_name?: string | null
+          id: string
+          updated_at?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string | null
+          email?: string
+          full_name?: string | null
+          id?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      user_owns_farm: { Args: { farm_id: string }; Returns: boolean }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

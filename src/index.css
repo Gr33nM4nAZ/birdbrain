@@ -2,95 +2,128 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
+/* BirdBrain Design System - Warm & Rustic Theme
+   All colors MUST be HSL.
 */
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Warm cream background */
+    --background: 40 33% 96%;
+    --foreground: 25 30% 15%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    /* Cards with subtle warmth */
+    --card: 40 40% 98%;
+    --card-foreground: 25 30% 15%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover: 40 40% 98%;
+    --popover-foreground: 25 30% 15%;
 
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
+    /* Forest green primary (from logo) */
+    --primary: 145 45% 28%;
+    --primary-foreground: 40 40% 98%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    /* Warm brown secondary */
+    --secondary: 30 25% 88%;
+    --secondary-foreground: 25 30% 20%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    /* Muted earthy tones */
+    --muted: 35 20% 92%;
+    --muted-foreground: 25 15% 45%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    /* Terracotta accent */
+    --accent: 18 60% 55%;
+    --accent-foreground: 40 40% 98%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    /* Rusty red for destructive */
+    --destructive: 0 65% 45%;
+    --destructive-foreground: 40 40% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
+    /* Warm borders */
+    --border: 30 20% 85%;
+    --input: 30 20% 85%;
+    --ring: 145 45% 28%;
 
     --radius: 0.5rem;
 
-    --sidebar-background: 0 0% 98%;
+    /* Sidebar with wood-like warmth */
+    --sidebar-background: 30 25% 22%;
+    --sidebar-foreground: 40 30% 92%;
+    --sidebar-primary: 145 50% 40%;
+    --sidebar-primary-foreground: 40 40% 98%;
+    --sidebar-accent: 30 30% 30%;
+    --sidebar-accent-foreground: 40 30% 92%;
+    --sidebar-border: 30 20% 28%;
+    --sidebar-ring: 145 45% 35%;
 
-    --sidebar-foreground: 240 5.3% 26.1%;
+    /* Custom colors for farm theme */
+    --farm-green: 145 45% 28%;
+    --farm-green-light: 145 40% 45%;
+    --farm-brown: 25 30% 35%;
+    --farm-brown-light: 30 25% 60%;
+    --farm-cream: 40 33% 96%;
+    --farm-terracotta: 18 60% 55%;
+    --farm-gold: 42 75% 55%;
+    --farm-sage: 100 20% 70%;
 
-    --sidebar-primary: 240 5.9% 10%;
-
-    --sidebar-primary-foreground: 0 0% 98%;
-
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Status colors */
+    --status-active: 145 45% 35%;
+    --status-warning: 42 85% 55%;
+    --status-danger: 0 65% 50%;
+    --status-info: 200 60% 50%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    --background: 25 25% 10%;
+    --foreground: 40 30% 92%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 25 20% 14%;
+    --card-foreground: 40 30% 92%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 25 20% 14%;
+    --popover-foreground: 40 30% 92%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary: 145 50% 40%;
+    --primary-foreground: 25 25% 10%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 30 20% 20%;
+    --secondary-foreground: 40 30% 92%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 25 15% 18%;
+    --muted-foreground: 35 15% 60%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 18 55% 50%;
+    --accent-foreground: 40 40% 98%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 55% 40%;
+    --destructive-foreground: 40 40% 98%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --border: 25 15% 22%;
+    --input: 25 15% 22%;
+    --ring: 145 50% 40%;
+
+    --sidebar-background: 25 25% 8%;
+    --sidebar-foreground: 40 30% 92%;
+    --sidebar-primary: 145 50% 45%;
+    --sidebar-primary-foreground: 25 25% 10%;
+    --sidebar-accent: 25 20% 14%;
+    --sidebar-accent-foreground: 40 30% 92%;
+    --sidebar-border: 25 15% 18%;
+    --sidebar-ring: 145 50% 45%;
+
+    --farm-green: 145 50% 40%;
+    --farm-green-light: 145 45% 55%;
+    --farm-brown: 30 25% 50%;
+    --farm-brown-light: 30 20% 65%;
+    --farm-cream: 40 25% 20%;
+    --farm-terracotta: 18 55% 50%;
+    --farm-gold: 42 70% 50%;
+    --farm-sage: 100 15% 50%;
+
+    --status-active: 145 50% 45%;
+    --status-warning: 42 80% 50%;
+    --status-danger: 0 60% 50%;
+    --status-info: 200 55% 55%;
   }
 }
 
@@ -100,6 +133,32 @@ All colors MUST be HSL.
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading font-semibold tracking-tight;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Rustic texture overlay */
+  .rustic-texture {
+    background-image: 
+      linear-gradient(135deg, hsl(var(--farm-cream)) 0%, hsl(var(--background)) 100%),
+      url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  }
+
+  /* Warm shadow for cards */
+  .shadow-warm {
+    box-shadow: 0 4px 20px -4px hsl(25 30% 20% / 0.1), 0 2px 8px -2px hsl(25 30% 20% / 0.05);
+  }
+
+  .shadow-warm-lg {
+    box-shadow: 0 10px 40px -10px hsl(25 30% 20% / 0.15), 0 4px 16px -4px hsl(25 30% 20% / 0.08);
   }
 }

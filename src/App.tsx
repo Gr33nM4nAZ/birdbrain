@@ -3,7 +3,18 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Index from "./pages/Index";
+import { AuthProvider } from "@/hooks/useAuth";
+import { FarmProvider } from "@/hooks/useFarm";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+import Auth from "./pages/Auth";
+import Dashboard from "./pages/Dashboard";
+import Farms from "./pages/Farms";
+import Birds from "./pages/Birds";
+import Breeds from "./pages/Breeds";
+import Flocks from "./pages/Flocks";
+import Housing from "./pages/Housing";
+import NestingBoxes from "./pages/NestingBoxes";
+import Cartons from "./pages/Cartons";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -11,15 +22,26 @@ const queryClient = new QueryClient();
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
+      <AuthProvider>
+        <FarmProvider>
+          <Toaster />
+          <Sonner />
+          <BrowserRouter>
+            <Routes>
+              <Route path="/auth" element={<Auth />} />
+              <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
+              <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
+              <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
+              <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
+              <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
+              <Route path="/nesting-boxes" element={<ProtectedRoute><NestingBoxes /></ProtectedRoute>} />
+              <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </BrowserRouter>
+        </FarmProvider>
+      </AuthProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );
