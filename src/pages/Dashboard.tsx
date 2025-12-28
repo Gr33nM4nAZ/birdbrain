@@ -4,7 +4,7 @@ import { useFarm } from '@/hooks/useFarm';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Bird, Building2, Users, Layers, Plus, ArrowRight } from 'lucide-react';
+import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 
 interface DashboardStats {
@@ -12,6 +12,22 @@ interface DashboardStats {
   totalFlocks: number;
   totalHousing: number;
   totalBreeds: number;
+}
+
+interface GettingStartedStep {
+  step: number;
+  title: string;
+  description: string;
+  href: string;
+  isComplete: boolean;
+  icon: React.ElementType;
+}
+
+interface QuickAction {
+  label: string;
+  href: string;
+  icon: React.ElementType;
+  priority: number;
 }
 
 export default function Dashboard() {
@@ -49,6 +65,89 @@ export default function Dashboard() {
 
     fetchStats();
   }, [currentFarm]);
+
+  const isOnboardingComplete = 
+    stats.totalBreeds >= 1 && 
+    stats.totalBirds >= 1 && 
+    stats.totalFlocks >= 1 && 
+    stats.totalHousing >= 1;
+
+  const gettingStartedSteps: GettingStartedStep[] = [
+    { 
+      step: 1, 
+      title: 'Add breeds to your farm', 
+      description: 'Browse the catalog and add breeds you raise',
+      href: '/breeds',
+      isComplete: stats.totalBreeds >= 1,
+      icon: Layers
+    },
+    { 
+      step: 2, 
+      title: 'Set up housing structures', 
+      description: 'Create coops, pens, and other enclosures',
+      href: '/housing',
+      isComplete: stats.totalHousing >= 1,
+      icon: Building2
+    },
+    { 
+      step: 3, 
+      title: 'Add individual birds', 
+      description: 'Track each bird\'s details and history',
+      href: '/birds/new',
+      isComplete: stats.totalBirds >= 1,
+      icon: Bird
+    },
+    { 
+      step: 4, 
+      title: 'Create flocks', 
+      description: 'Organize birds into groups',
+      href: '/flocks',
+      isComplete: stats.totalFlocks >= 1,
+      icon: Users
+    }
+  ];
+
+  const completedSteps = gettingStartedSteps.filter(s => s.isComplete).length;
+
+  // Smart quick actions - prioritize based on what's missing or what user does most
+  const getSmartQuickActions = (): QuickAction[] => {
+    const actions: QuickAction[] = [
+      { 
+        label: 'Add New Bird', 
+        href: '/birds/new', 
+        icon: Bird, 
+        priority: stats.totalBreeds > 0 && stats.totalHousing > 0 ? stats.totalBirds + 10 : 0 
+      },
+      { 
+        label: 'Add Breeds', 
+        href: '/breeds', 
+        icon: Layers, 
+        priority: stats.totalBreeds === 0 ? 100 : stats.totalBreeds 
+      },
+      { 
+        label: 'Create Flock', 
+        href: '/flocks', 
+        icon: Users, 
+        priority: stats.totalBirds > 0 ? stats.totalFlocks + 5 : 0 
+      },
+      { 
+        label: 'Add Housing', 
+        href: '/housing', 
+        icon: Building2, 
+        priority: stats.totalBreeds > 0 && stats.totalHousing === 0 ? 90 : stats.totalHousing 
+      },
+      { 
+        label: 'Collect Eggs', 
+        href: '/cartons', 
+        icon: Egg, 
+        priority: stats.totalBirds > 0 ? 50 : 0 
+      },
+    ];
+
+    return actions.sort((a, b) => b.priority - a.priority).slice(0, 3);
+  };
+
+  const quickActions = getSmartQuickActions();
 
   const statCards = [
     { title: 'Total Birds', value: stats.totalBirds, icon: Bird, href: '/birds', color: 'text-farm-green' },
@@ -95,6 +194,69 @@ export default function Dashboard() {
           </p>
         </div>
 
+        {/* Getting Started Section - Show at top until onboarding is complete */}
+        {!isOnboardingComplete && (
+          <Card className="shadow-warm border-primary/20 bg-gradient-to-r from-primary/5 to-transparent">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="font-heading flex items-center gap-2">
+                    🎯 Getting Started
+                  </CardTitle>
+                  <CardDescription>
+                    Complete these steps to set up your farm ({completedSteps} of 4 complete)
+                  </CardDescription>
+                </div>
+                <div className="text-sm font-medium text-primary">
+                  {Math.round((completedSteps / 4) * 100)}% complete
+                </div>
+              </div>
+              {/* Progress bar */}
+              <div className="w-full h-2 bg-muted rounded-full overflow-hidden mt-2">
+                <div 
+                  className="h-full bg-primary transition-all duration-500 ease-out rounded-full"
+                  style={{ width: `${(completedSteps / 4) * 100}%` }}
+                />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {gettingStartedSteps.map((step) => (
+                  <Link
+                    key={step.step}
+                    to={step.href}
+                    className={`group flex items-start gap-3 p-3 rounded-lg border transition-all hover:shadow-md ${
+                      step.isComplete 
+                        ? 'bg-farm-green/10 border-farm-green/30 hover:bg-farm-green/15' 
+                        : 'bg-card border-border hover:border-primary/50 hover:bg-accent/50'
+                    }`}
+                  >
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 transition-colors ${
+                      step.isComplete 
+                        ? 'bg-farm-green text-white' 
+                        : 'bg-primary text-primary-foreground group-hover:bg-primary/90'
+                    }`}>
+                      {step.isComplete ? <Check className="h-4 w-4" /> : step.step}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`font-medium text-sm ${step.isComplete ? 'text-farm-green' : 'text-foreground'}`}>
+                        {step.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground line-clamp-2">
+                        {step.description}
+                      </p>
+                    </div>
+                    <ArrowRight className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1 ${
+                      step.isComplete ? 'text-farm-green' : 'text-muted-foreground group-hover:text-primary'
+                    }`} />
+                  </Link>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Stats Cards */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {statCards.map((stat) => (
             <Card key={stat.title} className="shadow-warm hover:shadow-warm-lg transition-shadow">
@@ -117,71 +279,23 @@ export default function Dashboard() {
           ))}
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card className="shadow-warm">
-            <CardHeader>
-              <CardTitle className="font-heading">Quick Actions</CardTitle>
-              <CardDescription>Common tasks for your farm</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button asChild variant="outline" className="w-full justify-start">
-                <Link to="/birds/new">
-                  <Bird className="h-4 w-4 mr-2" />
-                  Add New Bird
+        {/* Quick Actions - Smart ordering */}
+        <Card className="shadow-warm">
+          <CardHeader>
+            <CardTitle className="font-heading">Quick Actions</CardTitle>
+            <CardDescription>Common duties for your farm</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {quickActions.map((action) => (
+              <Button key={action.label} asChild variant="outline" className="w-full justify-start">
+                <Link to={action.href}>
+                  <action.icon className="h-4 w-4 mr-2" />
+                  {action.label}
                 </Link>
               </Button>
-              <Button asChild variant="outline" className="w-full justify-start">
-                <Link to="/flocks/new">
-                  <Users className="h-4 w-4 mr-2" />
-                  Create Flock
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="w-full justify-start">
-                <Link to="/housing/new">
-                  <Building2 className="h-4 w-4 mr-2" />
-                  Add Housing
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card className="shadow-warm">
-            <CardHeader>
-              <CardTitle className="font-heading">Getting Started</CardTitle>
-              <CardDescription>Set up your farm step by step</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold shrink-0">1</div>
-                <div>
-                  <p className="font-medium">Add breeds to your farm</p>
-                  <p className="text-muted-foreground">Browse the catalog and add breeds you raise</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold shrink-0">2</div>
-                <div>
-                  <p className="font-medium">Set up housing structures</p>
-                  <p className="text-muted-foreground">Create coops, pens, and other enclosures</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold shrink-0">3</div>
-                <div>
-                  <p className="font-medium">Add individual birds</p>
-                  <p className="text-muted-foreground">Track each bird's details and history</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold shrink-0">4</div>
-                <div>
-                  <p className="font-medium">Create flocks</p>
-                  <p className="text-muted-foreground">Organize birds into groups</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            ))}
+          </CardContent>
+        </Card>
       </div>
     </AppLayout>
   );
