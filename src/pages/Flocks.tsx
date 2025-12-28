@@ -23,7 +23,7 @@ interface Housing {
 interface FarmBird {
   id: string;
   display_name: string | null;
-  local_bird_id: string;
+  leg_band_id: string | null;
   flock_id: string | null;
 }
 
@@ -97,10 +97,10 @@ export default function Flocks() {
     if (!currentFarm) return;
     const { data } = await supabase
       .from('farm_birds')
-      .select('id, display_name, local_bird_id, flock_id')
+      .select('id, display_name, leg_band_id, flock_id')
       .eq('farm_id', currentFarm.id)
       .is('flock_id', null)
-      .order('local_bird_id');
+      .order('display_name');
     setUnassignedBirds(data || []);
   };
 
@@ -251,7 +251,7 @@ export default function Flocks() {
                             onCheckedChange={() => toggleBirdSelection(bird.id)}
                           />
                           <label htmlFor={bird.id} className="text-sm cursor-pointer">
-                            {bird.display_name || bird.local_bird_id}
+                            {bird.display_name || bird.leg_band_id || 'Unnamed Bird'}
                           </label>
                         </div>
                       ))}

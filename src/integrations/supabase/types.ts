@@ -343,6 +343,7 @@ export type Database = {
       farm_birds: {
         Row: {
           avg_egg_weight_g: number | null
+          band_color: string | null
           carcass_weight_kg: number | null
           color_description: string | null
           created_at: string | null
@@ -372,7 +373,6 @@ export type Database = {
           last_weighed_date: string | null
           lay_status: string | null
           leg_band_id: string | null
-          local_bird_id: string
           location_id: string | null
           notes: string | null
           pedigree_dam_bird_id: string | null
@@ -390,6 +390,7 @@ export type Database = {
         }
         Insert: {
           avg_egg_weight_g?: number | null
+          band_color?: string | null
           carcass_weight_kg?: number | null
           color_description?: string | null
           created_at?: string | null
@@ -419,7 +420,6 @@ export type Database = {
           last_weighed_date?: string | null
           lay_status?: string | null
           leg_band_id?: string | null
-          local_bird_id: string
           location_id?: string | null
           notes?: string | null
           pedigree_dam_bird_id?: string | null
@@ -437,6 +437,7 @@ export type Database = {
         }
         Update: {
           avg_egg_weight_g?: number | null
+          band_color?: string | null
           carcass_weight_kg?: number | null
           color_description?: string | null
           created_at?: string | null
@@ -466,7 +467,6 @@ export type Database = {
           last_weighed_date?: string | null
           lay_status?: string | null
           leg_band_id?: string | null
-          local_bird_id?: string
           location_id?: string | null
           notes?: string | null
           pedigree_dam_bird_id?: string | null

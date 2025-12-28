@@ -35,7 +35,7 @@ export default function Birds() {
 
   const filteredBirds = birds.filter(bird => 
     bird.display_name?.toLowerCase().includes(search.toLowerCase()) ||
-    bird.local_bird_id?.toLowerCase().includes(search.toLowerCase())
+    bird.leg_band_id?.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -71,7 +71,7 @@ export default function Birds() {
                     <div className="aspect-video bg-muted">
                       <img 
                         src={primaryPhoto.storage_url} 
-                        alt={bird.display_name || bird.local_bird_id}
+                        alt={bird.display_name || bird.leg_band_id || 'Bird'}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -79,7 +79,7 @@ export default function Birds() {
                   <CardContent className={primaryPhoto ? "pt-4" : "pt-6"}>
                     <div className="flex justify-between items-start mb-2">
                       <div>
-                        <h3 className="font-heading font-semibold">{bird.display_name || bird.local_bird_id}</h3>
+                        <h3 className="font-heading font-semibold">{bird.display_name || bird.leg_band_id || 'Unnamed Bird'}</h3>
                         <p className="text-sm text-muted-foreground">{bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name}</p>
                       </div>
                       <Badge variant={bird.current_status === 'active' ? 'default' : 'secondary'}>{bird.current_status}</Badge>
