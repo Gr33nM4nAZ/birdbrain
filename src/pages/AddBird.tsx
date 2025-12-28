@@ -66,15 +66,21 @@ export default function AddBird() {
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<BirdPhoto[]>([]);
 
+  // Lineage state
+  const [sireId, setSireId] = useState('');
+  const [damId, setDamId] = useState('');
+
   // Data for dropdowns
   const [breeds, setBreeds] = useState<any[]>([]);
   const [housing, setHousing] = useState<any[]>([]);
+  const [maleBirds, setMaleBirds] = useState<any[]>([]);
+  const [femaleBirds, setFemaleBirds] = useState<any[]>([]);
   const [flocks, setFlocks] = useState<any[]>([]);
 
   useEffect(() => {
     if (!currentFarm) return;
 
-    // Fetch breeds, housing, flocks in parallel
+    // Fetch breeds, housing, flocks, and potential parents in parallel
     Promise.all([
       supabase
         .from('farm_breeds')
@@ -89,10 +95,22 @@ export default function AddBird() {
         .from('flocks')
         .select('*')
         .eq('farm_id', currentFarm.id),
-    ]).then(([breedsRes, housingRes, flocksRes]) => {
+      supabase
+        .from('farm_birds')
+        .select('id, display_name, leg_band_id, sex, farm_breeds(local_name, global_breeds(common_name))')
+        .eq('farm_id', currentFarm.id)
+        .eq('sex', 'male'),
+      supabase
+        .from('farm_birds')
+        .select('id, display_name, leg_band_id, sex, farm_breeds(local_name, global_breeds(common_name))')
+        .eq('farm_id', currentFarm.id)
+        .eq('sex', 'female'),
+    ]).then(([breedsRes, housingRes, flocksRes, malesRes, femalesRes]) => {
       setBreeds(breedsRes.data || []);
       setHousing(housingRes.data || []);
       setFlocks(flocksRes.data || []);
+      setMaleBirds(malesRes.data || []);
+      setFemaleBirds(femalesRes.data || []);
     });
   }, [currentFarm]);
 
@@ -228,6 +246,8 @@ export default function AddBird() {
           current_weight_kg: currentWeight ? parseFloat(currentWeight) : null,
           notes: notes || null,
           current_status: 'active',
+          pedigree_sire_bird_id: sireId || null,
+          pedigree_dam_bird_id: damId || null,
         })
         .select()
         .single();
@@ -442,6 +462,76 @@ export default function AddBird() {
                   value={hatchSourceDetails}
                   onChange={(e) => setHatchSourceDetails(e.target.value)}
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Lineage */}
+          <Card className="shadow-warm">
+            <CardHeader>
+              <CardTitle>Lineage</CardTitle>
+              <CardDescription>Who are this bird's parents?</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="sire">Sire (Father) 🐓</Label>
+                <Select value={sireId} onValueChange={(val) => {
+                  if (val === '__add_new__') {
+                    window.open('/birds/add', '_blank');
+                  } else if (val === '__clear__') {
+                    setSireId('');
+                  } else {
+                    setSireId(val);
+                  }
+                }}>
+                  <SelectTrigger id="sire">
+                    <SelectValue placeholder="Select sire" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__clear__">None / Unknown</SelectItem>
+                    {maleBirds.map(bird => (
+                      <SelectItem key={bird.id} value={bird.id}>
+                        {bird.display_name || bird.leg_band_id || 'Unnamed'} - {bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name || 'Unknown Breed'}
+                      </SelectItem>
+                    ))}
+                    <div className="border-t my-1" />
+                    <SelectItem value="__add_new__" className="text-primary font-medium">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" /> Add New Bird
+                      </span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="dam">Dam (Mother) 🐔</Label>
+                <Select value={damId} onValueChange={(val) => {
+                  if (val === '__add_new__') {
+                    window.open('/birds/add', '_blank');
+                  } else if (val === '__clear__') {
+                    setDamId('');
+                  } else {
+                    setDamId(val);
+                  }
+                }}>
+                  <SelectTrigger id="dam">
+                    <SelectValue placeholder="Select dam" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__clear__">None / Unknown</SelectItem>
+                    {femaleBirds.map(bird => (
+                      <SelectItem key={bird.id} value={bird.id}>
+                        {bird.display_name || bird.leg_band_id || 'Unnamed'} - {bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name || 'Unknown Breed'}
+                      </SelectItem>
+                    ))}
+                    <div className="border-t my-1" />
+                    <SelectItem value="__add_new__" className="text-primary font-medium">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" /> Add New Bird
+                      </span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </CardContent>
           </Card>
