@@ -10,10 +10,11 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { BirdPhotoUpload } from '@/components/BirdPhotoUpload';
 import { GenerateAvatarDialog } from '@/components/GenerateAvatarDialog';
-import { ArrowLeft, Save, Sparkles, Loader2 } from 'lucide-react';
+import { ArrowLeft, Save, Sparkles, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 interface BirdPhoto {
@@ -27,6 +28,8 @@ interface BirdPhoto {
 const SEX_OPTIONS = ['Male', 'Female', 'Unknown'];
 const HATCH_SOURCE_TYPES = ['Hatched on Farm', 'Purchased', 'Gifted', 'Rescued', 'Other'];
 const BAND_COLORS = ['Red', 'Blue', 'Green', 'Yellow', 'Black', 'White', 'Orange', 'Pink', 'Purple', 'None'];
+const HOUSING_TYPES = ['Coop', 'Barn', 'Run', 'Pen', 'Other'];
+const FLOCK_PURPOSES = ['Breeding', 'Production', 'Show', 'Pets'];
 
 export default function AddBird() {
   const navigate = useNavigate();
@@ -36,6 +39,16 @@ export default function AddBird() {
 
   const [saving, setSaving] = useState(false);
   const [showAvatarDialog, setShowAvatarDialog] = useState(false);
+
+  // Quick-add dialogs state
+  const [showAddHousingDialog, setShowAddHousingDialog] = useState(false);
+  const [showAddFlockDialog, setShowAddFlockDialog] = useState(false);
+  const [savingHousing, setSavingHousing] = useState(false);
+  const [savingFlock, setSavingFlock] = useState(false);
+  const [newHousingName, setNewHousingName] = useState('');
+  const [newHousingType, setNewHousingType] = useState('');
+  const [newFlockName, setNewFlockName] = useState('');
+  const [newFlockPurpose, setNewFlockPurpose] = useState('');
 
   // Form state
   const [displayName, setDisplayName] = useState('');
@@ -82,6 +95,87 @@ export default function AddBird() {
       setFlocks(flocksRes.data || []);
     });
   }, [currentFarm]);
+
+  const refreshHousing = async () => {
+    if (!currentFarm) return;
+    const { data } = await supabase
+      .from('housing')
+      .select('*')
+      .eq('farm_id', currentFarm.id)
+      .eq('current_status', 'in use');
+    setHousing(data || []);
+  };
+
+  const refreshFlocks = async () => {
+    if (!currentFarm) return;
+    const { data } = await supabase
+      .from('flocks')
+      .select('*')
+      .eq('farm_id', currentFarm.id);
+    setFlocks(data || []);
+  };
+
+  const handleAddHousing = async () => {
+    if (!currentFarm || !user || !newHousingName || !newHousingType) {
+      toast({ title: 'Missing fields', description: 'Please enter name and type', variant: 'destructive' });
+      return;
+    }
+    setSavingHousing(true);
+    try {
+      const { data, error } = await supabase
+        .from('housing')
+        .insert({
+          farm_id: currentFarm.id,
+          created_by_user_id: user.id,
+          name: newHousingName,
+          type: newHousingType,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      await refreshHousing();
+      setHousingId(data.id);
+      setShowAddHousingDialog(false);
+      setNewHousingName('');
+      setNewHousingType('');
+      toast({ title: 'Housing added!', description: `${newHousingName} has been created.` });
+    } catch (error) {
+      toast({ title: 'Error', description: 'Failed to add housing', variant: 'destructive' });
+    } finally {
+      setSavingHousing(false);
+    }
+  };
+
+  const handleAddFlock = async () => {
+    if (!currentFarm || !user || !newFlockName) {
+      toast({ title: 'Missing fields', description: 'Please enter a name', variant: 'destructive' });
+      return;
+    }
+    setSavingFlock(true);
+    try {
+      const { data, error } = await supabase
+        .from('flocks')
+        .insert({
+          farm_id: currentFarm.id,
+          created_by_user_id: user.id,
+          name: newFlockName,
+          purpose: newFlockPurpose || null,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      await refreshFlocks();
+      setFlockId(data.id);
+      setShowAddFlockDialog(false);
+      setNewFlockName('');
+      setNewFlockPurpose('');
+      toast({ title: 'Flock added!', description: `${newFlockName} has been created.` });
+    } catch (error) {
+      toast({ title: 'Error', description: 'Failed to add flock', variant: 'destructive' });
+    } finally {
+      setSavingFlock(false);
+    }
+  };
 
   const handleAvatarGenerated = (url: string) => {
     const newPhoto: BirdPhoto = {
@@ -260,7 +354,13 @@ export default function AddBird() {
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="housing">Housing</Label>
-                <Select value={housingId} onValueChange={setHousingId}>
+                <Select value={housingId} onValueChange={(val) => {
+                  if (val === '__add_new__') {
+                    setShowAddHousingDialog(true);
+                  } else {
+                    setHousingId(val);
+                  }
+                }}>
                   <SelectTrigger id="housing">
                     <SelectValue placeholder="Select housing" />
                   </SelectTrigger>
@@ -268,12 +368,24 @@ export default function AddBird() {
                     {housing.map(h => (
                       <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
                     ))}
+                    <div className="border-t my-1" />
+                    <SelectItem value="__add_new__" className="text-primary font-medium">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" /> Add New Housing
+                      </span>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="flock">Flock</Label>
-                <Select value={flockId} onValueChange={setFlockId}>
+                <Select value={flockId} onValueChange={(val) => {
+                  if (val === '__add_new__') {
+                    setShowAddFlockDialog(true);
+                  } else {
+                    setFlockId(val);
+                  }
+                }}>
                   <SelectTrigger id="flock">
                     <SelectValue placeholder="Select flock" />
                   </SelectTrigger>
@@ -281,6 +393,12 @@ export default function AddBird() {
                     {flocks.map(f => (
                       <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>
                     ))}
+                    <div className="border-t my-1" />
+                    <SelectItem value="__add_new__" className="text-primary font-medium">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" /> Add New Flock
+                      </span>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -451,6 +569,86 @@ export default function AddBird() {
           farmId={currentFarm.id}
           onAvatarGenerated={handleAvatarGenerated}
         />
+
+        {/* Quick Add Housing Dialog */}
+        <Dialog open={showAddHousingDialog} onOpenChange={setShowAddHousingDialog}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Add New Housing</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="newHousingName">Name *</Label>
+                <Input
+                  id="newHousingName"
+                  placeholder="e.g., Main Coop"
+                  value={newHousingName}
+                  onChange={(e) => setNewHousingName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="newHousingType">Type *</Label>
+                <Select value={newHousingType} onValueChange={setNewHousingType}>
+                  <SelectTrigger id="newHousingType">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HOUSING_TYPES.map(t => (
+                      <SelectItem key={t} value={t}>{t}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowAddHousingDialog(false)}>Cancel</Button>
+              <Button onClick={handleAddHousing} disabled={savingHousing || !newHousingName || !newHousingType}>
+                {savingHousing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
+                Add Housing
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Quick Add Flock Dialog */}
+        <Dialog open={showAddFlockDialog} onOpenChange={setShowAddFlockDialog}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Add New Flock</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="newFlockName">Name *</Label>
+                <Input
+                  id="newFlockName"
+                  placeholder="e.g., Layer Flock"
+                  value={newFlockName}
+                  onChange={(e) => setNewFlockName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="newFlockPurpose">Purpose</Label>
+                <Select value={newFlockPurpose} onValueChange={setNewFlockPurpose}>
+                  <SelectTrigger id="newFlockPurpose">
+                    <SelectValue placeholder="Select purpose (optional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FLOCK_PURPOSES.map(p => (
+                      <SelectItem key={p} value={p}>{p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowAddFlockDialog(false)}>Cancel</Button>
+              <Button onClick={handleAddFlock} disabled={savingFlock || !newFlockName}>
+                {savingFlock ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
+                Add Flock
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AppLayout>
   );
