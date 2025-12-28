@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Bird as BirdIcon, Search } from 'lucide-react';
+import { Plus, Bird as BirdIcon, Search, Pencil } from 'lucide-react';
 
 export default function Birds() {
   const { currentFarm } = useFarm();
@@ -66,7 +66,12 @@ export default function Birds() {
             {filteredBirds.map((bird) => {
               const primaryPhoto = bird.bird_profile_media?.find((m: any) => m.is_primary) || bird.bird_profile_media?.[0];
               return (
-                <Card key={bird.id} className="shadow-warm hover:shadow-warm-lg transition-shadow overflow-hidden">
+              <Card key={bird.id} className="shadow-warm hover:shadow-warm-lg transition-shadow overflow-hidden group relative">
+                  <Link to={`/birds/${bird.id}/edit`} className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Button size="icon" variant="secondary" className="h-8 w-8">
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  </Link>
                   {primaryPhoto && (
                     <div className="aspect-video bg-muted">
                       <img 
