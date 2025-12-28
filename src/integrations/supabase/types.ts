@@ -646,6 +646,57 @@ export type Database = {
         }
         Relationships: []
       }
+      flock_media: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          flock_id: string
+          id: string
+          is_primary: boolean
+          media_type: string
+          sort_order: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          flock_id: string
+          id?: string
+          is_primary?: boolean
+          media_type?: string
+          sort_order?: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          flock_id?: string
+          id?: string
+          is_primary?: boolean
+          media_type?: string
+          sort_order?: number
+          storage_url?: string
+          uploaded_by_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flock_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flock_media_flock_id_fkey"
+            columns: ["flock_id"]
+            isOneToOne: false
+            referencedRelation: "flocks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       flocks: {
         Row: {
           created_at: string | null

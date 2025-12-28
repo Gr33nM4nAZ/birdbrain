@@ -42,11 +42,12 @@ export const getEggColorConfig = (color: string | null | undefined) => {
 
 interface EggIconProps {
   color?: string | null;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }
 
 const SIZE_MAP = {
+  xs: 12,
   sm: 16,
   md: 24,
   lg: 32,
@@ -104,7 +105,7 @@ export function EggIcon({ color, size = 'md', className }: EggIconProps) {
 // Display multiple eggs in a row
 interface EggRowProps {
   colors: (string | null | undefined)[];
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   maxDisplay?: number;
   className?: string;
 }
