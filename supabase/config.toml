@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.seed-breed-images]
 verify_jwt = false
+
+[functions.generate-bird-avatar]
+verify_jwt = false

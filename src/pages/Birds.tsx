@@ -20,7 +20,11 @@ export default function Birds() {
     
     supabase
       .from('farm_birds')
-      .select('*, farm_breeds(local_name, global_breeds(common_name))')
+      .select(`
+        *, 
+        farm_breeds(local_name, global_breeds(common_name)),
+        bird_profile_media(id, storage_url, is_primary)
+      `)
       .eq('farm_id', currentFarm.id)
       .order('created_at', { ascending: false })
       .then(({ data }) => {
@@ -59,23 +63,35 @@ export default function Birds() {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredBirds.map((bird) => (
-              <Card key={bird.id} className="shadow-warm hover:shadow-warm-lg transition-shadow">
-                <CardContent className="pt-6">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h3 className="font-heading font-semibold">{bird.display_name || bird.local_bird_id}</h3>
-                      <p className="text-sm text-muted-foreground">{bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name}</p>
+            {filteredBirds.map((bird) => {
+              const primaryPhoto = bird.bird_profile_media?.find((m: any) => m.is_primary) || bird.bird_profile_media?.[0];
+              return (
+                <Card key={bird.id} className="shadow-warm hover:shadow-warm-lg transition-shadow overflow-hidden">
+                  {primaryPhoto && (
+                    <div className="aspect-video bg-muted">
+                      <img 
+                        src={primaryPhoto.storage_url} 
+                        alt={bird.display_name || bird.local_bird_id}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                    <Badge variant={bird.current_status === 'active' ? 'default' : 'secondary'}>{bird.current_status}</Badge>
-                  </div>
-                  <div className="text-sm text-muted-foreground space-y-1">
-                    <p>Sex: {bird.sex}</p>
-                    <p>Species: {bird.species_group}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  )}
+                  <CardContent className={primaryPhoto ? "pt-4" : "pt-6"}>
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <h3 className="font-heading font-semibold">{bird.display_name || bird.local_bird_id}</h3>
+                        <p className="text-sm text-muted-foreground">{bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name}</p>
+                      </div>
+                      <Badge variant={bird.current_status === 'active' ? 'default' : 'secondary'}>{bird.current_status}</Badge>
+                    </div>
+                    <div className="text-sm text-muted-foreground space-y-1">
+                      <p>Sex: {bird.sex}</p>
+                      <p>Species: {bird.species_group}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>

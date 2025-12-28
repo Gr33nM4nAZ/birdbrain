@@ -1,0 +1,284 @@
+import { useState, useCallback } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { useToast } from '@/hooks/use-toast';
+import { Upload, X, Star, Loader2, ImagePlus } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface BirdPhoto {
+  id: string;
+  url: string;
+  isPrimary: boolean;
+  isUploading?: boolean;
+  isAiGenerated?: boolean;
+}
+
+interface BirdPhotoUploadProps {
+  photos: BirdPhoto[];
+  onPhotosChange: (photos: BirdPhoto[]) => void;
+  maxPhotos?: number;
+  farmId: string;
+  disabled?: boolean;
+}
+
+export function BirdPhotoUpload({ 
+  photos, 
+  onPhotosChange, 
+  maxPhotos = 6, 
+  farmId,
+  disabled = false 
+}: BirdPhotoUploadProps) {
+  const [isDragging, setIsDragging] = useState(false);
+  const { toast } = useToast();
+
+  const uploadFile = async (file: File): Promise<string | null> => {
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${farmId}/${crypto.randomUUID()}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('bird-profile-photos')
+      .upload(fileName, file, { cacheControl: '3600', upsert: false });
+
+    if (uploadError) {
+      console.error('Upload error:', uploadError);
+      throw uploadError;
+    }
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('bird-profile-photos')
+      .getPublicUrl(fileName);
+
+    return publicUrl;
+  };
+
+  const handleFiles = useCallback(async (files: FileList | File[]) => {
+    const fileArray = Array.from(files);
+    const remainingSlots = maxPhotos - photos.length;
+    
+    if (fileArray.length > remainingSlots) {
+      toast({
+        title: "Too many photos",
+        description: `You can only upload ${remainingSlots} more photo(s). Maximum is ${maxPhotos}.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Validate file types
+    const validFiles = fileArray.filter(file => {
+      if (!file.type.startsWith('image/')) {
+        toast({
+          title: "Invalid file type",
+          description: `${file.name} is not an image file.`,
+          variant: "destructive",
+        });
+        return false;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast({
+          title: "File too large",
+          description: `${file.name} is larger than 5MB.`,
+          variant: "destructive",
+        });
+        return false;
+      }
+      return true;
+    });
+
+    // Add temporary entries with uploading state
+    const tempPhotos: BirdPhoto[] = validFiles.map((file) => ({
+      id: crypto.randomUUID(),
+      url: URL.createObjectURL(file),
+      isPrimary: photos.length === 0 && validFiles.indexOf(file) === 0,
+      isUploading: true,
+    }));
+
+    onPhotosChange([...photos, ...tempPhotos]);
+
+    // Upload each file - need to track state manually since onPhotosChange doesn't accept functions
+    let currentPhotos = [...photos, ...tempPhotos];
+    onPhotosChange(currentPhotos);
+
+    for (let i = 0; i < validFiles.length; i++) {
+      const file = validFiles[i];
+      const tempPhoto = tempPhotos[i];
+
+      try {
+        const publicUrl = await uploadFile(file);
+        if (publicUrl) {
+          currentPhotos = currentPhotos.map(p => 
+            p.id === tempPhoto.id 
+              ? { ...p, url: publicUrl, isUploading: false }
+              : p
+          );
+          onPhotosChange(currentPhotos);
+        }
+      } catch (error) {
+        console.error('Failed to upload:', error);
+        toast({
+          title: "Upload failed",
+          description: `Failed to upload ${file.name}.`,
+          variant: "destructive",
+        });
+        currentPhotos = currentPhotos.filter(p => p.id !== tempPhoto.id);
+        onPhotosChange(currentPhotos);
+      }
+    }
+  }, [photos, maxPhotos, farmId, onPhotosChange, toast]);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (!disabled && e.dataTransfer.files.length > 0) {
+      handleFiles(e.dataTransfer.files);
+    }
+  }, [disabled, handleFiles]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    if (!disabled) setIsDragging(true);
+  }, [disabled]);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  }, []);
+
+  const handleFileInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      handleFiles(e.target.files);
+      e.target.value = '';
+    }
+  }, [handleFiles]);
+
+  const handleSetPrimary = useCallback((id: string) => {
+    onPhotosChange(photos.map(p => ({ ...p, isPrimary: p.id === id })));
+  }, [photos, onPhotosChange]);
+
+  const handleDelete = useCallback(async (id: string) => {
+    const photo = photos.find(p => p.id === id);
+    if (!photo) return;
+
+    // Try to delete from storage if it's a real URL
+    if (photo.url.includes('bird-profile-photos')) {
+      const path = photo.url.split('bird-profile-photos/')[1];
+      if (path) {
+        await supabase.storage.from('bird-profile-photos').remove([path]);
+      }
+    }
+
+    const newPhotos = photos.filter(p => p.id !== id);
+    // If we deleted the primary, make the first one primary
+    if (photo.isPrimary && newPhotos.length > 0) {
+      newPhotos[0].isPrimary = true;
+    }
+    onPhotosChange(newPhotos);
+  }, [photos, onPhotosChange]);
+
+  return (
+    <div className="space-y-4">
+      {/* Drop zone */}
+      <div
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        className={cn(
+          "border-2 border-dashed rounded-lg p-8 text-center transition-colors",
+          isDragging ? "border-primary bg-primary/5" : "border-border",
+          disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-primary/50",
+          photos.length >= maxPhotos && "opacity-50"
+        )}
+        onClick={() => !disabled && photos.length < maxPhotos && document.getElementById('photo-input')?.click()}
+      >
+        <input
+          id="photo-input"
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={handleFileInput}
+          disabled={disabled || photos.length >= maxPhotos}
+        />
+        <div className="flex flex-col items-center gap-2">
+          <div className="p-3 rounded-full bg-muted">
+            <ImagePlus className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <div>
+            <p className="font-medium">
+              {photos.length >= maxPhotos 
+                ? "Maximum photos reached" 
+                : "Drop photos here or click to upload"
+              }
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {photos.length} / {maxPhotos} photos • Max 5MB each
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Photo grid */}
+      {photos.length > 0 && (
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+          {photos.map((photo) => (
+            <Card 
+              key={photo.id} 
+              className={cn(
+                "relative aspect-square overflow-hidden group",
+                photo.isPrimary && "ring-2 ring-primary"
+              )}
+            >
+              <img 
+                src={photo.url} 
+                alt="Bird photo" 
+                className="w-full h-full object-cover"
+              />
+              
+              {photo.isUploading && (
+                <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+              )}
+
+              {!photo.isUploading && (
+                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-white hover:text-primary hover:bg-white/20"
+                    onClick={(e) => { e.stopPropagation(); handleSetPrimary(photo.id); }}
+                    title="Set as primary"
+                  >
+                    <Star className={cn("h-4 w-4", photo.isPrimary && "fill-current")} />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-white hover:text-destructive hover:bg-white/20"
+                    onClick={(e) => { e.stopPropagation(); handleDelete(photo.id); }}
+                    title="Delete photo"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+
+              {photo.isPrimary && !photo.isUploading && (
+                <div className="absolute top-1 left-1 bg-primary text-primary-foreground text-xs px-1.5 py-0.5 rounded">
+                  Primary
+                </div>
+              )}
+
+              {photo.isAiGenerated && (
+                <div className="absolute bottom-1 left-1 bg-accent text-accent-foreground text-xs px-1.5 py-0.5 rounded">
+                  AI
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
