@@ -13,6 +13,7 @@ import Dashboard from "./pages/Dashboard";
 import Farms from "./pages/Farms";
 import Birds from "./pages/Birds";
 import AddBird from "./pages/AddBird";
+import EditBird from "./pages/EditBird";
 import Breeds from "./pages/Breeds";
 import Flocks from "./pages/Flocks";
 import Housing from "./pages/Housing";
@@ -38,6 +39,7 @@ const App = () => (
                   <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
                   <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
                   <Route path="/birds/new" element={<ProtectedRoute><AddBird /></ProtectedRoute>} />
+                  <Route path="/birds/:id/edit" element={<ProtectedRoute><EditBird /></ProtectedRoute>} />
                   <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
                   <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
                   <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
