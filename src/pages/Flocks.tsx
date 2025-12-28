@@ -4,7 +4,7 @@ import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +12,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Users, Trash2, Building2, Bird } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
+import { FlockCard } from '@/components/FlockCard';
 
 interface Housing {
   id: string;
@@ -20,7 +21,7 @@ interface Housing {
   type: string;
 }
 
-interface FarmBird {
+interface UnassignedBird {
   id: string;
   display_name: string | null;
   leg_band_id: string | null;
@@ -34,7 +35,31 @@ interface FlockWithDetails {
   notes: string | null;
   housing_id: string | null;
   housing: { name: string; type: string } | null;
-  bird_count: number;
+  flock_media: Array<{
+    id: string;
+    storage_url: string;
+    is_primary: boolean;
+  }> | null;
+  farm_birds: Array<{
+    id: string;
+    display_name: string | null;
+    eggs_total_lifetime: number | null;
+    species_group: string;
+    hatch_date: string | null;
+    farm_breeds: {
+      local_name: string | null;
+      global_breeds: {
+        common_name: string;
+        egg_shell_color: string | null;
+        beginner_friendly: boolean | null;
+      } | null;
+    } | null;
+    bird_profile_media: Array<{
+      id: string;
+      storage_url: string;
+      is_primary: boolean;
+    }> | null;
+  }> | null;
 }
 
 export default function Flocks() {
@@ -43,7 +68,7 @@ export default function Flocks() {
   const { toast } = useToast();
   const [flocks, setFlocks] = useState<FlockWithDetails[]>([]);
   const [housing, setHousing] = useState<Housing[]>([]);
-  const [unassignedBirds, setUnassignedBirds] = useState<FarmBird[]>([]);
+  const [unassignedBirds, setUnassignedBirds] = useState<UnassignedBird[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({ name: '', purpose: '', housing_id: '', notes: '' });
   const [selectedBirds, setSelectedBirds] = useState<string[]>([]);
@@ -51,7 +76,7 @@ export default function Flocks() {
   const fetchFlocks = async () => {
     if (!currentFarm) return;
     
-    // Fetch flocks with housing join
+    // Fetch flocks with all related data for the enhanced cards
     const { data: flocksData } = await supabase
       .from('flocks')
       .select(`
@@ -60,27 +85,37 @@ export default function Flocks() {
         purpose,
         notes,
         housing_id,
-        housing (name, type)
+        housing (name, type),
+        flock_media (id, storage_url, is_primary),
+        farm_birds (
+          id,
+          display_name,
+          eggs_total_lifetime,
+          species_group,
+          hatch_date,
+          farm_breeds (
+            local_name,
+            global_breeds (
+              common_name,
+              egg_shell_color,
+              beginner_friendly
+            )
+          ),
+          bird_profile_media (id, storage_url, is_primary)
+        )
       `)
       .eq('farm_id', currentFarm.id)
       .order('name');
 
-    // Fetch bird counts for each flock
-    const flocksWithCounts: FlockWithDetails[] = [];
-    for (const flock of flocksData || []) {
-      const { count } = await supabase
-        .from('farm_birds')
-        .select('id', { count: 'exact', head: true })
-        .eq('flock_id', flock.id);
-      
-      flocksWithCounts.push({
+    if (flocksData) {
+      const transformed = flocksData.map(flock => ({
         ...flock,
         housing: flock.housing as { name: string; type: string } | null,
-        bird_count: count || 0,
-      });
+        flock_media: flock.flock_media as FlockWithDetails['flock_media'],
+        farm_birds: flock.farm_birds as FlockWithDetails['farm_birds'],
+      }));
+      setFlocks(transformed);
     }
-    
-    setFlocks(flocksWithCounts);
   };
 
   const fetchHousing = async () => {
@@ -163,6 +198,7 @@ export default function Flocks() {
       .eq('flock_id', id);
     
     await supabase.from('flocks').delete().eq('id', id);
+    toast({ title: 'Flock deleted' });
     fetchFlocks();
     fetchUnassignedBirds();
   };
@@ -209,11 +245,22 @@ export default function Flocks() {
                 
                 <div>
                   <Label>Purpose</Label>
-                  <Input
+                  <Select
                     value={form.purpose}
-                    onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-                    placeholder="e.g., Egg Production, Breeding"
-                  />
+                    onValueChange={(value) => setForm({ ...form, purpose: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select purpose (optional)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Egg Production">🥚 Egg Production</SelectItem>
+                      <SelectItem value="Breeding">💕 Breeding</SelectItem>
+                      <SelectItem value="Show">🏆 Show</SelectItem>
+                      <SelectItem value="Pets">🐣 Pets</SelectItem>
+                      <SelectItem value="Meat">🍗 Meat</SelectItem>
+                      <SelectItem value="Dual Purpose">⭐ Dual Purpose</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div>
@@ -284,36 +331,17 @@ export default function Flocks() {
             <CardContent className="flex flex-col items-center py-12">
               <Users className="h-12 w-12 text-muted-foreground mb-4" />
               <p className="text-muted-foreground">No flocks yet</p>
+              <p className="text-sm text-muted-foreground mt-1">Create a flock to organize your birds</p>
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {flocks.map((f) => (
-              <Card key={f.id} className="shadow-warm">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="font-heading">{f.name}</CardTitle>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(f.id)}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {f.purpose && (
-                    <p className="text-sm text-muted-foreground">{f.purpose}</p>
-                  )}
-                  <div className="flex items-center gap-4 text-sm">
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <Bird className="h-4 w-4" />
-                      <span>{f.bird_count} bird{f.bird_count !== 1 ? 's' : ''}</span>
-                    </div>
-                    {f.housing && (
-                      <div className="flex items-center gap-1 text-muted-foreground">
-                        <Building2 className="h-4 w-4" />
-                        <span>{f.housing.name}</span>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {flocks.map((flock) => (
+              <FlockCard 
+                key={flock.id} 
+                flock={flock}
+                onDelete={handleDelete}
+              />
             ))}
           </div>
         )}

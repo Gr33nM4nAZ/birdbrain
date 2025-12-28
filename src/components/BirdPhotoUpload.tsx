@@ -160,21 +160,32 @@ export function BirdPhotoUpload({
     const photo = photos.find(p => p.id === id);
     if (!photo) return;
 
-    // Try to delete from storage if it's a real URL
-    if (photo.url.includes('bird-profile-photos')) {
-      const path = photo.url.split('bird-profile-photos/')[1];
-      if (path) {
-        await supabase.storage.from('bird-profile-photos').remove([path]);
-      }
-    }
-
+    // Update UI state FIRST, before attempting storage delete
+    // This ensures the photo is removed even if storage deletion fails
     const newPhotos = photos.filter(p => p.id !== id);
-    // If we deleted the primary, make the first one primary
     if (photo.isPrimary && newPhotos.length > 0) {
       newPhotos[0].isPrimary = true;
     }
     onPhotosChange(newPhotos);
-  }, [photos, onPhotosChange]);
+
+    // Try to delete from storage in the background (non-blocking)
+    if (photo.url.includes('bird-profile-photos')) {
+      const path = photo.url.split('bird-profile-photos/')[1];
+      if (path) {
+        try {
+          await supabase.storage.from('bird-profile-photos').remove([path]);
+        } catch (e) {
+          // Silently ignore storage errors - the file may not exist
+          console.log('Storage delete skipped (file may not exist):', path);
+        }
+      }
+    }
+
+    toast({
+      title: "Photo removed",
+      description: "Don't forget to save your changes!",
+    });
+  }, [photos, onPhotosChange, toast]);
 
   return (
     <div className="space-y-4">
