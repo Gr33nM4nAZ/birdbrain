@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { decode } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,13 +14,20 @@ serve(async (req) => {
   }
 
   try {
-    const { birdName, breedName, speciesGroup, colorDescription, sex, traits } = await req.json();
+    const { farmId, birdName, breedName, speciesGroup, colorDescription, sex, traits } = await req.json();
     
-    console.log("Generating avatar for bird:", { birdName, breedName, speciesGroup, colorDescription, sex });
+    console.log("Generating avatar for bird:", { farmId, birdName, breedName, speciesGroup, colorDescription, sex });
 
     if (!speciesGroup) {
       return new Response(
         JSON.stringify({ error: "Species group is required" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (!farmId) {
+      return new Response(
+        JSON.stringify({ error: "Farm ID is required" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -32,6 +40,20 @@ serve(async (req) => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // Initialize Supabase client with service role for storage upload
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Supabase configuration missing");
+      return new Response(
+        JSON.stringify({ error: "Storage configuration error" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
     // Build a descriptive prompt for the cartoon avatar
     const characterDetails = [
@@ -106,13 +128,48 @@ Ultra high resolution, professional illustration quality.`;
       );
     }
 
-    // Return the base64 image URL directly for preview
-    // The client will upload it to storage if the user confirms
+    // Extract base64 data and upload to storage
+    console.log("Uploading image to storage...");
+    
+    // Remove data URL prefix if present
+    const base64Data = imageUrl.includes(',') ? imageUrl.split(',')[1] : imageUrl;
+    
+    // Decode base64 to binary
+    const imageBytes = decode(base64Data);
+    
+    // Generate unique filename
+    const fileName = `${farmId}/ai-avatar-${crypto.randomUUID()}.png`;
+    
+    // Upload to Supabase Storage
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from('bird-profile-photos')
+      .upload(fileName, imageBytes, { 
+        contentType: 'image/png',
+        cacheControl: '3600',
+        upsert: false
+      });
+
+    if (uploadError) {
+      console.error("Storage upload error:", uploadError);
+      return new Response(
+        JSON.stringify({ error: "Failed to save image to storage" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Get the public URL
+    const { data: { publicUrl } } = supabaseAdmin.storage
+      .from('bird-profile-photos')
+      .getPublicUrl(fileName);
+
+    console.log("Image uploaded successfully:", publicUrl);
+
+    // Return the permanent public URL (not base64)
     return new Response(
       JSON.stringify({ 
         success: true, 
-        imageUrl: imageUrl,
-        message: "Avatar generated successfully" 
+        imageUrl: publicUrl,
+        message: "Avatar generated and saved successfully" 
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

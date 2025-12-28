@@ -36,7 +36,6 @@ export function GenerateAvatarDialog({
 }: GenerateAvatarDialogProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
 
   const generateAvatar = async () => {
@@ -46,6 +45,7 @@ export function GenerateAvatarDialog({
     try {
       const { data, error } = await supabase.functions.invoke('generate-bird-avatar', {
         body: {
+          farmId, // Pass farmId for server-side storage
           birdName: birdDetails.name,
           breedName: birdDetails.breedName,
           speciesGroup: birdDetails.speciesGroup,
@@ -64,6 +64,7 @@ export function GenerateAvatarDialog({
       }
 
       if (data?.imageUrl) {
+        // The URL is now a permanent storage URL (not base64)
         setPreviewUrl(data.imageUrl);
       } else {
         throw new Error('No image returned');
@@ -80,52 +81,17 @@ export function GenerateAvatarDialog({
     }
   };
 
-  const handleUseImage = async () => {
+  const handleUseImage = () => {
     if (!previewUrl) return;
-
-    setIsUploading(true);
-
-    try {
-      // Convert base64 to blob
-      const base64Data = previewUrl.split(',')[1];
-      const byteCharacters = atob(base64Data);
-      const byteNumbers = new Array(byteCharacters.length);
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
-      }
-      const byteArray = new Uint8Array(byteNumbers);
-      const blob = new Blob([byteArray], { type: 'image/png' });
-
-      // Upload to storage
-      const fileName = `${farmId}/ai-avatar-${crypto.randomUUID()}.png`;
-      const { error: uploadError } = await supabase.storage
-        .from('bird-profile-photos')
-        .upload(fileName, blob, { cacheControl: '3600', upsert: false });
-
-      if (uploadError) {
-        throw uploadError;
-      }
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('bird-profile-photos')
-        .getPublicUrl(fileName);
-
-      onAvatarGenerated(publicUrl);
-      toast({
-        title: 'Avatar saved!',
-        description: 'Your AI-generated avatar has been added to the photos.',
-      });
-      handleClose();
-    } catch (error) {
-      console.error('Upload error:', error);
-      toast({
-        title: 'Upload failed',
-        description: 'Failed to save the avatar. Please try again.',
-        variant: 'destructive',
-      });
-    } finally {
-      setIsUploading(false);
-    }
+    
+    // The image is already uploaded to storage by the edge function
+    // Just pass the permanent URL up to the parent
+    onAvatarGenerated(previewUrl);
+    toast({
+      title: 'Avatar saved!',
+      description: 'Your AI-generated avatar has been added to the photos.',
+    });
+    handleClose();
   };
 
   const handleClose = () => {
@@ -189,7 +155,6 @@ export function GenerateAvatarDialog({
               <Button
                 variant="outline"
                 onClick={generateAvatar}
-                disabled={isUploading}
                 className="flex-1"
               >
                 <RefreshCw className="h-4 w-4 mr-2" />
@@ -197,14 +162,9 @@ export function GenerateAvatarDialog({
               </Button>
               <Button
                 onClick={handleUseImage}
-                disabled={isUploading}
                 className="flex-1"
               >
-                {isUploading ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
-                  <Check className="h-4 w-4 mr-2" />
-                )}
+                <Check className="h-4 w-4 mr-2" />
                 Use This Image
               </Button>
             </>
