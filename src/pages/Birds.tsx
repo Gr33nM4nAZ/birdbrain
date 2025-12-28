@@ -6,8 +6,8 @@ import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Bird as BirdIcon, Search, Pencil } from 'lucide-react';
+import { Plus, Bird as BirdIcon, Search } from 'lucide-react';
+import { BirdCard } from '@/components/BirdCard';
 
 export default function Birds() {
   const { currentFarm } = useFarm();
@@ -22,7 +22,7 @@ export default function Birds() {
       .from('farm_birds')
       .select(`
         *, 
-        farm_breeds(local_name, global_breeds(common_name)),
+        farm_breeds(local_name, global_breeds(common_name, egg_shell_color, beginner_friendly, child_friendly)),
         bird_profile_media(id, storage_url, is_primary)
       `)
       .eq('farm_id', currentFarm.id)
@@ -62,41 +62,10 @@ export default function Birds() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredBirds.map((bird) => {
-              const primaryPhoto = bird.bird_profile_media?.find((m: any) => m.is_primary) || bird.bird_profile_media?.[0];
-              return (
-              <Card key={bird.id} className="shadow-warm hover:shadow-warm-lg transition-shadow overflow-hidden group relative">
-                  <Link to={`/birds/${bird.id}/edit`} className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Button size="icon" variant="secondary" className="h-8 w-8">
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  </Link>
-                  {primaryPhoto && (
-                    <div className="aspect-video bg-muted">
-                      <img 
-                        src={primaryPhoto.storage_url} 
-                        alt={bird.display_name || bird.leg_band_id || 'Bird'}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                  <CardContent className={primaryPhoto ? "pt-4" : "pt-6"}>
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <h3 className="font-heading font-semibold">{bird.display_name || bird.leg_band_id || 'Unnamed Bird'}</h3>
-                        <p className="text-sm text-muted-foreground">{bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name}</p>
-                      </div>
-                      <Badge variant={bird.current_status === 'active' ? 'default' : 'secondary'}>{bird.current_status}</Badge>
-                    </div>
-                    <div className="text-sm text-muted-foreground space-y-1">
-                      <p>Sex: {bird.sex}</p>
-                      <p>Species: {bird.species_group}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {filteredBirds.map((bird) => (
+              <BirdCard key={bird.id} bird={bird} />
+            ))}
           </div>
         )}
       </div>
