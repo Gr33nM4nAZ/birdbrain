@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { FarmProvider } from "@/hooks/useFarm";
+import { PermissionProvider } from "@/hooks/usePermissions";
+import { SubscriptionProvider } from "@/hooks/useSubscription";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
@@ -24,22 +26,26 @@ const App = () => (
     <TooltipProvider>
       <AuthProvider>
         <FarmProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <Routes>
-              <Route path="/auth" element={<Auth />} />
-              <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-              <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
-              <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
-              <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
-              <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
-              <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
-              <Route path="/nesting-boxes" element={<ProtectedRoute><NestingBoxes /></ProtectedRoute>} />
-              <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </BrowserRouter>
+          <SubscriptionProvider>
+            <PermissionProvider>
+              <Toaster />
+              <Sonner />
+              <BrowserRouter>
+                <Routes>
+                  <Route path="/auth" element={<Auth />} />
+                  <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                  <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
+                  <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
+                  <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
+                  <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
+                  <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
+                  <Route path="/nesting-boxes" element={<ProtectedRoute><NestingBoxes /></ProtectedRoute>} />
+                  <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </BrowserRouter>
+            </PermissionProvider>
+          </SubscriptionProvider>
         </FarmProvider>
       </AuthProvider>
     </TooltipProvider>
