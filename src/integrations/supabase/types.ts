@@ -529,36 +529,97 @@ export type Database = {
       }
       farm_breeds: {
         Row: {
+          avg_female_weight_kg: number | null
+          avg_male_weight_kg: number | null
+          beginner_friendly: boolean | null
+          broodiness_tendency: string | null
+          cold_tolerance: string | null
           created_at: string | null
+          dam_breed_id: string | null
+          egg_shell_color: string | null
+          egg_size: string | null
+          eggs_per_year_estimate: number | null
           farm_id: string
           global_breed_id: string | null
+          heat_tolerance: string | null
           id: string
+          image_url: string | null
+          incubation_period_days: number | null
           is_custom: boolean
           local_name: string | null
+          noise_level: string | null
           notes: string | null
+          primary_purpose: string | null
+          recognized_color_varieties: string | null
+          sire_breed_id: string | null
+          species_group: string | null
+          temperament_summary: string | null
           updated_at: string | null
         }
         Insert: {
+          avg_female_weight_kg?: number | null
+          avg_male_weight_kg?: number | null
+          beginner_friendly?: boolean | null
+          broodiness_tendency?: string | null
+          cold_tolerance?: string | null
           created_at?: string | null
+          dam_breed_id?: string | null
+          egg_shell_color?: string | null
+          egg_size?: string | null
+          eggs_per_year_estimate?: number | null
           farm_id: string
           global_breed_id?: string | null
+          heat_tolerance?: string | null
           id?: string
+          image_url?: string | null
+          incubation_period_days?: number | null
           is_custom?: boolean
           local_name?: string | null
+          noise_level?: string | null
           notes?: string | null
+          primary_purpose?: string | null
+          recognized_color_varieties?: string | null
+          sire_breed_id?: string | null
+          species_group?: string | null
+          temperament_summary?: string | null
           updated_at?: string | null
         }
         Update: {
+          avg_female_weight_kg?: number | null
+          avg_male_weight_kg?: number | null
+          beginner_friendly?: boolean | null
+          broodiness_tendency?: string | null
+          cold_tolerance?: string | null
           created_at?: string | null
+          dam_breed_id?: string | null
+          egg_shell_color?: string | null
+          egg_size?: string | null
+          eggs_per_year_estimate?: number | null
           farm_id?: string
           global_breed_id?: string | null
+          heat_tolerance?: string | null
           id?: string
+          image_url?: string | null
+          incubation_period_days?: number | null
           is_custom?: boolean
           local_name?: string | null
+          noise_level?: string | null
           notes?: string | null
+          primary_purpose?: string | null
+          recognized_color_varieties?: string | null
+          sire_breed_id?: string | null
+          species_group?: string | null
+          temperament_summary?: string | null
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "farm_breeds_dam_breed_id_fkey"
+            columns: ["dam_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "farm_breeds_farm_id_fkey"
             columns: ["farm_id"]
@@ -571,6 +632,13 @@ export type Database = {
             columns: ["global_breed_id"]
             isOneToOne: false
             referencedRelation: "global_breeds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_breeds_sire_breed_id_fkey"
+            columns: ["sire_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
             referencedColumns: ["id"]
           },
         ]
