@@ -24,9 +24,9 @@ interface BirdPhoto {
   isAiGenerated?: boolean;
 }
 
-const SPECIES_GROUPS = ['Chicken', 'Duck', 'Turkey', 'Goose', 'Guinea Fowl', 'Quail', 'Pheasant', 'Other'];
 const SEX_OPTIONS = ['Male', 'Female', 'Unknown'];
 const HATCH_SOURCE_TYPES = ['Hatched on Farm', 'Purchased', 'Gifted', 'Rescued', 'Other'];
+const BAND_COLORS = ['Red', 'Blue', 'Green', 'Yellow', 'Black', 'White', 'Orange', 'Pink', 'Purple', 'None'];
 
 export default function AddBird() {
   const navigate = useNavigate();
@@ -39,8 +39,6 @@ export default function AddBird() {
 
   // Form state
   const [displayName, setDisplayName] = useState('');
-  const [localBirdId, setLocalBirdId] = useState('');
-  const [speciesGroup, setSpeciesGroup] = useState('');
   const [sex, setSex] = useState('');
   const [farmBreedId, setFarmBreedId] = useState('');
   const [housingId, setHousingId] = useState('');
@@ -49,6 +47,7 @@ export default function AddBird() {
   const [hatchDate, setHatchDate] = useState('');
   const [hatchSourceDetails, setHatchSourceDetails] = useState('');
   const [colorDescription, setColorDescription] = useState('');
+  const [bandColor, setBandColor] = useState('');
   const [legBandId, setLegBandId] = useState('');
   const [currentWeight, setCurrentWeight] = useState('');
   const [notes, setNotes] = useState('');
@@ -66,7 +65,7 @@ export default function AddBird() {
     Promise.all([
       supabase
         .from('farm_breeds')
-        .select('*, global_breeds(common_name)')
+        .select('*, global_breeds(common_name, species_group)')
         .eq('farm_id', currentFarm.id),
       supabase
         .from('housing')
@@ -94,6 +93,10 @@ export default function AddBird() {
     setPhotos(prev => [...prev, newPhoto]);
   };
 
+  // Get the selected breed's species_group
+  const selectedBreed = breeds.find(b => b.id === farmBreedId);
+  const speciesGroup = selectedBreed?.global_breeds?.species_group || 'Chicken';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -102,8 +105,8 @@ export default function AddBird() {
       return;
     }
 
-    if (!localBirdId || !speciesGroup || !sex || !farmBreedId) {
-      toast({ title: 'Missing fields', description: 'Please fill in all required fields', variant: 'destructive' });
+    if (!sex || !farmBreedId) {
+      toast({ title: 'Missing fields', description: 'Please select sex and breed', variant: 'destructive' });
       return;
     }
 
@@ -116,7 +119,6 @@ export default function AddBird() {
         .insert({
           farm_id: currentFarm.id,
           created_by_user_id: user.id,
-          local_bird_id: localBirdId,
           display_name: displayName || null,
           species_group: speciesGroup,
           sex: sex.toLowerCase(),
@@ -127,6 +129,7 @@ export default function AddBird() {
           hatch_date: hatchDate || null,
           hatch_source_details: hatchSourceDetails || null,
           color_description: colorDescription || null,
+          band_color: bandColor || null,
           leg_band_id: legBandId || null,
           current_weight_kg: currentWeight ? parseFloat(currentWeight) : null,
           notes: notes || null,
@@ -155,11 +158,10 @@ export default function AddBird() {
 
         if (photoError) {
           console.error('Photo save error:', photoError);
-          // Don't throw - bird was created, just log the issue
         }
       }
 
-      toast({ title: 'Bird added!', description: `${displayName || localBirdId} has been added to your farm.` });
+      toast({ title: 'Bird added!', description: `${displayName || 'New bird'} has been added to your farm.` });
       navigate('/birds');
     } catch (error) {
       console.error('Save error:', error);
@@ -172,8 +174,6 @@ export default function AddBird() {
       setSaving(false);
     }
   };
-
-  const selectedBreed = breeds.find(b => b.id === farmBreedId);
 
   if (!currentFarm) {
     return (
@@ -207,16 +207,6 @@ export default function AddBird() {
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="localBirdId">Bird ID *</Label>
-                <Input
-                  id="localBirdId"
-                  placeholder="e.g., HEN-001"
-                  value={localBirdId}
-                  onChange={(e) => setLocalBirdId(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
                 <Label htmlFor="displayName">Nickname</Label>
                 <Input
                   id="displayName"
@@ -224,19 +214,6 @@ export default function AddBird() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="speciesGroup">Species *</Label>
-                <Select value={speciesGroup} onValueChange={setSpeciesGroup} required>
-                  <SelectTrigger id="speciesGroup">
-                    <SelectValue placeholder="Select species" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SPECIES_GROUPS.map(s => (
-                      <SelectItem key={s} value={s}>{s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="sex">Sex *</Label>
@@ -368,6 +345,19 @@ export default function AddBird() {
                 />
               </div>
               <div className="space-y-2">
+                <Label htmlFor="bandColor">Band Color</Label>
+                <Select value={bandColor} onValueChange={setBandColor}>
+                  <SelectTrigger id="bandColor">
+                    <SelectValue placeholder="Select band color" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BAND_COLORS.map(c => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="legBandId">Leg Band ID</Label>
                 <Input
                   id="legBandId"
@@ -402,7 +392,7 @@ export default function AddBird() {
                   type="button"
                   variant="outline"
                   onClick={() => setShowAvatarDialog(true)}
-                  disabled={!speciesGroup || photos.length >= 6}
+                  disabled={!farmBreedId || photos.length >= 6}
                 >
                   <Sparkles className="h-4 w-4 mr-2" />
                   Generate AI Avatar
