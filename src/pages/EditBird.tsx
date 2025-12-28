@@ -82,10 +82,16 @@ export default function EditBird() {
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<BirdPhoto[]>([]);
 
+  // Lineage state
+  const [sireId, setSireId] = useState('');
+  const [damId, setDamId] = useState('');
+
   // Data for dropdowns
   const [breeds, setBreeds] = useState<any[]>([]);
   const [housing, setHousing] = useState<any[]>([]);
   const [flocks, setFlocks] = useState<any[]>([]);
+  const [maleBirds, setMaleBirds] = useState<any[]>([]);
+  const [femaleBirds, setFemaleBirds] = useState<any[]>([]);
 
   useEffect(() => {
     if (!currentFarm || !id) return;
@@ -94,7 +100,7 @@ export default function EditBird() {
       setLoading(true);
       
       // Fetch bird data and dropdown options in parallel
-      const [birdRes, breedsRes, housingRes, flocksRes, photosRes] = await Promise.all([
+      const [birdRes, breedsRes, housingRes, flocksRes, photosRes, malesRes, femalesRes] = await Promise.all([
         supabase
           .from('farm_birds')
           .select('*, farm_breeds(local_name, global_breeds(common_name, species_group))')
@@ -119,6 +125,16 @@ export default function EditBird() {
           .select('*')
           .eq('bird_id', id)
           .order('sort_order'),
+        supabase
+          .from('farm_birds')
+          .select('id, display_name, leg_band_id, sex, farm_breeds(local_name, global_breeds(common_name))')
+          .eq('farm_id', currentFarm.id)
+          .eq('sex', 'male'),
+        supabase
+          .from('farm_birds')
+          .select('id, display_name, leg_band_id, sex, farm_breeds(local_name, global_breeds(common_name))')
+          .eq('farm_id', currentFarm.id)
+          .eq('sex', 'female'),
       ]);
 
       if (birdRes.error || !birdRes.data) {
@@ -144,6 +160,8 @@ export default function EditBird() {
       setLegBandId(bird.leg_band_id || '');
       setCurrentWeight(bird.current_weight_kg?.toString() || '');
       setNotes(bird.notes || '');
+      setSireId(bird.pedigree_sire_bird_id || '');
+      setDamId(bird.pedigree_dam_bird_id || '');
 
       // Map photos
       const existingPhotos: BirdPhoto[] = (photosRes.data || []).map((p: any) => ({
@@ -156,6 +174,9 @@ export default function EditBird() {
       setBreeds(breedsRes.data || []);
       setHousing(housingRes.data || []);
       setFlocks(flocksRes.data || []);
+      // Filter out the current bird from potential parents
+      setMaleBirds((malesRes.data || []).filter((b: any) => b.id !== id));
+      setFemaleBirds((femalesRes.data || []).filter((b: any) => b.id !== id));
       setLoading(false);
     };
 
@@ -291,6 +312,8 @@ export default function EditBird() {
           leg_band_id: legBandId || null,
           current_weight_kg: currentWeight ? parseFloat(currentWeight) : null,
           notes: notes || null,
+          pedigree_sire_bird_id: sireId || null,
+          pedigree_dam_bird_id: damId || null,
         })
         .eq('id', id);
 
@@ -569,6 +592,76 @@ export default function EditBird() {
                   value={hatchSourceDetails}
                   onChange={(e) => setHatchSourceDetails(e.target.value)}
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Lineage */}
+          <Card className="shadow-warm">
+            <CardHeader>
+              <CardTitle>Lineage</CardTitle>
+              <CardDescription>Who are this bird's parents?</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="sire">Sire (Father) 🐓</Label>
+                <Select value={sireId} onValueChange={(val) => {
+                  if (val === '__add_new__') {
+                    window.open('/birds/add', '_blank');
+                  } else if (val === '__clear__') {
+                    setSireId('');
+                  } else {
+                    setSireId(val);
+                  }
+                }}>
+                  <SelectTrigger id="sire">
+                    <SelectValue placeholder="Select sire" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__clear__">None / Unknown</SelectItem>
+                    {maleBirds.map(bird => (
+                      <SelectItem key={bird.id} value={bird.id}>
+                        {bird.display_name || bird.leg_band_id || 'Unnamed'} - {bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name || 'Unknown Breed'}
+                      </SelectItem>
+                    ))}
+                    <div className="border-t my-1" />
+                    <SelectItem value="__add_new__" className="text-primary font-medium">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" /> Add New Bird
+                      </span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="dam">Dam (Mother) 🐔</Label>
+                <Select value={damId} onValueChange={(val) => {
+                  if (val === '__add_new__') {
+                    window.open('/birds/add', '_blank');
+                  } else if (val === '__clear__') {
+                    setDamId('');
+                  } else {
+                    setDamId(val);
+                  }
+                }}>
+                  <SelectTrigger id="dam">
+                    <SelectValue placeholder="Select dam" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__clear__">None / Unknown</SelectItem>
+                    {femaleBirds.map(bird => (
+                      <SelectItem key={bird.id} value={bird.id}>
+                        {bird.display_name || bird.leg_band_id || 'Unnamed'} - {bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name || 'Unknown Breed'}
+                      </SelectItem>
+                    ))}
+                    <div className="border-t my-1" />
+                    <SelectItem value="__add_new__" className="text-primary font-medium">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" /> Add New Bird
+                      </span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </CardContent>
           </Card>
