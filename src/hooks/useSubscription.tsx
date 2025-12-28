@@ -1,0 +1,174 @@
+import { useState, useEffect, createContext, useContext, ReactNode, useCallback } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from './useAuth';
+
+interface SubscriptionPlan {
+  id: string;
+  plan_name: string;
+  max_birds: number | null;
+  max_farms: number | null;
+  max_profile_media: number | null;
+  max_hosted_videos_per_bird: number | null;
+  price_monthly: number;
+  features: Record<string, boolean> | null;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+interface UserSubscription {
+  id: string;
+  user_id: string;
+  plan_id: string;
+  status: string;
+  start_date: string;
+  end_date: string | null;
+  trial_ends_at: string | null;
+  payment_status: string | null;
+  plan: SubscriptionPlan;
+}
+
+interface SubscriptionContextType {
+  subscription: UserSubscription | null;
+  plan: SubscriptionPlan | null;
+  allPlans: SubscriptionPlan[];
+  loading: boolean;
+  isFreeTier: boolean;
+  isPaid: boolean;
+  isTrialing: boolean;
+  canAddMoreBirds: (currentCount: number) => boolean;
+  canAddMoreFarms: (currentCount: number) => boolean;
+  canAddMoreMedia: (currentCount: number) => boolean;
+  hasFeature: (featureKey: string) => boolean;
+  refetch: () => Promise<void>;
+}
+
+const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
+
+export function SubscriptionProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [subscription, setSubscription] = useState<UserSubscription | null>(null);
+  const [allPlans, setAllPlans] = useState<SubscriptionPlan[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchSubscription = useCallback(async () => {
+    if (!user) {
+      setSubscription(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // Fetch all available plans
+      const { data: plansData } = await supabase
+        .from('subscription_plans')
+        .select('*')
+        .eq('is_active', true)
+        .order('price_monthly', { ascending: true });
+
+      setAllPlans((plansData || []) as SubscriptionPlan[]);
+
+      // Fetch user's current subscription
+      const { data: subData, error: subError } = await supabase
+        .from('user_subscriptions')
+        .select(`
+          *,
+          plan:subscription_plans(*)
+        `)
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+
+      if (subError) {
+        // No subscription found - user is on free tier by default
+        // Auto-assign free plan if available
+        const freePlan = plansData?.find(p => p.plan_name === 'Free');
+        if (freePlan) {
+          setSubscription({
+            id: 'default',
+            user_id: user.id,
+            plan_id: freePlan.id,
+            status: 'active',
+            start_date: new Date().toISOString().split('T')[0],
+            end_date: null,
+            trial_ends_at: null,
+            payment_status: null,
+            plan: freePlan as SubscriptionPlan,
+          });
+        } else {
+          setSubscription(null);
+        }
+      } else {
+        setSubscription(subData as UserSubscription);
+      }
+    } catch (error) {
+      console.error('Error fetching subscription:', error);
+      setSubscription(null);
+    }
+
+    setLoading(false);
+  }, [user]);
+
+  useEffect(() => {
+    fetchSubscription();
+  }, [fetchSubscription]);
+
+  const plan = subscription?.plan || null;
+
+  const isFreeTier = plan?.plan_name === 'Free' || plan?.price_monthly === 0;
+  const isPaid = !isFreeTier && plan !== null;
+  const isTrialing = subscription?.trial_ends_at 
+    ? new Date(subscription.trial_ends_at) > new Date() 
+    : false;
+
+  const canAddMoreBirds = useCallback((currentCount: number): boolean => {
+    if (!plan?.max_birds) return true; // null = unlimited
+    return currentCount < plan.max_birds;
+  }, [plan]);
+
+  const canAddMoreFarms = useCallback((currentCount: number): boolean => {
+    if (!plan?.max_farms) return true; // null = unlimited
+    return currentCount < plan.max_farms;
+  }, [plan]);
+
+  const canAddMoreMedia = useCallback((currentCount: number): boolean => {
+    if (!plan?.max_profile_media) return true; // null = unlimited
+    return currentCount < plan.max_profile_media;
+  }, [plan]);
+
+  const hasFeature = useCallback((featureKey: string): boolean => {
+    if (!plan?.features) return false;
+    return plan.features[featureKey] === true;
+  }, [plan]);
+
+  return (
+    <SubscriptionContext.Provider value={{
+      subscription,
+      plan,
+      allPlans,
+      loading,
+      isFreeTier,
+      isPaid,
+      isTrialing,
+      canAddMoreBirds,
+      canAddMoreFarms,
+      canAddMoreMedia,
+      hasFeature,
+      refetch: fetchSubscription,
+    }}>
+      {children}
+    </SubscriptionContext.Provider>
+  );
+}
+
+export function useSubscription() {
+  const context = useContext(SubscriptionContext);
+  if (context === undefined) {
+    throw new Error('useSubscription must be used within a SubscriptionProvider');
+  }
+  return context;
+}
