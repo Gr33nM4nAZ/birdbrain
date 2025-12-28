@@ -575,6 +575,47 @@ export type Database = {
           },
         ]
       }
+      farm_users: {
+        Row: {
+          farm_id: string
+          id: string
+          invited_by: string | null
+          is_active: boolean
+          joined_at: string | null
+          role: Database["public"]["Enums"]["app_role"]
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          farm_id: string
+          id?: string
+          invited_by?: string | null
+          is_active?: boolean
+          joined_at?: string | null
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          farm_id?: string
+          id?: string
+          invited_by?: string | null
+          is_active?: boolean
+          joined_at?: string | null
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_users_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farms: {
         Row: {
           created_at: string | null
@@ -925,6 +966,30 @@ export type Database = {
           },
         ]
       }
+      permissions: {
+        Row: {
+          category: string | null
+          created_at: string | null
+          description: string | null
+          id: string
+          permission_key: string
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          permission_key: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          permission_key?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -952,15 +1017,167 @@ export type Database = {
         }
         Relationships: []
       }
+      role_permissions: {
+        Row: {
+          created_at: string | null
+          id: string
+          permission_id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          permission_id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          permission_id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_permission_id_fkey"
+            columns: ["permission_id"]
+            isOneToOne: false
+            referencedRelation: "permissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscription_plans: {
+        Row: {
+          created_at: string | null
+          features: Json | null
+          id: string
+          is_active: boolean
+          max_birds: number | null
+          max_farms: number | null
+          max_hosted_videos_per_bird: number | null
+          max_profile_media: number | null
+          plan_name: string
+          price_monthly: number
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          features?: Json | null
+          id?: string
+          is_active?: boolean
+          max_birds?: number | null
+          max_farms?: number | null
+          max_hosted_videos_per_bird?: number | null
+          max_profile_media?: number | null
+          plan_name: string
+          price_monthly?: number
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          features?: Json | null
+          id?: string
+          is_active?: boolean
+          max_birds?: number | null
+          max_farms?: number | null
+          max_hosted_videos_per_bird?: number | null
+          max_profile_media?: number | null
+          plan_name?: string
+          price_monthly?: number
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      user_subscriptions: {
+        Row: {
+          created_at: string | null
+          end_date: string | null
+          id: string
+          payment_status: string | null
+          plan_id: string
+          start_date: string
+          status: string
+          stripe_subscription_id: string | null
+          trial_ends_at: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          end_date?: string | null
+          id?: string
+          payment_status?: string | null
+          plan_id: string
+          start_date?: string
+          status?: string
+          stripe_subscription_id?: string | null
+          trial_ends_at?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          end_date?: string | null
+          id?: string
+          payment_status?: string | null
+          plan_id?: string
+          start_date?: string
+          status?: string
+          stripe_subscription_id?: string | null
+          trial_ends_at?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      get_user_farm_role: {
+        Args: { _farm_id: string }
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      user_has_any_farm_role: {
+        Args: {
+          _farm_id: string
+          _roles: Database["public"]["Enums"]["app_role"][]
+        }
+        Returns: boolean
+      }
+      user_has_farm_access: { Args: { _farm_id: string }; Returns: boolean }
+      user_has_farm_permission: {
+        Args: { _farm_id: string; _permission_key: string }
+        Returns: boolean
+      }
+      user_has_farm_role: {
+        Args: {
+          _farm_id: string
+          _role: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: boolean
+      }
       user_owns_farm: { Args: { farm_id: string }; Returns: boolean }
     }
     Enums: {
-      [_ in never]: never
+      app_role:
+        | "owner"
+        | "admin"
+        | "manager"
+        | "farm_hand"
+        | "contractor"
+        | "recruit"
+        | "sponsor"
+        | "customer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1087,6 +1304,17 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: [
+        "owner",
+        "admin",
+        "manager",
+        "farm_hand",
+        "contractor",
+        "recruit",
+        "sponsor",
+        "customer",
+      ],
+    },
   },
 } as const
