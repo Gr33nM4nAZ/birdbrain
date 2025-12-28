@@ -260,6 +260,86 @@ export type Database = {
           },
         ]
       }
+      eggs: {
+        Row: {
+          bird_id: string | null
+          carton_id: string
+          collected_at: string | null
+          created_at: string | null
+          egg_size: string | null
+          farm_id: string
+          id: string
+          laid_date: string
+          nesting_box_id: string | null
+          notes: string | null
+          shell_color: string
+          status: string
+          updated_at: string | null
+          weight_g: number | null
+        }
+        Insert: {
+          bird_id?: string | null
+          carton_id: string
+          collected_at?: string | null
+          created_at?: string | null
+          egg_size?: string | null
+          farm_id: string
+          id?: string
+          laid_date?: string
+          nesting_box_id?: string | null
+          notes?: string | null
+          shell_color: string
+          status?: string
+          updated_at?: string | null
+          weight_g?: number | null
+        }
+        Update: {
+          bird_id?: string | null
+          carton_id?: string
+          collected_at?: string | null
+          created_at?: string | null
+          egg_size?: string | null
+          farm_id?: string
+          id?: string
+          laid_date?: string
+          nesting_box_id?: string | null
+          notes?: string | null
+          shell_color?: string
+          status?: string
+          updated_at?: string | null
+          weight_g?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eggs_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_carton_id_fkey"
+            columns: ["carton_id"]
+            isOneToOne: false
+            referencedRelation: "cartons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_nesting_box_id_fkey"
+            columns: ["nesting_box_id"]
+            isOneToOne: false
+            referencedRelation: "nesting_boxes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farm_birds: {
         Row: {
           avg_egg_weight_g: number | null

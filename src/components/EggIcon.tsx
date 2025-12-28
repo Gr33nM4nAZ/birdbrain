@@ -1,0 +1,126 @@
+import { cn } from '@/lib/utils';
+
+// Pastel color mapping for all 17 egg shell colors
+const EGG_COLOR_MAP: Record<string, { fill: string; stroke: string; speckled?: boolean }> = {
+  'White': { fill: '#F5F5F0', stroke: '#E5E5DC' },
+  'Cream/White': { fill: '#FDF5E6', stroke: '#EDE5D6' },
+  'Cream': { fill: '#FDF5E6', stroke: '#EDE5D6' },
+  'Cream/Tinted': { fill: '#F5E6D3', stroke: '#E5D6C3' },
+  'Brown': { fill: '#C4A484', stroke: '#B49474' },
+  'Light Brown': { fill: '#D4B896', stroke: '#C4A886' },
+  'Medium Brown': { fill: '#B8956E', stroke: '#A8855E' },
+  'Dark Brown': { fill: '#8B7355', stroke: '#7B6345' },
+  'Blue': { fill: '#B4D7E8', stroke: '#A4C7D8' },
+  'Blue-Green': { fill: '#A8D5D8', stroke: '#98C5C8' },
+  'Green': { fill: '#B8D4B8', stroke: '#A8C4A8' },
+  'Greenish': { fill: '#C8D8C4', stroke: '#B8C8B4' },
+  'Olive': { fill: '#A9B388', stroke: '#99A378' },
+  'Buff': { fill: '#E8D4B8', stroke: '#D8C4A8' },
+  'Pink-Tinted': { fill: '#F4E1E1', stroke: '#E4D1D1' },
+  'Speckled': { fill: '#D4B896', stroke: '#C4A886', speckled: true },
+  'Spotted White': { fill: '#F5F5F0', stroke: '#E5E5DC', speckled: true },
+  'Variable': { fill: '#E8D4B8', stroke: '#D8C4A8' },
+};
+
+// Get color config for a given shell color, with fallback
+export const getEggColorConfig = (color: string | null | undefined) => {
+  if (!color) return EGG_COLOR_MAP['Cream'];
+  
+  // Try exact match first
+  if (EGG_COLOR_MAP[color]) return EGG_COLOR_MAP[color];
+  
+  // Try case-insensitive partial match
+  const lowerColor = color.toLowerCase();
+  for (const [key, value] of Object.entries(EGG_COLOR_MAP)) {
+    if (key.toLowerCase().includes(lowerColor) || lowerColor.includes(key.toLowerCase())) {
+      return value;
+    }
+  }
+  
+  return EGG_COLOR_MAP['Cream'];
+};
+
+interface EggIconProps {
+  color?: string | null;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}
+
+const SIZE_MAP = {
+  sm: 16,
+  md: 24,
+  lg: 32,
+};
+
+export function EggIcon({ color, size = 'md', className }: EggIconProps) {
+  const { fill, stroke, speckled } = getEggColorConfig(color);
+  const pixels = SIZE_MAP[size];
+  
+  return (
+    <svg
+      width={pixels}
+      height={pixels}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={cn('inline-block flex-shrink-0', className)}
+    >
+      {/* Egg shape */}
+      <ellipse
+        cx="12"
+        cy="13"
+        rx="8"
+        ry="10"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.5"
+      />
+      
+      {/* Speckles for spotted eggs */}
+      {speckled && (
+        <>
+          <circle cx="9" cy="10" r="0.8" fill="#8B7355" opacity="0.6" />
+          <circle cx="14" cy="8" r="0.6" fill="#8B7355" opacity="0.5" />
+          <circle cx="11" cy="14" r="0.7" fill="#8B7355" opacity="0.55" />
+          <circle cx="15" cy="12" r="0.5" fill="#8B7355" opacity="0.5" />
+          <circle cx="8" cy="16" r="0.6" fill="#8B7355" opacity="0.45" />
+          <circle cx="13" cy="17" r="0.55" fill="#8B7355" opacity="0.5" />
+        </>
+      )}
+      
+      {/* Subtle highlight for 3D effect */}
+      <ellipse
+        cx="10"
+        cy="10"
+        rx="3"
+        ry="4"
+        fill="white"
+        opacity="0.25"
+      />
+    </svg>
+  );
+}
+
+// Display multiple eggs in a row
+interface EggRowProps {
+  colors: (string | null | undefined)[];
+  size?: 'sm' | 'md' | 'lg';
+  maxDisplay?: number;
+  className?: string;
+}
+
+export function EggRow({ colors, size = 'sm', maxDisplay = 5, className }: EggRowProps) {
+  const displayColors = colors.slice(0, maxDisplay);
+  const remaining = colors.length - maxDisplay;
+  
+  return (
+    <div className={cn('flex items-center gap-0.5', className)}>
+      {displayColors.map((color, i) => (
+        <EggIcon key={i} color={color} size={size} className="-ml-1 first:ml-0" />
+      ))}
+      {remaining > 0 && (
+        <span className="text-xs text-muted-foreground ml-1">+{remaining}</span>
+      )}
+    </div>
+  );
+}

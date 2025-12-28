@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Layers, Search } from 'lucide-react';
+import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart } from 'lucide-react';
+import { EggIcon } from '@/components/EggIcon';
 
 export default function Breeds() {
   const { currentFarm } = useFarm();
@@ -27,7 +28,7 @@ export default function Breeds() {
 
   useEffect(() => {
     if (!currentFarm) return;
-    supabase.from('farm_breeds').select('*, global_breeds(common_name)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || []));
+    supabase.from('farm_breeds').select('*, global_breeds(common_name, egg_shell_color)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || []));
   }, [currentFarm]);
 
   const addBreedToFarm = async (globalBreedId: string) => {
@@ -35,7 +36,7 @@ export default function Breeds() {
     const { error } = await supabase.from('farm_breeds').insert({ farm_id: currentFarm.id, global_breed_id: globalBreedId });
     if (error?.code === '23505') toast({ variant: 'destructive', title: 'Already added', description: 'This breed is already in your farm' });
     else if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
-    else { toast({ title: 'Breed added to farm' }); supabase.from('farm_breeds').select('*, global_breeds(common_name)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || [])); }
+    else { toast({ title: 'Breed added to farm' }); supabase.from('farm_breeds').select('*, global_breeds(common_name, egg_shell_color)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || [])); }
   };
 
   const handleCustomBreed = async (e: React.FormEvent) => {
@@ -43,10 +44,18 @@ export default function Breeds() {
     if (!currentFarm) return;
     const { error } = await supabase.from('farm_breeds').insert({ farm_id: currentFarm.id, local_name: form.local_name, notes: form.notes, is_custom: true });
     if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
-    else { toast({ title: 'Custom breed created' }); setIsOpen(false); setForm({ local_name: '', notes: '' }); supabase.from('farm_breeds').select('*, global_breeds(common_name)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || [])); }
+    else { toast({ title: 'Custom breed created' }); setIsOpen(false); setForm({ local_name: '', notes: '' }); supabase.from('farm_breeds').select('*, global_breeds(common_name, egg_shell_color)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || [])); }
   };
 
   const filteredGlobal = globalBreeds.filter(b => b.common_name?.toLowerCase().includes(search.toLowerCase()));
+
+  const getNoiseIcon = (level: string | null) => {
+    if (!level) return null;
+    const lower = level.toLowerCase();
+    if (lower.includes('low') || lower.includes('quiet')) return <VolumeX className="h-3.5 w-3.5 text-green-600" />;
+    if (lower.includes('high') || lower.includes('loud')) return <Volume2 className="h-3.5 w-3.5 text-orange-500" />;
+    return <Volume1 className="h-3.5 w-3.5 text-yellow-600" />;
+  };
 
   return (
     <AppLayout>
@@ -71,7 +80,8 @@ export default function Breeds() {
             <CardHeader><CardTitle className="font-heading">Your Farm Breeds</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               {farmBreeds.map((b) => (
-                <Badge key={b.id} variant="secondary" className="text-sm py-1 px-3">
+                <Badge key={b.id} variant="secondary" className="text-sm py-1 px-3 flex items-center gap-1.5">
+                  {b.global_breeds?.egg_shell_color && <EggIcon color={b.global_breeds.egg_shell_color} size="sm" />}
                   {b.local_name || b.global_breeds?.common_name}
                   {b.is_custom && <span className="ml-1 text-xs">(custom)</span>}
                 </Badge>
@@ -89,14 +99,66 @@ export default function Breeds() {
           <Card><CardContent className="flex flex-col items-center py-12"><Layers className="h-12 w-12 text-muted-foreground mb-4" /><p className="text-muted-foreground">No breeds found</p></CardContent></Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredGlobal.slice(0, 12).map((breed) => (
-              <Card key={breed.id} className="shadow-warm">
-                <CardHeader>
-                  <CardTitle className="font-heading text-lg">{breed.common_name}</CardTitle>
-                  <CardDescription>{breed.species_group} • {breed.primary_purpose || 'General'}</CardDescription>
+            {filteredGlobal.map((breed) => (
+              <Card key={breed.id} className="shadow-warm hover:shadow-warm-lg transition-shadow">
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <CardTitle className="font-heading text-lg">{breed.common_name}</CardTitle>
+                      <CardDescription>{breed.species_group} • {breed.primary_purpose || 'General'}</CardDescription>
+                    </div>
+                    <EggIcon color={breed.egg_shell_color} size="lg" />
+                  </div>
                 </CardHeader>
-                <CardContent>
-                  <Button size="sm" onClick={() => addBreedToFarm(breed.id)} disabled={farmBreeds.some(fb => fb.global_breed_id === breed.id)}>
+                <CardContent className="space-y-3">
+                  {/* Egg info row */}
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    {breed.egg_size && (
+                      <Badge variant="outline" className="text-xs font-normal">
+                        {breed.egg_size}
+                      </Badge>
+                    )}
+                    {breed.eggs_per_year_estimate && (
+                      <span className="text-muted-foreground flex items-center gap-1">
+                        <EggIcon color={breed.egg_shell_color} size="sm" />
+                        ~{breed.eggs_per_year_estimate}/yr
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Badges row */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {breed.beginner_friendly && (
+                      <Badge variant="secondary" className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                        <Baby className="h-3 w-3 mr-1" />Beginner
+                      </Badge>
+                    )}
+                    {breed.child_friendly && (
+                      <Badge variant="secondary" className="text-xs bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400">
+                        <Heart className="h-3 w-3 mr-1" />Kid-friendly
+                      </Badge>
+                    )}
+                    {breed.noise_level && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        {getNoiseIcon(breed.noise_level)}
+                        {breed.noise_level}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Temperament */}
+                  {breed.temperament_summary && (
+                    <p className="text-xs text-muted-foreground line-clamp-2" title={breed.temperament_summary}>
+                      {breed.temperament_summary}
+                    </p>
+                  )}
+
+                  <Button 
+                    size="sm" 
+                    onClick={() => addBreedToFarm(breed.id)} 
+                    disabled={farmBreeds.some(fb => fb.global_breed_id === breed.id)}
+                    className="w-full mt-2"
+                  >
                     {farmBreeds.some(fb => fb.global_breed_id === breed.id) ? 'Added' : 'Add to Farm'}
                   </Button>
                 </CardContent>
