@@ -6,12 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
+import { CustomBreedForm } from '@/components/CustomBreedForm';
 
 // Species-specific placeholder gradients
 const speciesPlaceholders: Record<string, string> = {
@@ -30,7 +29,6 @@ export default function Breeds() {
   const [farmBreeds, setFarmBreeds] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
-  const [form, setForm] = useState({ local_name: '', notes: '' });
 
   const fetchBreeds = () => {
     supabase.from('global_breeds').select('*').order('common_name').then(({ data }) => setGlobalBreeds(data || []));
@@ -53,12 +51,14 @@ export default function Breeds() {
     else { toast({ title: 'Breed added to farm' }); supabase.from('farm_breeds').select('*, global_breeds(common_name, egg_shell_color)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || [])); }
   };
 
-  const handleCustomBreed = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const refreshFarmBreeds = () => {
     if (!currentFarm) return;
-    const { error } = await supabase.from('farm_breeds').insert({ farm_id: currentFarm.id, local_name: form.local_name, notes: form.notes, is_custom: true });
-    if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
-    else { toast({ title: 'Custom breed created' }); setIsOpen(false); setForm({ local_name: '', notes: '' }); supabase.from('farm_breeds').select('*, global_breeds(common_name, egg_shell_color)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || [])); }
+    supabase.from('farm_breeds').select('*, global_breeds(common_name, egg_shell_color)').eq('farm_id', currentFarm.id).then(({ data }) => setFarmBreeds(data || []));
+  };
+
+  const handleCustomBreedSuccess = () => {
+    setIsOpen(false);
+    refreshFarmBreeds();
   };
 
   const filteredGlobal = globalBreeds.filter(b => b.common_name?.toLowerCase().includes(search.toLowerCase()));
@@ -86,13 +86,12 @@ export default function Breeds() {
           <div className="flex gap-2">
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
               <DialogTrigger asChild><Button variant="outline"><Plus className="h-4 w-4 mr-2" />Custom Breed</Button></DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-w-2xl max-h-[90vh]">
                 <DialogHeader><DialogTitle>Create Custom Breed</DialogTitle></DialogHeader>
-                <form onSubmit={handleCustomBreed} className="space-y-4">
-                  <div><Label>Breed Name *</Label><Input value={form.local_name} onChange={(e) => setForm({...form, local_name: e.target.value})} required /></div>
-                  <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({...form, notes: e.target.value})} /></div>
-                  <Button type="submit" className="w-full">Create</Button>
-                </form>
+                <CustomBreedForm 
+                  onSuccess={handleCustomBreedSuccess} 
+                  onCancel={() => setIsOpen(false)} 
+                />
               </DialogContent>
             </Dialog>
           </div>
