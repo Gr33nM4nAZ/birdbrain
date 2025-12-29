@@ -124,13 +124,13 @@ export function CustomBreedForm({ onSuccess, onCancel }: CustomBreedFormProps) {
     if (currentFarm) {
       const { data: farmBreeds } = await supabase
         .from('farm_breeds')
-        .select('id, local_name, species_group, eggs_per_year_estimate, avg_male_weight_kg, avg_female_weight_kg, incubation_period_days, egg_shell_color, egg_size, temperament_summary, global_breeds(common_name)')
+        .select('id, local_name, species_group, eggs_per_year_estimate, avg_male_weight_kg, avg_female_weight_kg, incubation_period_days, egg_shell_color, egg_size, temperament_summary, global_breeds(common_name, species_group)')
         .eq('farm_id', currentFarm.id);
 
       const farmOptions: BreedOption[] = (farmBreeds || []).map(fb => ({
         id: fb.id,
         name: fb.local_name || (fb.global_breeds as any)?.common_name || 'Unknown',
-        species_group: fb.species_group || undefined,
+        species_group: fb.species_group || (fb.global_breeds as any)?.species_group || undefined,
         eggs_per_year_estimate: fb.eggs_per_year_estimate || undefined,
         avg_male_weight_kg: fb.avg_male_weight_kg || undefined,
         avg_female_weight_kg: fb.avg_female_weight_kg || undefined,
