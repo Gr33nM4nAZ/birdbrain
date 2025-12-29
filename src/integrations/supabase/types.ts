@@ -269,6 +269,7 @@ export type Database = {
           egg_size: string | null
           farm_id: string
           id: string
+          is_for_incubation: boolean
           laid_date: string
           nesting_box_id: string | null
           notes: string | null
@@ -285,6 +286,7 @@ export type Database = {
           egg_size?: string | null
           farm_id: string
           id?: string
+          is_for_incubation?: boolean
           laid_date?: string
           nesting_box_id?: string | null
           notes?: string | null
@@ -301,6 +303,7 @@ export type Database = {
           egg_size?: string | null
           farm_id?: string
           id?: string
+          is_for_incubation?: boolean
           laid_date?: string
           nesting_box_id?: string | null
           notes?: string | null
@@ -855,6 +858,7 @@ export type Database = {
           id: string
           ideal_climate_notes: string | null
           ideal_male_to_female_ratio: string | null
+          image_credit_notes: string | null
           image_url: string | null
           incubation_period_days: number | null
           known_health_issues: string | null
@@ -873,6 +877,8 @@ export type Database = {
           tips_count: number | null
           typical_processing_age_weeks: number | null
           updated_at: string | null
+          verified_contributor_id: string | null
+          verified_image_url: string | null
         }
         Insert: {
           age_at_first_lay_weeks?: number | null
@@ -909,6 +915,7 @@ export type Database = {
           id?: string
           ideal_climate_notes?: string | null
           ideal_male_to_female_ratio?: string | null
+          image_credit_notes?: string | null
           image_url?: string | null
           incubation_period_days?: number | null
           known_health_issues?: string | null
@@ -927,6 +934,8 @@ export type Database = {
           tips_count?: number | null
           typical_processing_age_weeks?: number | null
           updated_at?: string | null
+          verified_contributor_id?: string | null
+          verified_image_url?: string | null
         }
         Update: {
           age_at_first_lay_weeks?: number | null
@@ -963,6 +972,7 @@ export type Database = {
           id?: string
           ideal_climate_notes?: string | null
           ideal_male_to_female_ratio?: string | null
+          image_credit_notes?: string | null
           image_url?: string | null
           incubation_period_days?: number | null
           known_health_issues?: string | null
@@ -981,8 +991,18 @@ export type Database = {
           tips_count?: number | null
           typical_processing_age_weeks?: number | null
           updated_at?: string | null
+          verified_contributor_id?: string | null
+          verified_image_url?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "global_breeds_verified_contributor_id_fkey"
+            columns: ["verified_contributor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       housing: {
         Row: {
@@ -1283,6 +1303,10 @@ export type Database = {
           _farm_id: string
           _role: Database["public"]["Enums"]["app_role"]
         }
+        Returns: boolean
+      }
+      user_has_media_permission: {
+        Args: { _farm_id: string }
         Returns: boolean
       }
       user_owns_farm: { Args: { farm_id: string }; Returns: boolean }
