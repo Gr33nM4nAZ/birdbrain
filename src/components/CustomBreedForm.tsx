@@ -31,6 +31,7 @@ interface GlobalBreedOption {
   id: string;
   name: string;
   species_group: string;
+  primary_purpose?: string;
   eggs_per_year_estimate?: number;
   avg_male_weight_kg?: number;
   avg_female_weight_kg?: number;
@@ -104,13 +105,14 @@ export function CustomBreedForm({ onSuccess, onCancel }: CustomBreedFormProps) {
     // Get global breeds for import modal
     const { data: globalBreeds } = await supabase
       .from('global_breeds')
-      .select('id, common_name, species_group, eggs_per_year_estimate, avg_male_weight_kg, avg_female_weight_kg, incubation_period_days, egg_shell_color, egg_size')
+      .select('id, common_name, species_group, primary_purpose, eggs_per_year_estimate, avg_male_weight_kg, avg_female_weight_kg, incubation_period_days, egg_shell_color, egg_size')
       .order('common_name');
 
     const globalOptions: GlobalBreedOption[] = (globalBreeds || []).map(gb => ({
       id: gb.id,
       name: gb.common_name,
       species_group: gb.species_group,
+      primary_purpose: gb.primary_purpose || undefined,
       eggs_per_year_estimate: gb.eggs_per_year_estimate || undefined,
       avg_male_weight_kg: gb.avg_male_weight_kg || undefined,
       avg_female_weight_kg: gb.avg_female_weight_kg || undefined,
@@ -338,9 +340,11 @@ export function CustomBreedForm({ onSuccess, onCancel }: CustomBreedFormProps) {
 
   // Filter global breeds for import modal
   const filteredGlobalBreeds = globalBreedCatalog.filter(b => {
+    const searchLower = importSearch.toLowerCase();
     const matchesSearch = !importSearch || 
-      b.name.toLowerCase().includes(importSearch.toLowerCase()) ||
-      b.species_group.toLowerCase().includes(importSearch.toLowerCase());
+      b.name.toLowerCase().includes(searchLower) ||
+      b.species_group.toLowerCase().includes(searchLower) ||
+      (b.primary_purpose?.toLowerCase().includes(searchLower) ?? false);
     const matchesSpecies = !form.species_group || b.species_group === form.species_group;
     // Exclude breeds already on the farm
     const alreadyOnFarm = farmBreedOptions.some(fb => 
@@ -803,7 +807,7 @@ export function CustomBreedForm({ onSuccess, onCancel }: CustomBreedFormProps) {
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search breeds..."
+              placeholder="Search by name, purpose (eggs, meat)..."
               value={importSearch}
               onChange={(e) => setImportSearch(e.target.value)}
               className="pl-9"
