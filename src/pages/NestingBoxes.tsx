@@ -12,6 +12,21 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Egg, PlusCircle } from 'lucide-react';
 import { EggIcon, EggRow } from '@/components/EggIcon';
 
+// Generate the next carton number (CRT-001, CRT-002, etc.)
+const generateNextCartonNumber = (existingCartons: any[]) => {
+  if (existingCartons.length === 0) return 'CRT-001';
+  
+  const numbers = existingCartons
+    .map(c => {
+      const match = c.carton_number?.match(/CRT-(\d+)/);
+      return match ? parseInt(match[1], 10) : 0;
+    })
+    .filter(n => !isNaN(n));
+  
+  const maxNumber = numbers.length > 0 ? Math.max(...numbers) : 0;
+  return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
+};
+
 export default function NestingBoxes() {
   const { currentFarm } = useFarm();
   const { toast } = useToast();
@@ -187,7 +202,17 @@ export default function NestingBoxes() {
 
               <div>
                 <Label>Place in Carton *</Label>
-                <Select value={collectForm.carton_id} onValueChange={(v) => setCollectForm({...collectForm, carton_id: v})}>
+                <Select 
+                  value={collectForm.carton_id} 
+                  onValueChange={(v) => {
+                    if (v === 'new') {
+                      const nextNumber = generateNextCartonNumber(cartons);
+                      setCollectForm({...collectForm, carton_id: v, new_carton_number: nextNumber});
+                    } else {
+                      setCollectForm({...collectForm, carton_id: v, new_carton_number: ''});
+                    }
+                  }}
+                >
                   <SelectTrigger><SelectValue placeholder="Select carton" /></SelectTrigger>
                   <SelectContent>
                     {cartons.map(c => {
@@ -210,12 +235,11 @@ export default function NestingBoxes() {
 
               {collectForm.carton_id === 'new' && (
                 <div>
-                  <Label>New Carton Number *</Label>
+                  <Label>New Carton Number</Label>
                   <Input 
                     value={collectForm.new_carton_number} 
-                    onChange={(e) => setCollectForm({...collectForm, new_carton_number: e.target.value})}
-                    placeholder="e.g., Carton #5"
-                    required
+                    readOnly
+                    className="bg-muted"
                   />
                 </div>
               )}
