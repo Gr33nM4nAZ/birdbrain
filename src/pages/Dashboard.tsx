@@ -4,14 +4,24 @@ import { useFarm } from '@/hooks/useFarm';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
+import { differenceInDays } from 'date-fns';
 
 interface DashboardStats {
   totalBirds: number;
   totalFlocks: number;
   totalHousing: number;
   totalBreeds: number;
+}
+
+interface HatcheryStats {
+  activeBatches: number;
+  eggsIncubating: number;
+  chicksInBrooder: number;
+  nextHatchDays: number | null;
+  nextHatchName: string | null;
 }
 
 interface GettingStartedStep {
@@ -38,6 +48,13 @@ export default function Dashboard() {
     totalHousing: 0,
     totalBreeds: 0,
   });
+  const [hatcheryStats, setHatcheryStats] = useState<HatcheryStats>({
+    activeBatches: 0,
+    eggsIncubating: 0,
+    chicksInBrooder: 0,
+    nextHatchDays: null,
+    nextHatchName: null,
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -47,11 +64,23 @@ export default function Dashboard() {
         return;
       }
 
-      const [birdsRes, flocksRes, housingRes, breedsRes] = await Promise.all([
+      const [birdsRes, flocksRes, housingRes, breedsRes, batchesRes, chicksRes] = await Promise.all([
         supabase.from('farm_birds').select('id', { count: 'exact', head: true }).eq('farm_id', currentFarm.id),
         supabase.from('flocks').select('id', { count: 'exact', head: true }).eq('farm_id', currentFarm.id),
         supabase.from('housing').select('id', { count: 'exact', head: true }).eq('farm_id', currentFarm.id),
         supabase.from('farm_breeds').select('id', { count: 'exact', head: true }).eq('farm_id', currentFarm.id),
+        supabase
+          .from('incubation_batches')
+          .select('batch_name, total_eggs_set, expected_hatch_date')
+          .eq('farm_id', currentFarm.id)
+          .in('status', ['set', 'incubating', 'candling', 'lockdown', 'hatching'])
+          .order('expected_hatch_date', { ascending: true }),
+        supabase
+          .from('brooder_chicks')
+          .select('id', { count: 'exact', head: true })
+          .eq('farm_id', currentFarm.id)
+          .neq('status', 'moved_to_flock')
+          .neq('status', 'deceased'),
       ]);
 
       setStats({
@@ -60,6 +89,22 @@ export default function Dashboard() {
         totalHousing: housingRes.count || 0,
         totalBreeds: breedsRes.count || 0,
       });
+
+      const activeBatches = batchesRes.data || [];
+      const totalEggs = activeBatches.reduce((sum, b) => sum + b.total_eggs_set, 0);
+      const nextBatch = activeBatches[0];
+      const nextHatchDays = nextBatch 
+        ? differenceInDays(new Date(nextBatch.expected_hatch_date), new Date())
+        : null;
+
+      setHatcheryStats({
+        activeBatches: activeBatches.length,
+        eggsIncubating: totalEggs,
+        chicksInBrooder: chicksRes.count || 0,
+        nextHatchDays,
+        nextHatchName: nextBatch?.batch_name || null,
+      });
+
       setLoading(false);
     }
 
@@ -109,7 +154,6 @@ export default function Dashboard() {
 
   const completedSteps = gettingStartedSteps.filter(s => s.isComplete).length;
 
-  // Smart quick actions - prioritize based on what's missing or what user does most
   const getSmartQuickActions = (): QuickAction[] => {
     const actions: QuickAction[] = [
       { 
@@ -141,6 +185,12 @@ export default function Dashboard() {
         href: '/cartons', 
         icon: Egg, 
         priority: stats.totalBirds > 0 ? 50 : 0 
+      },
+      { 
+        label: 'Start Incubation', 
+        href: '/incubation-batches', 
+        icon: FlameKindling, 
+        priority: stats.totalBirds > 0 ? 45 : 0 
       },
     ];
 
@@ -194,7 +244,7 @@ export default function Dashboard() {
           </p>
         </div>
 
-        {/* Getting Started Section - Show at top until onboarding is complete */}
+        {/* Getting Started Section */}
         {!isOnboardingComplete && (
           <Card className="shadow-warm border-primary/20 bg-gradient-to-r from-primary/5 to-transparent">
             <CardHeader>
@@ -211,7 +261,6 @@ export default function Dashboard() {
                   {Math.round((completedSteps / 4) * 100)}% complete
                 </div>
               </div>
-              {/* Progress bar */}
               <div className="w-full h-2 bg-muted rounded-full overflow-hidden mt-2">
                 <div 
                   className="h-full bg-primary transition-all duration-500 ease-out rounded-full"
@@ -256,6 +305,76 @@ export default function Dashboard() {
           </Card>
         )}
 
+        {/* Hatchery Activity Section */}
+        {(hatcheryStats.activeBatches > 0 || hatcheryStats.chicksInBrooder > 0) && (
+          <Card className="shadow-warm border-farm-terracotta/20 bg-gradient-to-r from-farm-terracotta/5 to-farm-gold/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="font-heading flex items-center gap-2">
+                <FlameKindling className="h-5 w-5 text-farm-terracotta" />
+                Hatchery Activity
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="flex items-center gap-3 p-3 bg-card rounded-lg border">
+                  <Thermometer className="h-8 w-8 text-farm-terracotta" />
+                  <div>
+                    <p className="text-2xl font-bold font-heading">{hatcheryStats.activeBatches}</p>
+                    <p className="text-xs text-muted-foreground">Active Batches</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-card rounded-lg border">
+                  <Egg className="h-8 w-8 text-farm-gold" />
+                  <div>
+                    <p className="text-2xl font-bold font-heading">{hatcheryStats.eggsIncubating}</p>
+                    <p className="text-xs text-muted-foreground">Eggs Incubating</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 p-3 bg-card rounded-lg border">
+                  <Baby className="h-8 w-8 text-farm-gold" />
+                  <div>
+                    <p className="text-2xl font-bold font-heading">{hatcheryStats.chicksInBrooder}</p>
+                    <p className="text-xs text-muted-foreground">Chicks in Brooder</p>
+                  </div>
+                </div>
+                {hatcheryStats.nextHatchDays !== null && (
+                  <div className={`flex items-center gap-3 p-3 rounded-lg border ${
+                    hatcheryStats.nextHatchDays <= 2 
+                      ? 'bg-status-warning/10 border-status-warning/30' 
+                      : 'bg-card'
+                  }`}>
+                    {hatcheryStats.nextHatchDays <= 2 && (
+                      <AlertCircle className="h-8 w-8 text-status-warning" />
+                    )}
+                    <div>
+                      <p className="text-2xl font-bold font-heading">
+                        {hatcheryStats.nextHatchDays <= 0 ? 'Today!' : `${hatcheryStats.nextHatchDays}d`}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {hatcheryStats.nextHatchName || 'Next Hatch'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2 mt-4">
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/incubation-batches">
+                    View Batches
+                    <ArrowRight className="h-3 w-3 ml-1" />
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/chick-nursery">
+                    View Nursery
+                    <ArrowRight className="h-3 w-3 ml-1" />
+                  </Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Stats Cards */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {statCards.map((stat) => (
@@ -279,7 +398,7 @@ export default function Dashboard() {
           ))}
         </div>
 
-        {/* Quick Actions - Smart ordering */}
+        {/* Quick Actions */}
         <Card className="shadow-warm">
           <CardHeader>
             <CardTitle className="font-heading">Quick Actions</CardTitle>

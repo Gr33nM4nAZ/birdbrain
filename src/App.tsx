@@ -19,6 +19,10 @@ import Flocks from "./pages/Flocks";
 import Housing from "./pages/Housing";
 import NestingBoxes from "./pages/NestingBoxes";
 import Cartons from "./pages/Cartons";
+import Incubators from "./pages/Incubators";
+import IncubationBatches from "./pages/IncubationBatches";
+import Brooders from "./pages/Brooders";
+import ChickNursery from "./pages/ChickNursery";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -45,6 +49,10 @@ const App = () => (
                   <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
                   <Route path="/nesting-boxes" element={<ProtectedRoute><NestingBoxes /></ProtectedRoute>} />
                   <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
+                  <Route path="/incubators" element={<ProtectedRoute><Incubators /></ProtectedRoute>} />
+                  <Route path="/incubation-batches" element={<ProtectedRoute><IncubationBatches /></ProtectedRoute>} />
+                  <Route path="/brooders" element={<ProtectedRoute><Brooders /></ProtectedRoute>} />
+                  <Route path="/chick-nursery" element={<ProtectedRoute><ChickNursery /></ProtectedRoute>} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </BrowserRouter>
