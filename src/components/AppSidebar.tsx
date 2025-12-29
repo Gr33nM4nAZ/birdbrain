@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
   Home, Bird, Building2, Users, Layers, Box, Egg, 
-  LogOut, ChevronDown, Settings
+  LogOut, ChevronDown, ChevronRight, Settings,
+  Thermometer, Baby, FlameKindling, Warehouse
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
@@ -16,7 +18,6 @@ import {
   SidebarMenuItem,
   SidebarHeader,
   SidebarFooter,
-  SidebarTrigger,
 } from '@/components/ui/sidebar';
 import {
   DropdownMenu,
@@ -25,26 +26,98 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 
-const mainNavItems = [
-  { title: 'Dashboard', url: '/', icon: Home },
-  { title: 'Birds', url: '/birds', icon: Bird },
-  { title: 'Breeds', url: '/breeds', icon: Layers },
-  { title: 'Flocks', url: '/flocks', icon: Users },
-  { title: 'Housing', url: '/housing', icon: Building2 },
-  { title: 'Nesting Boxes', url: '/nesting-boxes', icon: Egg },
-  { title: 'Cartons', url: '/cartons', icon: Box },
+interface NavSection {
+  title: string;
+  icon?: React.ElementType;
+  items: NavItem[];
+  collapsible?: boolean;
+  badge?: string | number;
+  highlight?: boolean;
+}
+
+interface NavItem {
+  title: string;
+  url: string;
+  icon: React.ElementType;
+  badge?: string | number;
+}
+
+const navSections: NavSection[] = [
+  {
+    title: 'Overview',
+    items: [
+      { title: 'Dashboard', url: '/', icon: Home },
+    ],
+  },
+  {
+    title: 'Flock Management',
+    icon: Bird,
+    collapsible: true,
+    items: [
+      { title: 'Birds', url: '/birds', icon: Bird },
+      { title: 'Breeds', url: '/breeds', icon: Layers },
+      { title: 'Flocks', url: '/flocks', icon: Users },
+    ],
+  },
+  {
+    title: 'Farm Infrastructure',
+    icon: Building2,
+    collapsible: true,
+    items: [
+      { title: 'Housing', url: '/housing', icon: Building2 },
+      { title: 'Nesting Boxes', url: '/nesting-boxes', icon: Egg },
+    ],
+  },
+  {
+    title: 'Egg Production',
+    icon: Egg,
+    collapsible: true,
+    items: [
+      { title: 'Egg Storage', url: '/cartons', icon: Box },
+    ],
+  },
+  {
+    title: 'Hatchery Hub',
+    icon: FlameKindling,
+    collapsible: true,
+    highlight: true,
+    items: [
+      { title: 'Incubators', url: '/incubators', icon: Thermometer },
+      { title: 'Active Batches', url: '/incubation-batches', icon: FlameKindling },
+      { title: 'Brooders', url: '/brooders', icon: Warehouse },
+      { title: 'Chick Nursery', url: '/chick-nursery', icon: Baby },
+    ],
+  },
 ];
 
 export function AppSidebar() {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    'Hatchery Hub': true,
+    'Flock Management': true,
+  });
 
   const isActive = (path: string) => {
     if (path === '/') return location.pathname === '/';
     return location.pathname.startsWith(path);
+  };
+
+  const isSectionActive = (section: NavSection) => {
+    return section.items.some(item => isActive(item.url));
+  };
+
+  const toggleSection = (title: string) => {
+    setOpenSections(prev => ({ ...prev, [title]: !prev[title] }));
   };
 
   return (
@@ -99,29 +172,93 @@ export function AppSidebar() {
           </div>
         )}
 
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-sidebar-foreground/60 text-xs uppercase tracking-wider">
-            Navigation
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {mainNavItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton 
-                    asChild 
-                    isActive={isActive(item.url)}
-                    className="transition-colors"
+        {/* Navigation Sections */}
+        {navSections.map((section) => (
+          <SidebarGroup key={section.title} className="mb-1">
+            {section.collapsible ? (
+              <Collapsible
+                open={openSections[section.title] ?? isSectionActive(section)}
+                onOpenChange={() => toggleSection(section.title)}
+              >
+                <CollapsibleTrigger asChild>
+                  <button
+                    className={`flex items-center justify-between w-full px-2 py-1.5 text-xs uppercase tracking-wider rounded-md transition-colors ${
+                      section.highlight
+                        ? 'text-farm-terracotta font-semibold hover:bg-sidebar-accent/50'
+                        : 'text-sidebar-foreground/60 hover:bg-sidebar-accent/30'
+                    } ${isSectionActive(section) ? 'bg-sidebar-accent/30' : ''}`}
                   >
-                    <Link to={item.url} className="flex items-center gap-3">
-                      <item.icon className="h-5 w-5" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                    <span className="flex items-center gap-2">
+                      {section.icon && (
+                        <section.icon className={`h-3.5 w-3.5 ${section.highlight ? 'animate-pulse' : ''}`} />
+                      )}
+                      {section.title}
+                      {section.badge && (
+                        <Badge variant="secondary" className="h-4 px-1 text-[10px] bg-farm-terracotta/20 text-farm-terracotta">
+                          {section.badge}
+                        </Badge>
+                      )}
+                    </span>
+                    <ChevronRight 
+                      className={`h-3.5 w-3.5 transition-transform ${
+                        openSections[section.title] ? 'rotate-90' : ''
+                      }`} 
+                    />
+                  </button>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <SidebarGroupContent className="mt-1">
+                    <SidebarMenu>
+                      {section.items.map((item) => (
+                        <SidebarMenuItem key={item.title}>
+                          <SidebarMenuButton 
+                            asChild 
+                            isActive={isActive(item.url)}
+                            className="transition-colors"
+                          >
+                            <Link to={item.url} className="flex items-center gap-3 pl-5">
+                              <item.icon className="h-4 w-4" />
+                              <span className="flex-1">{item.title}</span>
+                              {item.badge && (
+                                <Badge variant="secondary" className="h-5 px-1.5 text-xs">
+                                  {item.badge}
+                                </Badge>
+                              )}
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </CollapsibleContent>
+              </Collapsible>
+            ) : (
+              <>
+                <SidebarGroupLabel className="text-sidebar-foreground/60 text-xs uppercase tracking-wider">
+                  {section.title}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {section.items.map((item) => (
+                      <SidebarMenuItem key={item.title}>
+                        <SidebarMenuButton 
+                          asChild 
+                          isActive={isActive(item.url)}
+                          className="transition-colors"
+                        >
+                          <Link to={item.url} className="flex items-center gap-3">
+                            <item.icon className="h-5 w-5" />
+                            <span>{item.title}</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </>
+            )}
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">
