@@ -61,7 +61,13 @@ export default function Breeds() {
     refreshFarmBreeds();
   };
 
-  const filteredGlobal = globalBreeds.filter(b => b.common_name?.toLowerCase().includes(search.toLowerCase()));
+  const filteredGlobal = globalBreeds.filter(b => {
+    const searchLower = search.toLowerCase();
+    const matchesName = b.common_name?.toLowerCase().includes(searchLower);
+    const matchesPurpose = b.primary_purpose?.toLowerCase().includes(searchLower);
+    const matchesSpecies = b.species_group?.toLowerCase().includes(searchLower);
+    return matchesName || matchesPurpose || matchesSpecies;
+  });
 
   const getNoiseIcon = (level: string | null) => {
     if (!level) return null;
@@ -114,7 +120,7 @@ export default function Breeds() {
 
         <div className="relative max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Search global breeds..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+          <Input placeholder="Search by name, purpose (eggs, meat, dual), or type..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
 
         {filteredGlobal.length === 0 ? (
