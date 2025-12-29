@@ -13,6 +13,21 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Box } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
 
+// Generate the next carton number (CRT-001, CRT-002, etc.)
+const generateNextCartonNumber = (existingCartons: any[]) => {
+  if (existingCartons.length === 0) return 'CRT-001';
+  
+  const numbers = existingCartons
+    .map(c => {
+      const match = c.carton_number?.match(/CRT-(\d+)/);
+      return match ? parseInt(match[1], 10) : 0;
+    })
+    .filter(n => !isNaN(n));
+  
+  const maxNumber = numbers.length > 0 ? Math.max(...numbers) : 0;
+  return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
+};
+
 export default function Cartons() {
   const { currentFarm } = useFarm();
   const { toast } = useToast();
@@ -33,12 +48,20 @@ export default function Cartons() {
 
   useEffect(() => { fetchData(); }, [currentFarm]);
 
+  const handleOpenDialog = (open: boolean) => {
+    setIsOpen(open);
+    if (open) {
+      const nextNumber = generateNextCartonNumber(cartons);
+      setForm({ carton_number: nextNumber, capacity_eggs: '12', location_description: '' });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentFarm) return;
     const { error } = await supabase.from('cartons').insert({ ...form, capacity_eggs: parseInt(form.capacity_eggs), farm_id: currentFarm.id });
     if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
-    else { toast({ title: 'Carton added' }); setIsOpen(false); setForm({ carton_number: '', capacity_eggs: '12', location_description: '' }); fetchData(); }
+    else { toast({ title: 'Carton added' }); setIsOpen(false); fetchData(); }
   };
 
   // Get eggs for a specific carton
@@ -64,12 +87,12 @@ export default function Cartons() {
       <div className="space-y-6 animate-fade-in">
         <div className="flex items-center justify-between">
           <div><h1 className="text-3xl font-heading font-bold">Cartons</h1><p className="text-muted-foreground">Track egg cartons and inventory</p></div>
-          <Dialog open={isOpen} onOpenChange={setIsOpen}>
+          <Dialog open={isOpen} onOpenChange={handleOpenDialog}>
             <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Carton</Button></DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>Add Carton</DialogTitle></DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div><Label>Carton Number *</Label><Input value={form.carton_number} onChange={(e) => setForm({...form, carton_number: e.target.value})} required /></div>
+                <div><Label>Carton Number</Label><Input value={form.carton_number} readOnly className="bg-muted" /></div>
                 <div><Label>Capacity (eggs) *</Label><Input type="number" value={form.capacity_eggs} onChange={(e) => setForm({...form, capacity_eggs: e.target.value})} required /></div>
                 <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
                 <Button type="submit" className="w-full">Add Carton</Button>
