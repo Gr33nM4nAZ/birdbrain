@@ -219,6 +219,200 @@ export type Database = {
           },
         ]
       }
+      brooder_batches: {
+        Row: {
+          brooder_id: string
+          created_at: string | null
+          created_by_user_id: string
+          expected_flock_date: string | null
+          farm_id: string
+          id: string
+          incubation_batch_id: string | null
+          notes: string | null
+          start_date: string
+          status: string
+          total_chicks_in: number
+          total_chicks_out: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          brooder_id: string
+          created_at?: string | null
+          created_by_user_id: string
+          expected_flock_date?: string | null
+          farm_id: string
+          id?: string
+          incubation_batch_id?: string | null
+          notes?: string | null
+          start_date: string
+          status?: string
+          total_chicks_in: number
+          total_chicks_out?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          brooder_id?: string
+          created_at?: string | null
+          created_by_user_id?: string
+          expected_flock_date?: string | null
+          farm_id?: string
+          id?: string
+          incubation_batch_id?: string | null
+          notes?: string | null
+          start_date?: string
+          status?: string
+          total_chicks_in?: number
+          total_chicks_out?: number | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brooder_batches_brooder_id_fkey"
+            columns: ["brooder_id"]
+            isOneToOne: false
+            referencedRelation: "brooders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brooder_batches_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brooder_batches_incubation_batch_id_fkey"
+            columns: ["incubation_batch_id"]
+            isOneToOne: false
+            referencedRelation: "incubation_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brooder_chicks: {
+        Row: {
+          brooder_batch_id: string
+          created_at: string | null
+          farm_breed_id: string
+          farm_id: string
+          final_bird_id: string | null
+          hatch_date: string
+          id: string
+          moved_to_flock_date: string | null
+          notes: string | null
+          sex: string
+          status: string
+          updated_at: string | null
+        }
+        Insert: {
+          brooder_batch_id: string
+          created_at?: string | null
+          farm_breed_id: string
+          farm_id: string
+          final_bird_id?: string | null
+          hatch_date: string
+          id?: string
+          moved_to_flock_date?: string | null
+          notes?: string | null
+          sex?: string
+          status?: string
+          updated_at?: string | null
+        }
+        Update: {
+          brooder_batch_id?: string
+          created_at?: string | null
+          farm_breed_id?: string
+          farm_id?: string
+          final_bird_id?: string | null
+          hatch_date?: string
+          id?: string
+          moved_to_flock_date?: string | null
+          notes?: string | null
+          sex?: string
+          status?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brooder_chicks_brooder_batch_id_fkey"
+            columns: ["brooder_batch_id"]
+            isOneToOne: false
+            referencedRelation: "brooder_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brooder_chicks_farm_breed_id_fkey"
+            columns: ["farm_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brooder_chicks_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brooder_chicks_final_bird_id_fkey"
+            columns: ["final_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brooders: {
+        Row: {
+          capacity_chicks: number
+          created_at: string | null
+          created_by_user_id: string
+          farm_id: string
+          id: string
+          is_active: boolean
+          is_occupied: boolean
+          location_description: string | null
+          name: string
+          notes: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          capacity_chicks: number
+          created_at?: string | null
+          created_by_user_id: string
+          farm_id: string
+          id?: string
+          is_active?: boolean
+          is_occupied?: boolean
+          location_description?: string | null
+          name: string
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          capacity_chicks?: number
+          created_at?: string | null
+          created_by_user_id?: string
+          farm_id?: string
+          id?: string
+          is_active?: boolean
+          is_occupied?: boolean
+          location_description?: string | null
+          name?: string
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brooders_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cartons: {
         Row: {
           capacity_eggs: number
@@ -1047,6 +1241,222 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "housing_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incubation_batch_eggs: {
+        Row: {
+          batch_id: string
+          candling_status: string
+          created_at: string | null
+          egg_id: string | null
+          farm_breed_id: string
+          farm_id: string
+          hatch_date: string | null
+          hatch_result: string | null
+          id: string
+          notes: string | null
+          parent_bird_id: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          batch_id: string
+          candling_status?: string
+          created_at?: string | null
+          egg_id?: string | null
+          farm_breed_id: string
+          farm_id: string
+          hatch_date?: string | null
+          hatch_result?: string | null
+          id?: string
+          notes?: string | null
+          parent_bird_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          batch_id?: string
+          candling_status?: string
+          created_at?: string | null
+          egg_id?: string | null
+          farm_breed_id?: string
+          farm_id?: string
+          hatch_date?: string | null
+          hatch_result?: string | null
+          id?: string
+          notes?: string | null
+          parent_bird_id?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incubation_batch_eggs_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "incubation_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_egg_id_fkey"
+            columns: ["egg_id"]
+            isOneToOne: false
+            referencedRelation: "eggs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_farm_breed_id_fkey"
+            columns: ["farm_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_parent_bird_id_fkey"
+            columns: ["parent_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incubation_batches: {
+        Row: {
+          batch_name: string
+          created_at: string | null
+          created_by_user_id: string
+          expected_hatch_date: string
+          farm_id: string
+          id: string
+          incubation_period_days: number
+          incubator_id: string
+          notes: string | null
+          source_carton_id: string | null
+          species_group: string
+          start_date: string
+          status: string
+          total_eggs_set: number
+          total_hatched: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          batch_name: string
+          created_at?: string | null
+          created_by_user_id: string
+          expected_hatch_date: string
+          farm_id: string
+          id?: string
+          incubation_period_days: number
+          incubator_id: string
+          notes?: string | null
+          source_carton_id?: string | null
+          species_group: string
+          start_date: string
+          status?: string
+          total_eggs_set: number
+          total_hatched?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          batch_name?: string
+          created_at?: string | null
+          created_by_user_id?: string
+          expected_hatch_date?: string
+          farm_id?: string
+          id?: string
+          incubation_period_days?: number
+          incubator_id?: string
+          notes?: string | null
+          source_carton_id?: string | null
+          species_group?: string
+          start_date?: string
+          status?: string
+          total_eggs_set?: number
+          total_hatched?: number | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incubation_batches_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batches_incubator_id_fkey"
+            columns: ["incubator_id"]
+            isOneToOne: false
+            referencedRelation: "incubators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batches_source_carton_id_fkey"
+            columns: ["source_carton_id"]
+            isOneToOne: false
+            referencedRelation: "cartons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incubators: {
+        Row: {
+          avg_hatch_rate_percent: number | null
+          capacity_eggs: number
+          created_at: string | null
+          created_by_user_id: string
+          farm_id: string
+          id: string
+          is_active: boolean
+          last_sanitized_date: string | null
+          location_description: string | null
+          model: string | null
+          name: string
+          notes: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          avg_hatch_rate_percent?: number | null
+          capacity_eggs: number
+          created_at?: string | null
+          created_by_user_id: string
+          farm_id: string
+          id?: string
+          is_active?: boolean
+          last_sanitized_date?: string | null
+          location_description?: string | null
+          model?: string | null
+          name: string
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          avg_hatch_rate_percent?: number | null
+          capacity_eggs?: number
+          created_at?: string | null
+          created_by_user_id?: string
+          farm_id?: string
+          id?: string
+          is_active?: boolean
+          last_sanitized_date?: string | null
+          location_description?: string | null
+          model?: string | null
+          name?: string
+          notes?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incubators_farm_id_fkey"
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
