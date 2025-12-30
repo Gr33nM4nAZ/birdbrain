@@ -59,7 +59,7 @@ export default function DutyCalendar() {
     if (error) {
       console.error('Error fetching duties:', error);
     } else {
-      setDuties((data || []) as DutyInstance[]);
+      setDuties((data || []) as unknown as DutyInstance[]);
     }
     setLoading(false);
   };

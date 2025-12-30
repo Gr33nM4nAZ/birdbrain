@@ -23,6 +23,10 @@ import Incubators from "./pages/Incubators";
 import IncubationBatches from "./pages/IncubationBatches";
 import Brooders from "./pages/Brooders";
 import ChickNursery from "./pages/ChickNursery";
+import Duties from "./pages/Duties";
+import DutyDetail from "./pages/DutyDetail";
+import DutyCalendar from "./pages/DutyCalendar";
+import DutyTemplates from "./pages/DutyTemplates";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -53,6 +57,10 @@ const App = () => (
                   <Route path="/incubation-batches" element={<ProtectedRoute><IncubationBatches /></ProtectedRoute>} />
                   <Route path="/brooders" element={<ProtectedRoute><Brooders /></ProtectedRoute>} />
                   <Route path="/chick-nursery" element={<ProtectedRoute><ChickNursery /></ProtectedRoute>} />
+                  <Route path="/duties" element={<ProtectedRoute><Duties /></ProtectedRoute>} />
+                  <Route path="/duties/:id" element={<ProtectedRoute><DutyDetail /></ProtectedRoute>} />
+                  <Route path="/duty-calendar" element={<ProtectedRoute><DutyCalendar /></ProtectedRoute>} />
+                  <Route path="/duty-templates" element={<ProtectedRoute><DutyTemplates /></ProtectedRoute>} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </BrowserRouter>

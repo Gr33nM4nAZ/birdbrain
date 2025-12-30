@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { 
   Home, Bird, Building2, Users, Layers, Box, Egg, 
   LogOut, ChevronDown, ChevronRight, Settings,
-  Thermometer, Baby, FlameKindling, Warehouse
+  Thermometer, Baby, FlameKindling, Warehouse,
+  CheckSquare, ClipboardList, Calendar
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
@@ -85,10 +86,20 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    title: 'Farm Duties',
+    icon: CheckSquare,
+    collapsible: true,
+    highlight: true,
+    items: [
+      { title: 'My Duties', url: '/duties', icon: ClipboardList },
+      { title: 'Duty Calendar', url: '/duty-calendar', icon: Calendar },
+      { title: 'Duty Templates', url: '/duty-templates', icon: Settings },
+    ],
+  },
+  {
     title: 'Hatchery Hub',
     icon: FlameKindling,
     collapsible: true,
-    highlight: true,
     items: [
       { title: 'Incubators', url: '/incubators', icon: Thermometer },
       { title: 'Active Batches', url: '/incubation-batches', icon: FlameKindling },

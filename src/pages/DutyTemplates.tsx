@@ -85,7 +85,7 @@ export default function DutyTemplates() {
       .select('*')
       .order('category', { ascending: true });
 
-    setGlobalTemplates((templates || []) as GlobalTemplate[]);
+    setGlobalTemplates((templates || []) as unknown as GlobalTemplate[]);
 
     // Fetch farm-specific duties
     if (currentFarm) {
@@ -98,7 +98,7 @@ export default function DutyTemplates() {
         .eq('farm_id', currentFarm.id)
         .order('created_at', { ascending: false });
 
-      setFarmDuties((duties || []) as FarmDuty[]);
+      setFarmDuties((duties || []) as unknown as FarmDuty[]);
     }
 
     setLoading(false);

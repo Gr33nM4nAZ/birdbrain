@@ -68,7 +68,8 @@ export function DutyCard({
   const description = duty.farm_duty?.description || duty.farm_duty?.global_duty_template?.description;
   const points = duty.farm_duty?.point_value || 1;
   const checklist = duty.farm_duty?.checklist?.steps || duty.farm_duty?.global_duty_template?.default_checklist?.steps || [];
-  const completedSteps = duty.checklist_progress?.completed?.length || 0;
+  const progress = duty.checklist_progress as { completed?: string[] } | null | undefined;
+  const completedSteps = progress?.completed?.length || 0;
   
   const scheduledDate = new Date(duty.scheduled_for_date);
   const isOverdue = isPast(scheduledDate) && !isToday(scheduledDate) && duty.status !== 'completed';

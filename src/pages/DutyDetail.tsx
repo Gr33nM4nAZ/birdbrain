@@ -115,7 +115,7 @@ export default function DutyDetail() {
       return;
     }
 
-    setDuty(data as DutyDetail);
+    setDuty(data as unknown as DutyDetail);
     setNotes(data.notes || '');
     const progress = data.checklist_progress as { completed: string[] } | null;
     setCompletedSteps(progress?.completed || []);
