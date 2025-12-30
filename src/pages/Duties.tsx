@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { format, isToday, startOfWeek, endOfWeek, startOfDay, endOfDay, addDays } from 'date-fns';
 import { 
   ClipboardList, Plus, Trophy, ArrowRight, 
@@ -28,6 +28,7 @@ export default function Duties() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   
   const [duties, setDuties] = useState<DutyInstance[]>([]);
   const [userStats, setUserStats] = useState<UserStats>({ 
@@ -154,7 +155,8 @@ export default function Duties() {
       description: 'Good luck completing your duty!',
     });
     
-    fetchDuties();
+    // Navigate directly to the duty detail page
+    navigate(`/duties/${dutyId}`);
   };
 
   return (

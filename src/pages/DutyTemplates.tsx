@@ -69,6 +69,7 @@ export default function DutyTemplates() {
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<GlobalTemplate | null>(null);
   const [scheduleDate, setScheduleDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [scheduleTime, setScheduleTime] = useState<string>('');
 
   const canManageDuties = hasPermission('duty:manage');
 
@@ -149,6 +150,7 @@ export default function DutyTemplates() {
         farm_id: currentFarm.id,
         duty_id: farmDutyId,
         scheduled_for_date: scheduleDate,
+        scheduled_time: scheduleTime || null,
         status: 'pending',
       });
 
@@ -329,6 +331,18 @@ export default function DutyTemplates() {
                                     onChange={(e) => setScheduleDate(e.target.value)}
                                     min={format(new Date(), 'yyyy-MM-dd')}
                                   />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label>Due Time (optional)</Label>
+                                  <Input
+                                    type="time"
+                                    value={scheduleTime}
+                                    onChange={(e) => setScheduleTime(e.target.value)}
+                                    placeholder="09:00"
+                                  />
+                                  <p className="text-xs text-muted-foreground">
+                                    When should this duty be completed by? Leave empty for end of day.
+                                  </p>
                                 </div>
                               </div>
                               <DialogFooter>
