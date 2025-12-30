@@ -117,7 +117,7 @@ export default function Duties() {
       return;
     }
 
-    setDuties((data || []) as DutyInstance[]);
+    setDuties((data || []) as unknown as DutyInstance[]);
     
     // Calculate today's stats
     const today = format(new Date(), 'yyyy-MM-dd');
