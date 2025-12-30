@@ -71,11 +71,25 @@ export function DutyCard({
   const progress = duty.checklist_progress as { completed?: string[] } | null | undefined;
   const completedSteps = progress?.completed?.length || 0;
   
+  // Create a proper DateTime combining date and time
+  const scheduledDateTime = (() => {
+    const date = new Date(duty.scheduled_for_date);
+    if (duty.scheduled_time) {
+      const [hours, minutes] = duty.scheduled_time.split(':').map(Number);
+      date.setHours(hours, minutes, 0, 0);
+    } else {
+      // Default to end of day (11:59 PM) if no time specified
+      date.setHours(23, 59, 59, 999);
+    }
+    return date;
+  })();
+
+  const now = new Date();
   const scheduledDate = new Date(duty.scheduled_for_date);
-  const isOverdue = isPast(scheduledDate) && !isToday(scheduledDate) && duty.status !== 'completed';
+  const isOverdue = isPast(scheduledDateTime) && duty.status !== 'completed';
   const isDueToday = isToday(scheduledDate);
-  const hoursUntilDue = differenceInHours(scheduledDate, new Date());
-  const isUrgent = isDueToday && hoursUntilDue <= 2 && duty.status !== 'completed';
+  const hoursUntilDue = differenceInHours(scheduledDateTime, now);
+  const isUrgent = !isOverdue && isDueToday && hoursUntilDue <= 2 && hoursUntilDue > 0 && duty.status !== 'completed';
 
   const getStatusColor = () => {
     if (duty.status === 'completed') return 'bg-farm-green/10 border-farm-green/30';
@@ -162,11 +176,11 @@ export function DutyCard({
             <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-muted-foreground">
               <div className="flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" />
-                {isToday(scheduledDate) 
-                  ? duty.farm_duty?.time_window_end 
-                    ? `Due by ${duty.farm_duty.time_window_end}`
-                    : 'Due today'
-                  : format(scheduledDate, 'MMM d')}
+                {duty.scheduled_time 
+                  ? `Due by ${format(scheduledDateTime, 'h:mm a')}${!isDueToday ? ` on ${format(scheduledDate, 'MMM d')}` : ''}`
+                  : isDueToday 
+                    ? 'Due today'
+                    : format(scheduledDate, 'MMM d')}
               </div>
               
               {RelatedIcon && (
