@@ -9,8 +9,15 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Pencil, Trash2, Building } from 'lucide-react';
+import { Plus, Pencil, Trash2, Building, Clock } from 'lucide-react';
 
 interface Farm {
   id: string;
@@ -18,8 +25,28 @@ interface Farm {
   farm_name: string;
   description: string | null;
   location: string | null;
+  timezone: string | null;
   created_at: string;
 }
+
+const TIMEZONES = [
+  { value: 'America/New_York', label: 'Eastern (ET)' },
+  { value: 'America/Chicago', label: 'Central (CT)' },
+  { value: 'America/Denver', label: 'Mountain (MT)' },
+  { value: 'America/Los_Angeles', label: 'Pacific (PT)' },
+  { value: 'America/Anchorage', label: 'Alaska' },
+  { value: 'Pacific/Honolulu', label: 'Hawaii' },
+  { value: 'America/Phoenix', label: 'Arizona (no DST)' },
+  { value: 'America/Puerto_Rico', label: 'Atlantic (AT)' },
+  { value: 'Europe/London', label: 'London (GMT/BST)' },
+  { value: 'Europe/Paris', label: 'Central European' },
+  { value: 'Europe/Berlin', label: 'Berlin' },
+  { value: 'Australia/Sydney', label: 'Sydney (AEST)' },
+  { value: 'Australia/Perth', label: 'Perth (AWST)' },
+  { value: 'Asia/Tokyo', label: 'Tokyo (JST)' },
+  { value: 'Asia/Singapore', label: 'Singapore (SGT)' },
+  { value: 'UTC', label: 'UTC' },
+];
 
 export default function Farms() {
   const { user } = useAuth();
@@ -27,11 +54,16 @@ export default function Farms() {
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingFarm, setEditingFarm] = useState<Farm | null>(null);
-  const [formData, setFormData] = useState({ farm_name: '', description: '', location: '' });
+  const [formData, setFormData] = useState({ 
+    farm_name: '', 
+    description: '', 
+    location: '',
+    timezone: 'America/New_York'
+  });
   const [loading, setLoading] = useState(false);
 
   const resetForm = () => {
-    setFormData({ farm_name: '', description: '', location: '' });
+    setFormData({ farm_name: '', description: '', location: '', timezone: 'America/New_York' });
     setEditingFarm(null);
   };
 
@@ -42,6 +74,7 @@ export default function Farms() {
         farm_name: farm.farm_name,
         description: farm.description || '',
         location: farm.location || '',
+        timezone: farm.timezone || 'America/New_York',
       });
     } else {
       resetForm();
@@ -62,6 +95,7 @@ export default function Farms() {
           farm_name: formData.farm_name,
           description: formData.description || null,
           location: formData.location || null,
+          timezone: formData.timezone,
         })
         .eq('id', editingFarm.id);
 
@@ -78,6 +112,7 @@ export default function Farms() {
         farm_name: formData.farm_name,
         description: formData.description || null,
         location: formData.location || null,
+        timezone: formData.timezone,
       });
 
       if (error) {
@@ -105,6 +140,11 @@ export default function Farms() {
       toast({ title: 'Success', description: 'Farm deleted successfully' });
       refetch();
     }
+  };
+
+  const getTimezoneLabel = (value: string | null) => {
+    const tz = TIMEZONES.find(t => t.value === value);
+    return tz?.label || value || 'Not set';
   };
 
   return (
@@ -148,6 +188,27 @@ export default function Farms() {
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     placeholder="City, State"
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="timezone">Time Zone</Label>
+                  <Select 
+                    value={formData.timezone} 
+                    onValueChange={(v) => setFormData({...formData, timezone: v})}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select timezone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIMEZONES.map((tz) => (
+                        <SelectItem key={tz.value} value={tz.value}>
+                          {tz.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Used for duty scheduling and time displays
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="description">Description</Label>
@@ -210,8 +271,12 @@ export default function Farms() {
                 </CardHeader>
                 <CardContent>
                   {farm.description && (
-                    <p className="text-sm text-muted-foreground mb-4">{farm.description}</p>
+                    <p className="text-sm text-muted-foreground mb-3">{farm.description}</p>
                   )}
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground mb-4">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>{getTimezoneLabel(farm.timezone)}</span>
+                  </div>
                   <Button 
                     variant="outline" 
                     size="sm" 
