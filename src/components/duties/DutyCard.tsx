@@ -1,0 +1,221 @@
+import { Link } from 'react-router-dom';
+import { format, formatDistanceToNow, isPast, isToday, differenceInHours } from 'date-fns';
+import { 
+  Clock, Trophy, AlertCircle, Play, CheckCircle2, 
+  ChevronRight, User, Building2, Thermometer, Baby
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { MiniChecklist } from './ChecklistProgress';
+
+export interface DutyInstance {
+  id: string;
+  duty_id: string;
+  scheduled_for_date: string;
+  scheduled_time?: string | null;
+  status: string;
+  checklist_progress?: { completed: string[] } | null | unknown;
+  notes?: string | null;
+  assigned_to_user_id?: string | null;
+  completed_at?: string | null;
+  started_at?: string | null;
+  related_housing_id?: string | null;
+  related_incubator_id?: string | null;
+  related_brooder_id?: string | null;
+  related_bird_id?: string | null;
+  related_flock_id?: string | null;
+  related_batch_id?: string | null;
+  farm_duty?: {
+    custom_name?: string | null;
+    description?: string | null;
+    point_value?: number | null;
+    checklist?: { steps: string[] } | null;
+    estimated_duration_minutes?: number | null;
+    time_window_start?: string | null;
+    time_window_end?: string | null;
+    global_duty_template?: {
+      template_name: string;
+      description?: string | null;
+      default_checklist?: { steps: string[] } | null;
+    } | null;
+  };
+  assigned_user?: {
+    full_name?: string | null;
+    email: string;
+  } | null;
+}
+
+interface DutyCardProps {
+  duty: DutyInstance;
+  onStart?: (id: string) => void;
+  onComplete?: (id: string) => void;
+  showActions?: boolean;
+  compact?: boolean;
+  className?: string;
+}
+
+export function DutyCard({ 
+  duty, 
+  onStart, 
+  onComplete, 
+  showActions = true,
+  compact = false,
+  className 
+}: DutyCardProps) {
+  const name = duty.farm_duty?.custom_name || duty.farm_duty?.global_duty_template?.template_name || 'Duty';
+  const description = duty.farm_duty?.description || duty.farm_duty?.global_duty_template?.description;
+  const points = duty.farm_duty?.point_value || 1;
+  const checklist = duty.farm_duty?.checklist?.steps || duty.farm_duty?.global_duty_template?.default_checklist?.steps || [];
+  const completedSteps = duty.checklist_progress?.completed?.length || 0;
+  
+  const scheduledDate = new Date(duty.scheduled_for_date);
+  const isOverdue = isPast(scheduledDate) && !isToday(scheduledDate) && duty.status !== 'completed';
+  const isDueToday = isToday(scheduledDate);
+  const hoursUntilDue = differenceInHours(scheduledDate, new Date());
+  const isUrgent = isDueToday && hoursUntilDue <= 2 && duty.status !== 'completed';
+
+  const getStatusColor = () => {
+    if (duty.status === 'completed') return 'bg-farm-green/10 border-farm-green/30';
+    if (isOverdue) return 'bg-destructive/10 border-destructive/30';
+    if (isUrgent) return 'bg-status-warning/10 border-status-warning/30';
+    if (duty.status === 'in_progress') return 'bg-primary/10 border-primary/30';
+    return 'bg-card border-border';
+  };
+
+  const getRelatedIcon = () => {
+    if (duty.related_housing_id) return Building2;
+    if (duty.related_incubator_id) return Thermometer;
+    if (duty.related_brooder_id) return Baby;
+    return null;
+  };
+
+  const RelatedIcon = getRelatedIcon();
+
+  if (compact) {
+    return (
+      <Link 
+        to={`/duties/${duty.id}`}
+        className={cn(
+          'flex items-center gap-3 p-3 rounded-lg border transition-all hover:shadow-md',
+          getStatusColor(),
+          className
+        )}
+      >
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-sm truncate">{name}</span>
+            {isOverdue && <AlertCircle className="h-4 w-4 text-destructive shrink-0" />}
+            {isUrgent && !isOverdue && <Clock className="h-4 w-4 text-status-warning shrink-0" />}
+          </div>
+          {checklist.length > 0 && (
+            <MiniChecklist completedCount={completedSteps} totalCount={checklist.length} className="mt-1" />
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Badge variant="outline" className="text-farm-gold border-farm-gold/30 bg-farm-gold/10">
+            <Trophy className="h-3 w-3 mr-1" />
+            {points}
+          </Badge>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        </div>
+      </Link>
+    );
+  }
+
+  return (
+    <Card className={cn('shadow-warm transition-all hover:shadow-warm-lg', getStatusColor(), className)}>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              {isOverdue && (
+                <Badge variant="destructive" className="text-xs">
+                  <AlertCircle className="h-3 w-3 mr-1" />
+                  Overdue
+                </Badge>
+              )}
+              {isUrgent && !isOverdue && (
+                <Badge className="text-xs bg-status-warning text-white">
+                  <Clock className="h-3 w-3 mr-1" />
+                  Urgent
+                </Badge>
+              )}
+              {duty.status === 'in_progress' && (
+                <Badge className="text-xs bg-primary">In Progress</Badge>
+              )}
+              {duty.status === 'completed' && (
+                <Badge className="text-xs bg-farm-green">
+                  <CheckCircle2 className="h-3 w-3 mr-1" />
+                  Complete
+                </Badge>
+              )}
+            </div>
+            
+            <h3 className="font-heading font-semibold text-foreground">{name}</h3>
+            {description && (
+              <p className="text-sm text-muted-foreground line-clamp-2 mt-0.5">{description}</p>
+            )}
+            
+            <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-muted-foreground">
+              <div className="flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" />
+                {isToday(scheduledDate) 
+                  ? duty.farm_duty?.time_window_end 
+                    ? `Due by ${duty.farm_duty.time_window_end}`
+                    : 'Due today'
+                  : format(scheduledDate, 'MMM d')}
+              </div>
+              
+              {RelatedIcon && (
+                <div className="flex items-center gap-1">
+                  <RelatedIcon className="h-3.5 w-3.5" />
+                  <span>Asset linked</span>
+                </div>
+              )}
+              
+              {duty.assigned_user && (
+                <div className="flex items-center gap-1">
+                  <User className="h-3.5 w-3.5" />
+                  <span>{duty.assigned_user.full_name || duty.assigned_user.email}</span>
+                </div>
+              )}
+            </div>
+            
+            {checklist.length > 0 && (
+              <div className="mt-3">
+                <MiniChecklist completedCount={completedSteps} totalCount={checklist.length} />
+              </div>
+            )}
+          </div>
+          
+          <div className="flex flex-col items-end gap-2 shrink-0">
+            <div className="flex items-center gap-1 text-farm-gold">
+              <Trophy className="h-4 w-4" />
+              <span className="font-bold">{points}</span>
+            </div>
+            
+            {showActions && duty.status !== 'completed' && (
+              <div className="flex gap-2">
+                {duty.status === 'pending' && onStart && (
+                  <Button size="sm" onClick={() => onStart(duty.id)}>
+                    <Play className="h-3 w-3 mr-1" />
+                    Start
+                  </Button>
+                )}
+                {duty.status === 'in_progress' && (
+                  <Button size="sm" asChild>
+                    <Link to={`/duties/${duty.id}`}>
+                      Continue
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

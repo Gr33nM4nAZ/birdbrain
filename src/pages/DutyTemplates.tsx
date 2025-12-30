@@ -1,0 +1,356 @@
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { format, addDays } from 'date-fns';
+import { 
+  LayoutTemplate, Plus, Play, Clock, Trophy, 
+  Repeat, Users, Building2, Thermometer, Baby, Trash2, Edit
+} from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useFarm } from '@/hooks/useFarm';
+import { useAuth } from '@/hooks/useAuth';
+import { usePermissions } from '@/hooks/usePermissions';
+import { AppLayout } from '@/components/AppLayout';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+
+interface GlobalTemplate {
+  id: string;
+  template_name: string;
+  description: string | null;
+  default_frequency: string;
+  default_point_value: number | null;
+  category: string | null;
+  estimated_duration_minutes: number | null;
+  default_checklist: { steps: string[] } | null;
+}
+
+interface FarmDuty {
+  id: string;
+  custom_name: string | null;
+  description: string | null;
+  point_value: number | null;
+  is_recurring: boolean;
+  recurrence_pattern: string | null;
+  is_active: boolean;
+  template_id: string | null;
+  global_duty_template: GlobalTemplate | null;
+}
+
+export default function DutyTemplates() {
+  const { currentFarm } = useFarm();
+  const { user } = useAuth();
+  const { hasPermission, loading: permissionsLoading } = usePermissions();
+  const { toast } = useToast();
+
+  const [globalTemplates, setGlobalTemplates] = useState<GlobalTemplate[]>([]);
+  const [farmDuties, setFarmDuties] = useState<FarmDuty[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<GlobalTemplate | null>(null);
+  const [scheduleDate, setScheduleDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+
+  const canManageDuties = hasPermission('duty:manage');
+
+  useEffect(() => {
+    fetchTemplates();
+  }, [currentFarm]);
+
+  const fetchTemplates = async () => {
+    setLoading(true);
+
+    // Fetch global templates
+    const { data: templates } = await supabase
+      .from('global_duty_templates')
+      .select('*')
+      .order('category', { ascending: true });
+
+    setGlobalTemplates((templates || []) as GlobalTemplate[]);
+
+    // Fetch farm-specific duties
+    if (currentFarm) {
+      const { data: duties } = await supabase
+        .from('farm_duties')
+        .select(`
+          *,
+          global_duty_template:global_duty_templates (*)
+        `)
+        .eq('farm_id', currentFarm.id)
+        .order('created_at', { ascending: false });
+
+      setFarmDuties((duties || []) as FarmDuty[]);
+    }
+
+    setLoading(false);
+  };
+
+  const handleScheduleFromTemplate = async () => {
+    if (!selectedTemplate || !currentFarm || !user) return;
+
+    // First create or find a farm_duty from this template
+    let farmDutyId: string;
+
+    const existingDuty = farmDuties.find(d => d.template_id === selectedTemplate.id);
+    
+    if (existingDuty) {
+      farmDutyId = existingDuty.id;
+    } else {
+      // Create new farm duty from template
+      const { data: newDuty, error: dutyError } = await supabase
+        .from('farm_duties')
+        .insert({
+          farm_id: currentFarm.id,
+          template_id: selectedTemplate.id,
+          custom_name: selectedTemplate.template_name,
+          description: selectedTemplate.description,
+          point_value: selectedTemplate.default_point_value || 1,
+          checklist: selectedTemplate.default_checklist,
+          created_by_user_id: user.id,
+          is_recurring: false,
+        })
+        .select()
+        .single();
+
+      if (dutyError) {
+        toast({
+          title: 'Error creating duty',
+          description: dutyError.message,
+          variant: 'destructive',
+        });
+        return;
+      }
+      farmDutyId = newDuty.id;
+    }
+
+    // Create the duty instance
+    const { error: instanceError } = await supabase
+      .from('duty_instances')
+      .insert({
+        farm_id: currentFarm.id,
+        duty_id: farmDutyId,
+        scheduled_for_date: scheduleDate,
+        status: 'pending',
+      });
+
+    if (instanceError) {
+      toast({
+        title: 'Error scheduling duty',
+        description: instanceError.message,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    toast({
+      title: 'Duty scheduled',
+      description: `${selectedTemplate.template_name} has been scheduled for ${format(new Date(scheduleDate), 'MMMM d, yyyy')}.`,
+    });
+
+    setScheduleDialogOpen(false);
+    setSelectedTemplate(null);
+    fetchTemplates();
+  };
+
+  const groupedTemplates = globalTemplates.reduce((acc, template) => {
+    const category = template.category || 'General';
+    if (!acc[category]) acc[category] = [];
+    acc[category].push(template);
+    return acc;
+  }, {} as Record<string, GlobalTemplate[]>);
+
+  const getFrequencyBadge = (frequency: string) => {
+    const colors: Record<string, string> = {
+      daily: 'bg-farm-green/20 text-farm-green',
+      weekly: 'bg-primary/20 text-primary',
+      monthly: 'bg-farm-terracotta/20 text-farm-terracotta',
+    };
+    return colors[frequency] || 'bg-muted text-muted-foreground';
+  };
+
+  return (
+    <AppLayout>
+      <div className="space-y-6 animate-fade-in">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground flex items-center gap-2">
+              <LayoutTemplate className="h-8 w-8 text-farm-green" />
+              Duty Templates
+            </h1>
+            <p className="text-muted-foreground">
+              Schedule duties from templates or create custom ones
+            </p>
+          </div>
+          <Button asChild>
+            <Link to="/duties">
+              View My Duties
+            </Link>
+          </Button>
+        </div>
+
+        {/* Farm's Active Duties */}
+        {farmDuties.length > 0 && (
+          <Card className="shadow-warm">
+            <CardHeader>
+              <CardTitle className="font-heading">Your Farm's Duties</CardTitle>
+              <CardDescription>Duties configured for this farm</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {farmDuties.map((duty) => (
+                  <div
+                    key={duty.id}
+                    className="p-3 rounded-lg border bg-card hover:bg-accent/30 transition-colors"
+                  >
+                    <div className="flex items-start justify-between mb-2">
+                      <h4 className="font-medium text-sm">
+                        {duty.custom_name || duty.global_duty_template?.template_name}
+                      </h4>
+                      <Badge variant="outline" className="text-farm-gold border-farm-gold/30">
+                        <Trophy className="h-3 w-3 mr-1" />
+                        {duty.point_value || 1}
+                      </Badge>
+                    </div>
+                    {duty.is_recurring && (
+                      <Badge variant="secondary" className="text-xs">
+                        <Repeat className="h-3 w-3 mr-1" />
+                        Recurring
+                      </Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Global Templates by Category */}
+        <div className="space-y-6">
+          <h2 className="text-xl font-heading font-semibold">Available Templates</h2>
+          
+          {loading ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <Card key={i} className="animate-pulse">
+                  <CardContent className="h-32" />
+                </Card>
+              ))}
+            </div>
+          ) : (
+            Object.entries(groupedTemplates).map(([category, templates]) => (
+              <div key={category} className="space-y-3">
+                <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+                  {category}
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {templates.map((template) => (
+                    <Card 
+                      key={template.id} 
+                      className="shadow-warm hover:shadow-warm-lg transition-all cursor-pointer"
+                    >
+                      <CardHeader className="pb-2">
+                        <div className="flex items-start justify-between">
+                          <CardTitle className="text-base font-heading">
+                            {template.template_name}
+                          </CardTitle>
+                          <Badge className={cn('text-xs', getFrequencyBadge(template.default_frequency))}>
+                            {template.default_frequency}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        {template.description && (
+                          <p className="text-sm text-muted-foreground line-clamp-2 mb-3">
+                            {template.description}
+                          </p>
+                        )}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            {template.estimated_duration_minutes && (
+                              <span className="flex items-center gap-1">
+                                <Clock className="h-3 w-3" />
+                                ~{template.estimated_duration_minutes}m
+                              </span>
+                            )}
+                            <span className="flex items-center gap-1 text-farm-gold">
+                              <Trophy className="h-3 w-3" />
+                              {template.default_point_value || 1} pts
+                            </span>
+                          </div>
+                          <Dialog open={scheduleDialogOpen && selectedTemplate?.id === template.id} onOpenChange={(open) => {
+                            setScheduleDialogOpen(open);
+                            if (!open) setSelectedTemplate(null);
+                          }}>
+                            <DialogTrigger asChild>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => setSelectedTemplate(template)}
+                              >
+                                <Plus className="h-3 w-3 mr-1" />
+                                Schedule
+                              </Button>
+                            </DialogTrigger>
+                            <DialogContent>
+                              <DialogHeader>
+                                <DialogTitle className="font-heading">
+                                  Schedule: {template.template_name}
+                                </DialogTitle>
+                                <DialogDescription>
+                                  {template.description}
+                                </DialogDescription>
+                              </DialogHeader>
+                              <div className="space-y-4 py-4">
+                                <div className="space-y-2">
+                                  <Label>Scheduled Date</Label>
+                                  <Input
+                                    type="date"
+                                    value={scheduleDate}
+                                    onChange={(e) => setScheduleDate(e.target.value)}
+                                    min={format(new Date(), 'yyyy-MM-dd')}
+                                  />
+                                </div>
+                              </div>
+                              <DialogFooter>
+                                <Button variant="outline" onClick={() => setScheduleDialogOpen(false)}>
+                                  Cancel
+                                </Button>
+                                <Button onClick={handleScheduleFromTemplate}>
+                                  Schedule Duty
+                                </Button>
+                              </DialogFooter>
+                            </DialogContent>
+                          </Dialog>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </AppLayout>
+  );
+}

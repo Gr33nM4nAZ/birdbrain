@@ -1846,25 +1846,37 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string | null
+          duty_streak_best: number | null
+          duty_streak_current: number | null
+          duty_streak_last_date: string | null
           email: string
           full_name: string | null
           id: string
+          total_duty_points: number | null
           updated_at: string | null
         }
         Insert: {
           avatar_url?: string | null
           created_at?: string | null
+          duty_streak_best?: number | null
+          duty_streak_current?: number | null
+          duty_streak_last_date?: string | null
           email: string
           full_name?: string | null
           id: string
+          total_duty_points?: number | null
           updated_at?: string | null
         }
         Update: {
           avatar_url?: string | null
           created_at?: string | null
+          duty_streak_best?: number | null
+          duty_streak_current?: number | null
+          duty_streak_last_date?: string | null
           email?: string
           full_name?: string | null
           id?: string
+          total_duty_points?: number | null
           updated_at?: string | null
         }
         Relationships: []
