@@ -454,6 +454,189 @@ export type Database = {
           },
         ]
       }
+      duty_completion_logs: {
+        Row: {
+          action: string
+          completion_time_seconds: number | null
+          created_at: string | null
+          farm_id: string
+          id: string
+          instance_id: string
+          notes: string | null
+          points_earned: number | null
+          step_index: number | null
+          user_id: string
+        }
+        Insert: {
+          action: string
+          completion_time_seconds?: number | null
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          instance_id: string
+          notes?: string | null
+          points_earned?: number | null
+          step_index?: number | null
+          user_id: string
+        }
+        Update: {
+          action?: string
+          completion_time_seconds?: number | null
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          instance_id?: string
+          notes?: string | null
+          points_earned?: number | null
+          step_index?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duty_completion_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_completion_logs_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "duty_instances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      duty_instances: {
+        Row: {
+          assigned_by_user_id: string | null
+          assigned_to_user_id: string | null
+          checklist_progress: Json | null
+          completed_at: string | null
+          completed_by_user_id: string | null
+          created_at: string | null
+          duty_id: string
+          farm_id: string
+          id: string
+          notes: string | null
+          related_batch_id: string | null
+          related_bird_id: string | null
+          related_brooder_id: string | null
+          related_flock_id: string | null
+          related_housing_id: string | null
+          related_incubator_id: string | null
+          scheduled_for_date: string
+          scheduled_time: string | null
+          started_at: string | null
+          status: string
+          updated_at: string | null
+        }
+        Insert: {
+          assigned_by_user_id?: string | null
+          assigned_to_user_id?: string | null
+          checklist_progress?: Json | null
+          completed_at?: string | null
+          completed_by_user_id?: string | null
+          created_at?: string | null
+          duty_id: string
+          farm_id: string
+          id?: string
+          notes?: string | null
+          related_batch_id?: string | null
+          related_bird_id?: string | null
+          related_brooder_id?: string | null
+          related_flock_id?: string | null
+          related_housing_id?: string | null
+          related_incubator_id?: string | null
+          scheduled_for_date: string
+          scheduled_time?: string | null
+          started_at?: string | null
+          status?: string
+          updated_at?: string | null
+        }
+        Update: {
+          assigned_by_user_id?: string | null
+          assigned_to_user_id?: string | null
+          checklist_progress?: Json | null
+          completed_at?: string | null
+          completed_by_user_id?: string | null
+          created_at?: string | null
+          duty_id?: string
+          farm_id?: string
+          id?: string
+          notes?: string | null
+          related_batch_id?: string | null
+          related_bird_id?: string | null
+          related_brooder_id?: string | null
+          related_flock_id?: string | null
+          related_housing_id?: string | null
+          related_incubator_id?: string | null
+          scheduled_for_date?: string
+          scheduled_time?: string | null
+          started_at?: string | null
+          status?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "duty_instances_duty_id_fkey"
+            columns: ["duty_id"]
+            isOneToOne: false
+            referencedRelation: "farm_duties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_batch_id_fkey"
+            columns: ["related_batch_id"]
+            isOneToOne: false
+            referencedRelation: "incubation_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_bird_id_fkey"
+            columns: ["related_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_brooder_id_fkey"
+            columns: ["related_brooder_id"]
+            isOneToOne: false
+            referencedRelation: "brooders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_flock_id_fkey"
+            columns: ["related_flock_id"]
+            isOneToOne: false
+            referencedRelation: "flocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_housing_id_fkey"
+            columns: ["related_housing_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_incubator_id_fkey"
+            columns: ["related_incubator_id"]
+            isOneToOne: false
+            referencedRelation: "incubators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       eggs: {
         Row: {
           bird_id: string | null
@@ -840,6 +1023,84 @@ export type Database = {
           },
         ]
       }
+      farm_duties: {
+        Row: {
+          allowed_roles: Database["public"]["Enums"]["app_role"][] | null
+          checklist: Json | null
+          created_at: string | null
+          created_by_user_id: string
+          custom_name: string | null
+          description: string | null
+          estimated_duration_minutes: number | null
+          farm_id: string
+          id: string
+          is_active: boolean
+          is_recurring: boolean
+          point_value: number | null
+          recurrence_pattern: string | null
+          related_asset_type: string | null
+          template_id: string | null
+          time_window_end: string | null
+          time_window_start: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          allowed_roles?: Database["public"]["Enums"]["app_role"][] | null
+          checklist?: Json | null
+          created_at?: string | null
+          created_by_user_id: string
+          custom_name?: string | null
+          description?: string | null
+          estimated_duration_minutes?: number | null
+          farm_id: string
+          id?: string
+          is_active?: boolean
+          is_recurring?: boolean
+          point_value?: number | null
+          recurrence_pattern?: string | null
+          related_asset_type?: string | null
+          template_id?: string | null
+          time_window_end?: string | null
+          time_window_start?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          allowed_roles?: Database["public"]["Enums"]["app_role"][] | null
+          checklist?: Json | null
+          created_at?: string | null
+          created_by_user_id?: string
+          custom_name?: string | null
+          description?: string | null
+          estimated_duration_minutes?: number | null
+          farm_id?: string
+          id?: string
+          is_active?: boolean
+          is_recurring?: boolean
+          point_value?: number | null
+          recurrence_pattern?: string | null
+          related_asset_type?: string | null
+          template_id?: string | null
+          time_window_end?: string | null
+          time_window_start?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_duties_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_duties_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "global_duty_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farm_users: {
         Row: {
           farm_id: string
@@ -1197,6 +1458,48 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      global_duty_templates: {
+        Row: {
+          category: string | null
+          created_at: string | null
+          default_checklist: Json | null
+          default_frequency: string
+          default_point_value: number | null
+          description: string | null
+          estimated_duration_minutes: number | null
+          id: string
+          related_asset_type: string | null
+          template_name: string
+          updated_at: string | null
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string | null
+          default_checklist?: Json | null
+          default_frequency: string
+          default_point_value?: number | null
+          description?: string | null
+          estimated_duration_minutes?: number | null
+          id?: string
+          related_asset_type?: string | null
+          template_name: string
+          updated_at?: string | null
+        }
+        Update: {
+          category?: string | null
+          created_at?: string | null
+          default_checklist?: Json | null
+          default_frequency?: string
+          default_point_value?: number | null
+          description?: string | null
+          estimated_duration_minutes?: number | null
+          id?: string
+          related_asset_type?: string | null
+          template_name?: string
+          updated_at?: string | null
+        }
+        Relationships: []
       }
       housing: {
         Row: {
@@ -1701,6 +2004,10 @@ export type Database = {
           _farm_id: string
           _roles: Database["public"]["Enums"]["app_role"][]
         }
+        Returns: boolean
+      }
+      user_has_duty_permission: {
+        Args: { _farm_id: string; _permission_key: string }
         Returns: boolean
       }
       user_has_farm_access: { Args: { _farm_id: string }; Returns: boolean }
