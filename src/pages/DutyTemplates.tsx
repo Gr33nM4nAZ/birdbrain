@@ -57,6 +57,16 @@ interface FarmDuty {
   global_duty_template: GlobalTemplate | null;
 }
 
+interface FarmUser {
+  id: string;
+  user_id: string;
+  role: string;
+  profiles: {
+    full_name: string | null;
+    email: string;
+  } | null;
+}
+
 export default function DutyTemplates() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
@@ -65,16 +75,19 @@ export default function DutyTemplates() {
 
   const [globalTemplates, setGlobalTemplates] = useState<GlobalTemplate[]>([]);
   const [farmDuties, setFarmDuties] = useState<FarmDuty[]>([]);
+  const [farmUsers, setFarmUsers] = useState<FarmUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<GlobalTemplate | null>(null);
   const [scheduleDate, setScheduleDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [scheduleTime, setScheduleTime] = useState<string>('');
+  const [assignToUserId, setAssignToUserId] = useState<string>('');
 
   const canManageDuties = hasPermission('duty:manage');
 
   useEffect(() => {
     fetchTemplates();
+    fetchFarmUsers();
   }, [currentFarm]);
 
   const fetchTemplates = async () => {
@@ -103,6 +116,35 @@ export default function DutyTemplates() {
     }
 
     setLoading(false);
+  };
+
+  const fetchFarmUsers = async () => {
+    if (!currentFarm) return;
+
+    const { data } = await supabase
+      .from('farm_users')
+      .select(`
+        id,
+        user_id,
+        role,
+        profiles:user_id (
+          full_name,
+          email
+        )
+      `)
+      .eq('farm_id', currentFarm.id)
+      .eq('is_active', true);
+
+    if (data) {
+      // Transform the data to match our interface
+      const transformedData = data.map((fu: any) => ({
+        id: fu.id,
+        user_id: fu.user_id,
+        role: fu.role,
+        profiles: fu.profiles
+      }));
+      setFarmUsers(transformedData);
+    }
   };
 
   const handleScheduleFromTemplate = async () => {
@@ -151,6 +193,8 @@ export default function DutyTemplates() {
         duty_id: farmDutyId,
         scheduled_for_date: scheduleDate,
         scheduled_time: scheduleTime || null,
+        assigned_to_user_id: assignToUserId || null,
+        assigned_by_user_id: assignToUserId ? user.id : null,
         status: 'pending',
       });
 
@@ -163,13 +207,19 @@ export default function DutyTemplates() {
       return;
     }
 
+    const assigneeName = assignToUserId 
+      ? farmUsers.find(u => u.user_id === assignToUserId)?.profiles?.full_name || 'team member'
+      : null;
+
     toast({
       title: 'Duty scheduled',
-      description: `${selectedTemplate.template_name} has been scheduled for ${format(new Date(scheduleDate), 'MMMM d, yyyy')}.`,
+      description: `${selectedTemplate.template_name} has been scheduled for ${format(new Date(scheduleDate), 'MMMM d, yyyy')}${assigneeName ? ` and assigned to ${assigneeName}` : ''}.`,
     });
 
     setScheduleDialogOpen(false);
     setSelectedTemplate(null);
+    setAssignToUserId('');
+    setScheduleTime('');
     fetchTemplates();
   };
 
@@ -301,7 +351,11 @@ export default function DutyTemplates() {
                           </div>
                           <Dialog open={scheduleDialogOpen && selectedTemplate?.id === template.id} onOpenChange={(open) => {
                             setScheduleDialogOpen(open);
-                            if (!open) setSelectedTemplate(null);
+                            if (!open) {
+                              setSelectedTemplate(null);
+                              setAssignToUserId('');
+                              setScheduleTime('');
+                            }
                           }}>
                             <DialogTrigger asChild>
                               <Button 
@@ -342,6 +396,25 @@ export default function DutyTemplates() {
                                   />
                                   <p className="text-xs text-muted-foreground">
                                     When should this duty be completed by? Leave empty for end of day.
+                                  </p>
+                                </div>
+                                <div className="space-y-2">
+                                  <Label>Assign To (optional)</Label>
+                                  <Select value={assignToUserId} onValueChange={setAssignToUserId}>
+                                    <SelectTrigger>
+                                      <SelectValue placeholder="Select team member" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="">Unassigned</SelectItem>
+                                      {farmUsers.map((fu) => (
+                                        <SelectItem key={fu.user_id} value={fu.user_id}>
+                                          {fu.profiles?.full_name || fu.profiles?.email || 'Unknown'} ({fu.role})
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <p className="text-xs text-muted-foreground">
+                                    Assign this duty to a specific team member.
                                   </p>
                                 </div>
                               </div>

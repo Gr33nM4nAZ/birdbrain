@@ -8,6 +8,7 @@ interface Farm {
   farm_name: string;
   description: string | null;
   location: string | null;
+  timezone: string | null;
   created_at: string;
   updated_at: string;
 }

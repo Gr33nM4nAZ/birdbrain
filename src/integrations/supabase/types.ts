@@ -1150,6 +1150,7 @@ export type Database = {
           id: string
           location: string | null
           owner_user_id: string
+          timezone: string | null
           updated_at: string | null
         }
         Insert: {
@@ -1159,6 +1160,7 @@ export type Database = {
           id?: string
           location?: string | null
           owner_user_id: string
+          timezone?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -1168,6 +1170,7 @@ export type Database = {
           id?: string
           location?: string | null
           owner_user_id?: string
+          timezone?: string | null
           updated_at?: string | null
         }
         Relationships: []

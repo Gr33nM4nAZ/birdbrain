@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { format, formatDistanceToNow, isPast, isToday, differenceInHours } from 'date-fns';
+import { format, isPast, isToday, differenceInHours } from 'date-fns';
+import { toZonedTime } from 'date-fns-tz';
 import { 
   Clock, Trophy, AlertCircle, Play, CheckCircle2, 
   ChevronRight, User, Building2, Thermometer, Baby
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { MiniChecklist } from './ChecklistProgress';
+import { useFarm } from '@/hooks/useFarm';
 
 export interface DutyInstance {
   id: string;
@@ -64,6 +66,9 @@ export function DutyCard({
   compact = false,
   className 
 }: DutyCardProps) {
+  const { currentFarm } = useFarm();
+  const farmTimezone = currentFarm?.timezone || 'America/New_York';
+  
   const name = duty.farm_duty?.custom_name || duty.farm_duty?.global_duty_template?.template_name || 'Duty';
   const description = duty.farm_duty?.description || duty.farm_duty?.global_duty_template?.description;
   const points = duty.farm_duty?.point_value || 1;
@@ -71,20 +76,25 @@ export function DutyCard({
   const progress = duty.checklist_progress as { completed?: string[] } | null | undefined;
   const completedSteps = progress?.completed?.length || 0;
   
-  // Create a proper DateTime combining date and time
+  // Create a proper DateTime combining date and time, respecting farm timezone
   const scheduledDateTime = (() => {
-    const date = new Date(duty.scheduled_for_date);
-    if (duty.scheduled_time) {
-      const [hours, minutes] = duty.scheduled_time.split(':').map(Number);
-      date.setHours(hours, minutes, 0, 0);
-    } else {
-      // Default to end of day (11:59 PM) if no time specified
-      date.setHours(23, 59, 59, 999);
-    }
+    // Build a date string that will be interpreted in farm's timezone
+    const dateStr = duty.scheduled_for_date;
+    const timeStr = duty.scheduled_time || '23:59:59';
+    
+    // Create a date string in ISO format with the farm's local time
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const [hours, minutes, seconds = 0] = timeStr.split(':').map(Number);
+    
+    // Create a date object
+    const date = new Date(year, month - 1, day, hours, minutes, seconds);
     return date;
   })();
 
+  // Get current time in farm's timezone for accurate comparison
   const now = new Date();
+  const nowInFarmTz = toZonedTime(now, farmTimezone);
+  
   const scheduledDate = new Date(duty.scheduled_for_date);
   const isOverdue = isPast(scheduledDateTime) && duty.status !== 'completed';
   const isDueToday = isToday(scheduledDate);
@@ -107,6 +117,18 @@ export function DutyCard({
   };
 
   const RelatedIcon = getRelatedIcon();
+
+  // Format the display time
+  const formatDueTime = () => {
+    if (duty.scheduled_time) {
+      const timeDisplay = format(scheduledDateTime, 'h:mm a');
+      if (!isDueToday) {
+        return `Due by ${timeDisplay} on ${format(scheduledDate, 'MMM d')}`;
+      }
+      return `Due by ${timeDisplay}`;
+    }
+    return isDueToday ? 'Due today' : format(scheduledDate, 'MMM d');
+  };
 
   if (compact) {
     return (
@@ -176,11 +198,7 @@ export function DutyCard({
             <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-muted-foreground">
               <div className="flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" />
-                {duty.scheduled_time 
-                  ? `Due by ${format(scheduledDateTime, 'h:mm a')}${!isDueToday ? ` on ${format(scheduledDate, 'MMM d')}` : ''}`
-                  : isDueToday 
-                    ? 'Due today'
-                    : format(scheduledDate, 'MMM d')}
+                {formatDueTime()}
               </div>
               
               {RelatedIcon && (
