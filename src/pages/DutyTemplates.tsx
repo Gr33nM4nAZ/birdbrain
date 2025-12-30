@@ -400,12 +400,12 @@ export default function DutyTemplates() {
                                 </div>
                                 <div className="space-y-2">
                                   <Label>Assign To (optional)</Label>
-                                  <Select value={assignToUserId} onValueChange={setAssignToUserId}>
+                                  <Select value={assignToUserId || "unassigned"} onValueChange={(v) => setAssignToUserId(v === "unassigned" ? "" : v)}>
                                     <SelectTrigger>
                                       <SelectValue placeholder="Select team member" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="">Unassigned</SelectItem>
+                                      <SelectItem value="unassigned">Unassigned</SelectItem>
                                       {farmUsers.map((fu) => (
                                         <SelectItem key={fu.user_id} value={fu.user_id}>
                                           {fu.profiles?.full_name || fu.profiles?.email || 'Unknown'} ({fu.role})
