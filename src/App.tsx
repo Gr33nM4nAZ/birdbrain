@@ -27,6 +27,7 @@ import Duties from "./pages/Duties";
 import DutyDetail from "./pages/DutyDetail";
 import DutyCalendar from "./pages/DutyCalendar";
 import DutyTemplates from "./pages/DutyTemplates";
+import AccountSettings from "./pages/AccountSettings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -61,6 +62,7 @@ const App = () => (
                   <Route path="/duties/:id" element={<ProtectedRoute><DutyDetail /></ProtectedRoute>} />
                   <Route path="/duty-calendar" element={<ProtectedRoute><DutyCalendar /></ProtectedRoute>} />
                   <Route path="/duty-templates" element={<ProtectedRoute><DutyTemplates /></ProtectedRoute>} />
+                  <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </BrowserRouter>
