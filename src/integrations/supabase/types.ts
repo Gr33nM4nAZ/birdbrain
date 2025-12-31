@@ -14,6 +14,80 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_troubleshooting_logs: {
+        Row: {
+          ai_response: string
+          created_at: string | null
+          farm_id: string
+          feedback_rating: number | null
+          id: string
+          model_used: string | null
+          related_bird_id: string | null
+          related_flock_id: string | null
+          related_housing_id: string | null
+          tokens_used: number | null
+          user_id: string
+          user_query: string
+        }
+        Insert: {
+          ai_response: string
+          created_at?: string | null
+          farm_id: string
+          feedback_rating?: number | null
+          id?: string
+          model_used?: string | null
+          related_bird_id?: string | null
+          related_flock_id?: string | null
+          related_housing_id?: string | null
+          tokens_used?: number | null
+          user_id: string
+          user_query: string
+        }
+        Update: {
+          ai_response?: string
+          created_at?: string | null
+          farm_id?: string
+          feedback_rating?: number | null
+          id?: string
+          model_used?: string | null
+          related_bird_id?: string | null
+          related_flock_id?: string | null
+          related_housing_id?: string | null
+          tokens_used?: number | null
+          user_id?: string
+          user_query?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_troubleshooting_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_troubleshooting_logs_related_bird_id_fkey"
+            columns: ["related_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_troubleshooting_logs_related_flock_id_fkey"
+            columns: ["related_flock_id"]
+            isOneToOne: false
+            referencedRelation: "flocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_troubleshooting_logs_related_housing_id_fkey"
+            columns: ["related_housing_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bird_diary_entries: {
         Row: {
           bird_id: string
@@ -1220,6 +1294,107 @@ export type Database = {
           },
         ]
       }
+      farm_expenses: {
+        Row: {
+          amount: number
+          category: string
+          created_at: string | null
+          description: string | null
+          expense_date: string
+          farm_id: string
+          id: string
+          incurred_by_user_id: string
+          notes: string | null
+          receipt_url: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          amount: number
+          category: string
+          created_at?: string | null
+          description?: string | null
+          expense_date?: string
+          farm_id: string
+          id?: string
+          incurred_by_user_id: string
+          notes?: string | null
+          receipt_url?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          amount?: number
+          category?: string
+          created_at?: string | null
+          description?: string | null
+          expense_date?: string
+          farm_id?: string
+          id?: string
+          incurred_by_user_id?: string
+          notes?: string | null
+          receipt_url?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_expenses_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      farm_features: {
+        Row: {
+          created_at: string | null
+          expires_at: string | null
+          farm_id: string
+          id: string
+          is_active: boolean | null
+          module_id: string
+          notes: string | null
+          unlocked_by_user_id: string
+          unlocked_date: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          expires_at?: string | null
+          farm_id: string
+          id?: string
+          is_active?: boolean | null
+          module_id: string
+          notes?: string | null
+          unlocked_by_user_id: string
+          unlocked_date?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          expires_at?: string | null
+          farm_id?: string
+          id?: string
+          is_active?: boolean | null
+          module_id?: string
+          notes?: string | null
+          unlocked_by_user_id?: string
+          unlocked_date?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_features_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_features_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "feature_modules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farm_invitations: {
         Row: {
           created_at: string | null
@@ -1344,6 +1519,51 @@ export type Database = {
           location?: string | null
           owner_user_id?: string
           timezone?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      feature_modules: {
+        Row: {
+          created_at: string | null
+          credit_cost: number
+          description: string | null
+          icon_name: string | null
+          id: string
+          is_active: boolean | null
+          is_premium: boolean | null
+          module_key: string
+          module_name: string
+          monthly_cost: number | null
+          sort_order: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          credit_cost?: number
+          description?: string | null
+          icon_name?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_premium?: boolean | null
+          module_key: string
+          module_name: string
+          monthly_cost?: number | null
+          sort_order?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          credit_cost?: number
+          description?: string | null
+          icon_name?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_premium?: boolean | null
+          module_key?: string
+          module_name?: string
+          monthly_cost?: number | null
+          sort_order?: number | null
           updated_at?: string | null
         }
         Relationships: []
@@ -2073,6 +2293,88 @@ export type Database = {
         }
         Relationships: []
       }
+      presale_inventory: {
+        Row: {
+          available_date: string | null
+          brooder_batch_id: string | null
+          created_at: string | null
+          created_by_user_id: string
+          description: string | null
+          farm_breed_id: string
+          farm_id: string
+          id: string
+          is_active: boolean | null
+          notes: string | null
+          one_month_price: number | null
+          presale_price: number
+          quantity_available: number
+          quantity_reserved: number | null
+          three_month_price: number | null
+          title: string
+          updated_at: string | null
+        }
+        Insert: {
+          available_date?: string | null
+          brooder_batch_id?: string | null
+          created_at?: string | null
+          created_by_user_id: string
+          description?: string | null
+          farm_breed_id: string
+          farm_id: string
+          id?: string
+          is_active?: boolean | null
+          notes?: string | null
+          one_month_price?: number | null
+          presale_price: number
+          quantity_available?: number
+          quantity_reserved?: number | null
+          three_month_price?: number | null
+          title: string
+          updated_at?: string | null
+        }
+        Update: {
+          available_date?: string | null
+          brooder_batch_id?: string | null
+          created_at?: string | null
+          created_by_user_id?: string
+          description?: string | null
+          farm_breed_id?: string
+          farm_id?: string
+          id?: string
+          is_active?: boolean | null
+          notes?: string | null
+          one_month_price?: number | null
+          presale_price?: number
+          quantity_available?: number
+          quantity_reserved?: number | null
+          three_month_price?: number | null
+          title?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presale_inventory_brooder_batch_id_fkey"
+            columns: ["brooder_batch_id"]
+            isOneToOne: false
+            referencedRelation: "brooder_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "presale_inventory_farm_breed_id_fkey"
+            columns: ["farm_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "presale_inventory_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -2143,6 +2445,136 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      sales_log: {
+        Row: {
+          created_at: string | null
+          customer_email: string | null
+          customer_name: string | null
+          customer_phone: string | null
+          farm_id: string
+          id: string
+          item_description: string | null
+          item_type: string
+          notes: string | null
+          payment_method: string | null
+          payment_status: string | null
+          price_per_unit: number
+          quantity: number
+          related_bird_id: string | null
+          related_carton_id: string | null
+          sale_date: string | null
+          sold_by_user_id: string
+          total_sale_amount: number
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          farm_id: string
+          id?: string
+          item_description?: string | null
+          item_type: string
+          notes?: string | null
+          payment_method?: string | null
+          payment_status?: string | null
+          price_per_unit: number
+          quantity?: number
+          related_bird_id?: string | null
+          related_carton_id?: string | null
+          sale_date?: string | null
+          sold_by_user_id: string
+          total_sale_amount: number
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          customer_email?: string | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          farm_id?: string
+          id?: string
+          item_description?: string | null
+          item_type?: string
+          notes?: string | null
+          payment_method?: string | null
+          payment_status?: string | null
+          price_per_unit?: number
+          quantity?: number
+          related_bird_id?: string | null
+          related_carton_id?: string | null
+          sale_date?: string | null
+          sold_by_user_id?: string
+          total_sale_amount?: number
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_log_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_log_related_bird_id_fkey"
+            columns: ["related_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_log_related_carton_id_fkey"
+            columns: ["related_carton_id"]
+            isOneToOne: false
+            referencedRelation: "cartons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_share_templates: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          is_web3_compatible: boolean | null
+          preview_image_url: string | null
+          sort_order: number | null
+          template_json: Json | null
+          template_key: string
+          template_name: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_web3_compatible?: boolean | null
+          preview_image_url?: string | null
+          sort_order?: number | null
+          template_json?: Json | null
+          template_key: string
+          template_name: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_web3_compatible?: boolean | null
+          preview_image_url?: string | null
+          sort_order?: number | null
+          template_json?: Json | null
+          template_key?: string
+          template_name?: string
+          updated_at?: string | null
+        }
+        Relationships: []
       }
       subscription_plans: {
         Row: {

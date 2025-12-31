@@ -4,7 +4,8 @@ import {
   Home, Bird, Building2, Users, Layers, Box, Egg, 
   LogOut, ChevronDown, ChevronRight, Settings,
   Thermometer, Baby, FlameKindling, Warehouse,
-  CheckSquare, ClipboardList, Calendar
+  CheckSquare, ClipboardList, Calendar,
+  DollarSign, ShoppingBag, Package, Sparkles
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
@@ -106,6 +107,17 @@ const navSections: NavSection[] = [
       { title: 'Active Batches', url: '/incubation-batches', icon: FlameKindling },
       { title: 'Brooders', url: '/brooders', icon: Warehouse },
       { title: 'Chick Nursery', url: '/chick-nursery', icon: Baby },
+    ],
+  },
+  {
+    title: 'Commercial',
+    icon: DollarSign,
+    collapsible: true,
+    items: [
+      { title: 'Expenses', url: '/expenses', icon: DollarSign },
+      { title: 'Sales', url: '/sales', icon: ShoppingBag },
+      { title: 'Presales', url: '/presales', icon: Package },
+      { title: 'Features', url: '/features', icon: Sparkles },
     ],
   },
 ];
