@@ -95,24 +95,15 @@ export function ShareProfileDialog({
   function handleShareFacebook() {
     if (!ogImageUrl) return;
     const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(ogImageUrl)}`;
-    
-    if (isMobile) {
-      // On mobile, navigate directly to avoid popup blockers
-      window.location.href = fbUrl;
-    } else {
-      window.open(fbUrl, '_blank', 'width=600,height=400');
-    }
+    // Always open in new tab - safer than navigating away from the app
+    window.open(fbUrl, '_blank');
   }
 
   function handleShareTwitter() {
     if (!shareUrl) return;
     const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
-    
-    if (isMobile) {
-      window.location.href = twitterUrl;
-    } else {
-      window.open(twitterUrl, '_blank', 'width=600,height=400');
-    }
+    // Always open in new tab - safer than navigating away from the app
+    window.open(twitterUrl, '_blank');
   }
 
   function handleShareWhatsApp() {

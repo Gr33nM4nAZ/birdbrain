@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
 import { ShareProfileDialog } from '@/components/ShareProfileDialog';
 import { Pencil, Heart, Flame, Baby, Smile, Scale, Cake, Share2 } from 'lucide-react';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { differenceInMonths, differenceInYears, parseISO } from 'date-fns';
 
 interface BirdCardProps {
@@ -98,6 +99,7 @@ const BAND_COLORS: Record<string, string> = {
 export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [isPublic, setIsPublic] = useState(bird.is_publicly_shareable ?? false);
+  const isMobile = useIsMobile();
   
   const primaryPhoto = bird.bird_profile_media?.find((m) => m.is_primary) || bird.bird_profile_media?.[0];
   const breedName = bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name || 'Unknown Breed';
@@ -110,8 +112,8 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   return (
     <>
     <Card className="shadow-warm hover:shadow-warm-lg transition-all duration-300 overflow-hidden group relative hover:-translate-y-1">
-      {/* Action Buttons */}
-      <div className="absolute top-2 right-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
+      {/* Action Buttons - Always visible on mobile, hover on desktop */}
+      <div className={`absolute top-2 right-2 z-20 flex gap-1 transition-opacity ${isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
         <Button 
           size="icon" 
           variant="secondary" 
