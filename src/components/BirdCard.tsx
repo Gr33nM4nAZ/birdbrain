@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
-import { Pencil, Heart, Flame, Baby, Smile, Scale, Cake } from 'lucide-react';
+import { ShareProfileDialog } from '@/components/ShareProfileDialog';
+import { Pencil, Heart, Flame, Baby, Smile, Scale, Cake, Share2 } from 'lucide-react';
 import { differenceInMonths, differenceInYears, parseISO } from 'date-fns';
 
 interface BirdCardProps {
@@ -20,6 +22,8 @@ interface BirdCardProps {
     eggs_total_lifetime?: number | null;
     current_weight_kg?: number | null;
     hatch_date?: string | null;
+    share_token?: string | null;
+    is_publicly_shareable?: boolean;
     farm_breeds?: {
       local_name?: string | null;
       global_breeds?: {
@@ -35,6 +39,7 @@ interface BirdCardProps {
       is_primary: boolean;
     }> | null;
   };
+  onShareUpdate?: () => void;
 }
 
 function formatAge(hatchDate: string | null | undefined): string | null {
@@ -90,25 +95,40 @@ const BAND_COLORS: Record<string, string> = {
   gold: 'bg-yellow-500',
 };
 
-export function BirdCard({ bird }: BirdCardProps) {
+export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [isPublic, setIsPublic] = useState(bird.is_publicly_shareable ?? false);
+  
   const primaryPhoto = bird.bird_profile_media?.find((m) => m.is_primary) || bird.bird_profile_media?.[0];
   const breedName = bird.farm_breeds?.local_name || bird.farm_breeds?.global_breeds?.common_name || 'Unknown Breed';
   const eggColor = bird.farm_breeds?.global_breeds?.egg_shell_color;
   const age = formatAge(bird.hatch_date);
   const isTopProducer = (bird.eggs_total_lifetime || 0) > 200;
   const bandColorClass = bird.band_color ? BAND_COLORS[bird.band_color.toLowerCase()] || 'bg-gray-400' : null;
+  const displayName = bird.display_name || bird.leg_band_id || 'Unnamed Bird';
   
   return (
+    <>
     <Card className="shadow-warm hover:shadow-warm-lg transition-all duration-300 overflow-hidden group relative hover:-translate-y-1">
-      {/* Edit Button */}
-      <Link 
-        to={`/birds/${bird.id}/edit`} 
-        className="absolute top-2 right-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity"
-      >
-        <Button size="icon" variant="secondary" className="h-8 w-8 backdrop-blur-sm bg-background/80">
-          <Pencil className="h-4 w-4" />
+      {/* Action Buttons */}
+      <div className="absolute top-2 right-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
+        <Button 
+          size="icon" 
+          variant="secondary" 
+          className="h-8 w-8 backdrop-blur-sm bg-background/80"
+          onClick={(e) => {
+            e.preventDefault();
+            setShareDialogOpen(true);
+          }}
+        >
+          <Share2 className="h-4 w-4" />
         </Button>
-      </Link>
+        <Link to={`/birds/${bird.id}/edit`}>
+          <Button size="icon" variant="secondary" className="h-8 w-8 backdrop-blur-sm bg-background/80">
+            <Pencil className="h-4 w-4" />
+          </Button>
+        </Link>
+      </div>
 
       {/* Band Color Ribbon */}
       {bandColorClass && (
@@ -242,5 +262,20 @@ export function BirdCard({ bird }: BirdCardProps) {
         </div>
       </CardContent>
     </Card>
+    
+    <ShareProfileDialog
+      open={shareDialogOpen}
+      onOpenChange={setShareDialogOpen}
+      type="bird"
+      id={bird.id}
+      name={displayName}
+      shareToken={bird.share_token ?? null}
+      isPubliclyShareable={isPublic}
+      onVisibilityChange={(val) => {
+        setIsPublic(val);
+        onShareUpdate?.();
+      }}
+    />
+    </>
   );
 }
