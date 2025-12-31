@@ -704,11 +704,54 @@ export type Database = {
           },
         ]
       }
+      egg_collection_logs: {
+        Row: {
+          collected_by_user_id: string
+          collection_date: string | null
+          created_at: string | null
+          farm_id: string
+          id: string
+          notes: string | null
+          related_duty_instance_id: string | null
+          related_housing_id: string | null
+          related_nesting_box_id: string | null
+          total_eggs_collected: number
+          updated_at: string | null
+        }
+        Insert: {
+          collected_by_user_id: string
+          collection_date?: string | null
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          notes?: string | null
+          related_duty_instance_id?: string | null
+          related_housing_id?: string | null
+          related_nesting_box_id?: string | null
+          total_eggs_collected?: number
+          updated_at?: string | null
+        }
+        Update: {
+          collected_by_user_id?: string
+          collection_date?: string | null
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          notes?: string | null
+          related_duty_instance_id?: string | null
+          related_housing_id?: string | null
+          related_nesting_box_id?: string | null
+          total_eggs_collected?: number
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       eggs: {
         Row: {
           bird_id: string | null
           carton_id: string
           collected_at: string | null
+          collection_log_id: string | null
           created_at: string | null
           egg_size: string | null
           farm_id: string
@@ -726,6 +769,7 @@ export type Database = {
           bird_id?: string | null
           carton_id: string
           collected_at?: string | null
+          collection_log_id?: string | null
           created_at?: string | null
           egg_size?: string | null
           farm_id: string
@@ -743,6 +787,7 @@ export type Database = {
           bird_id?: string | null
           carton_id?: string
           collected_at?: string | null
+          collection_log_id?: string | null
           created_at?: string | null
           egg_size?: string | null
           farm_id?: string
@@ -769,6 +814,13 @@ export type Database = {
             columns: ["carton_id"]
             isOneToOne: false
             referencedRelation: "cartons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_collection_log_id_fkey"
+            columns: ["collection_log_id"]
+            isOneToOne: false
+            referencedRelation: "egg_collection_logs"
             referencedColumns: ["id"]
           },
           {
