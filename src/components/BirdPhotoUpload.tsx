@@ -6,6 +6,12 @@ import { useToast } from '@/hooks/use-toast';
 import { Upload, X, Star, Loader2, ImagePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+// Image optimization settings
+const MAX_IMAGE_DIMENSION = 1920; // Max width or height
+const MAX_FILE_SIZE = 4.5 * 1024 * 1024; // Target 4.5MB to stay safely under 5MB
+const JPEG_QUALITY_START = 0.9;
+const JPEG_QUALITY_MIN = 0.5;
+
 interface BirdPhoto {
   id: string;
   url: string;
@@ -22,6 +28,118 @@ interface BirdPhotoUploadProps {
   disabled?: boolean;
 }
 
+/**
+ * Compress and resize an image to fit within size limits.
+ * Returns the optimized file ready for upload.
+ */
+async function optimizeImage(file: File): Promise<File> {
+  // If already small enough and not too large dimensions, return as-is
+  if (file.size <= MAX_FILE_SIZE && file.type === 'image/jpeg') {
+    // Still need to check dimensions
+    const needsResize = await checkNeedsResize(file);
+    if (!needsResize) return file;
+  }
+
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      
+      let { width, height } = img;
+      
+      // Calculate new dimensions maintaining aspect ratio
+      if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+        if (width > height) {
+          height = Math.round((height * MAX_IMAGE_DIMENSION) / width);
+          width = MAX_IMAGE_DIMENSION;
+        } else {
+          width = Math.round((width * MAX_IMAGE_DIMENSION) / height);
+          height = MAX_IMAGE_DIMENSION;
+        }
+      }
+
+      // Create canvas and draw resized image
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      
+      if (!ctx) {
+        reject(new Error('Could not get canvas context'));
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+
+      // Try progressively lower quality until file size is acceptable
+      let quality = JPEG_QUALITY_START;
+      
+      const tryCompress = () => {
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('Failed to compress image'));
+              return;
+            }
+
+            // If still too large and we can reduce quality more, try again
+            if (blob.size > MAX_FILE_SIZE && quality > JPEG_QUALITY_MIN) {
+              quality -= 0.1;
+              tryCompress();
+              return;
+            }
+
+            // Create a new File from the blob
+            const optimizedFile = new File(
+              [blob], 
+              file.name.replace(/\.[^/.]+$/, '.jpg'), // Always save as .jpg
+              { type: 'image/jpeg' }
+            );
+            
+            console.log(`Image optimized: ${(file.size / 1024 / 1024).toFixed(2)}MB → ${(optimizedFile.size / 1024 / 1024).toFixed(2)}MB (quality: ${quality.toFixed(1)})`);
+            resolve(optimizedFile);
+          },
+          'image/jpeg',
+          quality
+        );
+      };
+
+      tryCompress();
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Failed to load image'));
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+/**
+ * Check if an image needs resizing (dimensions exceed max)
+ */
+function checkNeedsResize(file: File): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img.width > MAX_IMAGE_DIMENSION || img.height > MAX_IMAGE_DIMENSION);
+    };
+    
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(false);
+    };
+    
+    img.src = objectUrl;
+  });
+}
+
 export function BirdPhotoUpload({ 
   photos, 
   onPhotosChange, 
@@ -33,12 +151,15 @@ export function BirdPhotoUpload({
   const { toast } = useToast();
 
   const uploadFile = async (file: File): Promise<string | null> => {
-    const fileExt = file.name.split('.').pop();
+    // Optimize image before upload
+    const optimizedFile = await optimizeImage(file);
+    
+    const fileExt = optimizedFile.name.split('.').pop();
     const fileName = `${farmId}/${crypto.randomUUID()}.${fileExt}`;
 
     const { error: uploadError } = await supabase.storage
       .from('bird-profile-photos')
-      .upload(fileName, file, { cacheControl: '3600', upsert: false });
+      .upload(fileName, optimizedFile, { cacheControl: '3600', upsert: false });
 
     if (uploadError) {
       console.error('Upload error:', uploadError);
@@ -65,20 +186,12 @@ export function BirdPhotoUpload({
       return;
     }
 
-    // Validate file types
+    // Validate file types only - size is handled by optimization
     const validFiles = fileArray.filter(file => {
       if (!file.type.startsWith('image/')) {
         toast({
           title: "Invalid file type",
           description: `${file.name} is not an image file.`,
-          variant: "destructive",
-        });
-        return false;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        toast({
-          title: "File too large",
-          description: `${file.name} is larger than 5MB.`,
           variant: "destructive",
         });
         return false;
@@ -223,7 +336,7 @@ export function BirdPhotoUpload({
               }
             </p>
             <p className="text-sm text-muted-foreground">
-              {photos.length} / {maxPhotos} photos • Max 5MB each
+              {photos.length} / {maxPhotos} photos • Auto-optimized
             </p>
           </div>
         </div>
