@@ -18,7 +18,8 @@ import { ProgressTimeline } from '@/components/hatchery/ProgressTimeline';
 import { CountdownTimer } from '@/components/hatchery/CountdownTimer';
 import { UrgencyBadge, getUrgencyLevel } from '@/components/hatchery/UrgencyBadge';
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
-import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { EggSelector } from '@/components/hatchery/EggSelector';
+import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package } from 'lucide-react';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -26,6 +27,27 @@ type IncubationBatch = Tables<'incubation_batches'> & {
   incubator?: { name: string };
   eggs_viable?: number;
 };
+
+interface SelectedEgg {
+  id: string;
+  shell_color: string;
+  laid_date: string;
+  bird_id: string | null;
+  carton_id: string;
+  is_for_incubation: boolean;
+  bird?: {
+    display_name: string | null;
+    leg_band_id: string | null;
+    farm_breed_id: string;
+    farm_breed?: {
+      id: string;
+      local_name: string | null;
+      global_breed?: {
+        common_name: string;
+      } | null;
+    };
+  } | null;
+}
 
 const statusLabels: Record<string, string> = {
   set: 'Set',
@@ -50,8 +72,12 @@ export default function IncubationBatches() {
   const { toast } = useToast();
   const [batches, setBatches] = useState<IncubationBatch[]>([]);
   const [incubators, setIncubators] = useState<Tables<'incubators'>[]>([]);
+  const [farmBreeds, setFarmBreeds] = useState<Tables<'farm_breeds'>[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [creationMode, setCreationMode] = useState<'manual' | 'select'>('manual');
+  const [selectedEggs, setSelectedEggs] = useState<SelectedEgg[]>([]);
+  const [fallbackBreedId, setFallbackBreedId] = useState<string>('');
   const [formData, setFormData] = useState({
     batch_name: '',
     incubator_id: '',
@@ -65,7 +91,7 @@ export default function IncubationBatches() {
   const fetchData = async () => {
     if (!currentFarm) return;
 
-    const [batchesRes, incubatorsRes] = await Promise.all([
+    const [batchesRes, incubatorsRes, breedsRes] = await Promise.all([
       supabase
         .from('incubation_batches')
         .select('*, incubator:incubators(name)')
@@ -76,6 +102,10 @@ export default function IncubationBatches() {
         .select('*')
         .eq('farm_id', currentFarm.id)
         .eq('is_active', true),
+      supabase
+        .from('farm_breeds')
+        .select('*')
+        .eq('farm_id', currentFarm.id),
     ]);
 
     if (batchesRes.error) {
@@ -85,6 +115,7 @@ export default function IncubationBatches() {
     }
 
     setIncubators(incubatorsRes.data || []);
+    setFarmBreeds(breedsRes.data || []);
     setLoading(false);
   };
 
@@ -99,26 +130,57 @@ export default function IncubationBatches() {
     const startDate = new Date(formData.start_date);
     const expectedHatchDate = addDays(startDate, parseInt(formData.incubation_period_days));
 
-    const { error } = await supabase.from('incubation_batches').insert({
+    // Create the batch
+    const { data: batch, error } = await supabase.from('incubation_batches').insert({
       farm_id: currentFarm.id,
       created_by_user_id: user.id,
       batch_name: formData.batch_name,
       incubator_id: formData.incubator_id,
       species_group: formData.species_group,
-      total_eggs_set: parseInt(formData.total_eggs_set),
+      total_eggs_set: creationMode === 'select' ? selectedEggs.length : parseInt(formData.total_eggs_set),
       incubation_period_days: parseInt(formData.incubation_period_days),
       start_date: formData.start_date,
       expected_hatch_date: format(expectedHatchDate, 'yyyy-MM-dd'),
       notes: formData.notes || null,
-    });
+    }).select().single();
 
-    if (error) {
-      toast({ title: 'Error creating batch', description: error.message, variant: 'destructive' });
+    if (error || !batch) {
+      toast({ title: 'Error creating batch', description: error?.message, variant: 'destructive' });
       return;
+    }
+
+    // If using egg selection mode, create incubation_batch_eggs records and update eggs
+    if (creationMode === 'select' && selectedEggs.length > 0) {
+      // Create batch egg records
+      const batchEggs = selectedEggs.map(egg => ({
+        batch_id: batch.id,
+        farm_id: currentFarm.id,
+        farm_breed_id: egg.bird?.farm_breed_id || fallbackBreedId,
+        egg_id: egg.id,
+        parent_bird_id: egg.bird_id,
+        candling_status: 'set',
+      }));
+
+      const { error: batchEggsError } = await supabase
+        .from('incubation_batch_eggs')
+        .insert(batchEggs);
+
+      if (batchEggsError) {
+        console.error('Error creating batch eggs:', batchEggsError);
+      }
+
+      // Update eggs status to in_incubator
+      const eggIds = selectedEggs.map(e => e.id);
+      await supabase
+        .from('eggs')
+        .update({ status: 'in_incubator', is_for_incubation: true })
+        .in('id', eggIds);
     }
 
     toast({ title: '🥚 Batch started!', description: 'Good luck with your hatch!' });
     setDialogOpen(false);
+    setCreationMode('manual');
+    setSelectedEggs([]);
     setFormData({
       batch_name: '',
       incubator_id: '',
@@ -133,6 +195,9 @@ export default function IncubationBatches() {
 
   const activeBatches = batches.filter(b => !['completed', 'failed'].includes(b.status));
   const completedBatches = batches.filter(b => ['completed', 'failed'].includes(b.status));
+
+  // Check if any selected eggs need a fallback breed
+  const needsFallbackBreed = selectedEggs.some(e => !e.bird?.farm_breed_id);
 
   const BatchCard = ({ batch }: { batch: IncubationBatch }) => {
     const startDate = new Date(batch.start_date);
@@ -267,10 +332,35 @@ export default function IncubationBatches() {
                 Start New Batch
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Start New Incubation Batch</DialogTitle>
               </DialogHeader>
+              
+              {/* Creation Mode Toggle */}
+              <div className="flex gap-2 p-1 bg-muted rounded-lg">
+                <Button
+                  type="button"
+                  variant={creationMode === 'manual' ? 'default' : 'ghost'}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setCreationMode('manual')}
+                >
+                  <Egg className="h-4 w-4 mr-2" />
+                  Manual Entry
+                </Button>
+                <Button
+                  type="button"
+                  variant={creationMode === 'select' ? 'default' : 'ghost'}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setCreationMode('select')}
+                >
+                  <Package className="h-4 w-4 mr-2" />
+                  Select from Cartons
+                </Button>
+              </div>
+
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="batch_name">Batch Name *</Label>
@@ -324,28 +414,79 @@ export default function IncubationBatches() {
                     </Select>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="eggs">Number of Eggs *</Label>
-                    <Input
-                      id="eggs"
-                      type="number"
-                      value={formData.total_eggs_set}
-                      onChange={(e) => setFormData(prev => ({ ...prev, total_eggs_set: e.target.value }))}
-                      placeholder="e.g., 24"
-                      required
+
+                {/* Egg Selection Mode */}
+                {creationMode === 'select' ? (
+                  <div className="space-y-4">
+                    <Label>Select Eggs from Cartons</Label>
+                    <EggSelector 
+                      selectedEggs={selectedEggs}
+                      onSelectionChange={setSelectedEggs}
                     />
+                    
+                    {/* Fallback breed selector for eggs without bird_id */}
+                    {needsFallbackBreed && selectedEggs.length > 0 && (
+                      <div className="space-y-2 p-4 bg-muted/50 rounded-lg">
+                        <Label>Default Breed for Unassigned Eggs *</Label>
+                        <p className="text-xs text-muted-foreground">
+                          Some eggs don't have a bird assigned. Select a breed for lineage tracking.
+                        </p>
+                        <Select
+                          value={fallbackBreedId}
+                          onValueChange={setFallbackBreedId}
+                          required={needsFallbackBreed}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select breed..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {farmBreeds.map(breed => (
+                              <SelectItem key={breed.id} value={breed.id}>
+                                {breed.local_name || 'Unknown Breed'}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="eggs">Number of Eggs *</Label>
+                      <Input
+                        id="eggs"
+                        type="number"
+                        value={formData.total_eggs_set}
+                        onChange={(e) => setFormData(prev => ({ ...prev, total_eggs_set: e.target.value }))}
+                        placeholder="e.g., 24"
+                        required={creationMode === 'manual'}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="start_date">Start Date</Label>
+                      <Input
+                        id="start_date"
+                        type="date"
+                        value={formData.start_date}
+                        onChange={(e) => setFormData(prev => ({ ...prev, start_date: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {creationMode === 'select' && (
                   <div className="space-y-2">
-                    <Label htmlFor="start_date">Start Date</Label>
+                    <Label htmlFor="start_date_select">Start Date</Label>
                     <Input
-                      id="start_date"
+                      id="start_date_select"
                       type="date"
                       value={formData.start_date}
                       onChange={(e) => setFormData(prev => ({ ...prev, start_date: e.target.value }))}
                     />
                   </div>
-                </div>
+                )}
+
                 <div className="space-y-2">
                   <Label htmlFor="notes">Notes</Label>
                   <Textarea
@@ -355,9 +496,21 @@ export default function IncubationBatches() {
                     placeholder="Source, breed mix, special conditions..."
                   />
                 </div>
-                <Button type="submit" className="w-full">
+                <Button 
+                  type="submit" 
+                  className="w-full"
+                  disabled={
+                    (creationMode === 'select' && selectedEggs.length === 0) ||
+                    (creationMode === 'select' && needsFallbackBreed && !fallbackBreedId)
+                  }
+                >
                   <Egg className="h-4 w-4 mr-2" />
                   Start Incubation
+                  {creationMode === 'select' && selectedEggs.length > 0 && (
+                    <Badge variant="secondary" className="ml-2">
+                      {selectedEggs.length} eggs
+                    </Badge>
+                  )}
                 </Button>
               </form>
             </DialogContent>
@@ -442,10 +595,10 @@ export default function IncubationBatches() {
             {completedBatches.length === 0 ? (
               <Card className="text-center py-12">
                 <CardContent>
-                  <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-heading font-semibold mb-2">No Completed Batches Yet</h3>
+                  <CheckCircle2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-heading font-semibold mb-2">No Completed Batches</h3>
                   <p className="text-muted-foreground">
-                    Completed batches will appear here with their hatch statistics
+                    Completed batches will appear here
                   </p>
                 </CardContent>
               </Card>
