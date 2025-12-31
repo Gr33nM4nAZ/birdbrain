@@ -168,6 +168,64 @@ export type Database = {
           },
         ]
       }
+      bird_housing_history: {
+        Row: {
+          bird_id: string
+          created_at: string | null
+          farm_id: string
+          housing_id: string
+          id: string
+          move_in_date: string
+          move_out_date: string | null
+          moved_by_user_id: string | null
+          notes: string | null
+        }
+        Insert: {
+          bird_id: string
+          created_at?: string | null
+          farm_id: string
+          housing_id: string
+          id?: string
+          move_in_date?: string
+          move_out_date?: string | null
+          moved_by_user_id?: string | null
+          notes?: string | null
+        }
+        Update: {
+          bird_id?: string
+          created_at?: string | null
+          farm_id?: string
+          housing_id?: string
+          id?: string
+          move_in_date?: string
+          move_out_date?: string | null
+          moved_by_user_id?: string | null
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bird_housing_history_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_housing_history_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_housing_history_housing_id_fkey"
+            columns: ["housing_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bird_profile_media: {
         Row: {
           bird_id: string
@@ -420,7 +478,10 @@ export type Database = {
           created_at: string | null
           farm_id: string
           id: string
+          is_for_incubation: boolean | null
+          is_for_sale: boolean | null
           location_description: string | null
+          packed_by_user_id: string | null
           status: string
           updated_at: string | null
         }
@@ -430,7 +491,10 @@ export type Database = {
           created_at?: string | null
           farm_id: string
           id?: string
+          is_for_incubation?: boolean | null
+          is_for_sale?: boolean | null
           location_description?: string | null
+          packed_by_user_id?: string | null
           status?: string
           updated_at?: string | null
         }
@@ -440,7 +504,10 @@ export type Database = {
           created_at?: string | null
           farm_id?: string
           id?: string
+          is_for_incubation?: boolean | null
+          is_for_sale?: boolean | null
           location_description?: string | null
+          packed_by_user_id?: string | null
           status?: string
           updated_at?: string | null
         }
@@ -1219,6 +1286,61 @@ export type Database = {
           },
           {
             foreignKeyName: "flock_media_flock_id_fkey"
+            columns: ["flock_id"]
+            isOneToOne: false
+            referencedRelation: "flocks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flock_members: {
+        Row: {
+          bird_id: string
+          created_at: string | null
+          farm_id: string
+          flock_id: string
+          id: string
+          join_date: string
+          leave_date: string | null
+          notes: string | null
+        }
+        Insert: {
+          bird_id: string
+          created_at?: string | null
+          farm_id: string
+          flock_id: string
+          id?: string
+          join_date?: string
+          leave_date?: string | null
+          notes?: string | null
+        }
+        Update: {
+          bird_id?: string
+          created_at?: string | null
+          farm_id?: string
+          flock_id?: string
+          id?: string
+          join_date?: string
+          leave_date?: string | null
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flock_members_bird_id_fkey"
+            columns: ["bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flock_members_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flock_members_flock_id_fkey"
             columns: ["flock_id"]
             isOneToOne: false
             referencedRelation: "flocks"

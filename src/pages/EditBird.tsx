@@ -14,7 +14,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { useToast } from '@/hooks/use-toast';
 import { BirdPhotoUpload } from '@/components/BirdPhotoUpload';
 import { GenerateAvatarDialog } from '@/components/GenerateAvatarDialog';
-import { ArrowLeft, Save, Sparkles, Loader2, Plus, Trash2 } from 'lucide-react';
+import { BirdHistoryAccordion } from '@/components/BirdHistoryAccordion';
+import { ArrowLeft, Save, Sparkles, Loader2, Plus, Trash2, History } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   AlertDialog,
@@ -760,6 +761,20 @@ export default function EditBird() {
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
               />
+            </CardContent>
+          </Card>
+
+          {/* Movement History */}
+          <Card className="shadow-warm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <History className="h-5 w-5" />
+                Movement History
+              </CardTitle>
+              <CardDescription>Track housing and flock changes over time</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <BirdHistoryAccordion birdId={id!} farmId={currentFarm.id} />
             </CardContent>
           </Card>
 

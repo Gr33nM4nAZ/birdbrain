@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
+import { useAuth } from '@/hooks/useAuth';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,8 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Box } from 'lucide-react';
+import { Plus, Box, ShoppingCart, Egg } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
 
 // Generate the next carton number (CRT-001, CRT-002, etc.)
@@ -30,11 +32,18 @@ const generateNextCartonNumber = (existingCartons: any[]) => {
 
 export default function Cartons() {
   const { currentFarm } = useFarm();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [cartons, setCartons] = useState<any[]>([]);
   const [eggs, setEggs] = useState<any[]>([]);
   const [isOpen, setIsOpen] = useState(false);
-  const [form, setForm] = useState({ carton_number: '', capacity_eggs: '12', location_description: '' });
+  const [form, setForm] = useState({ 
+    carton_number: '', 
+    capacity_eggs: '12', 
+    location_description: '',
+    is_for_sale: false,
+    is_for_incubation: false
+  });
 
   const fetchData = async () => {
     if (!currentFarm) return;
@@ -52,16 +61,43 @@ export default function Cartons() {
     setIsOpen(open);
     if (open) {
       const nextNumber = generateNextCartonNumber(cartons);
-      setForm({ carton_number: nextNumber, capacity_eggs: '12', location_description: '' });
+      setForm({ 
+        carton_number: nextNumber, 
+        capacity_eggs: '12', 
+        location_description: '',
+        is_for_sale: false,
+        is_for_incubation: false
+      });
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentFarm) return;
-    const { error } = await supabase.from('cartons').insert({ ...form, capacity_eggs: parseInt(form.capacity_eggs), farm_id: currentFarm.id });
+    if (!currentFarm || !user) return;
+    const { error } = await supabase.from('cartons').insert({ 
+      carton_number: form.carton_number,
+      capacity_eggs: parseInt(form.capacity_eggs), 
+      location_description: form.location_description || null,
+      is_for_sale: form.is_for_sale,
+      is_for_incubation: form.is_for_incubation,
+      packed_by_user_id: user.id,
+      farm_id: currentFarm.id 
+    });
     if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
     else { toast({ title: 'Carton added' }); setIsOpen(false); fetchData(); }
+  };
+
+  const handleToggle = async (cartonId: string, field: 'is_for_sale' | 'is_for_incubation', value: boolean) => {
+    const { error } = await supabase
+      .from('cartons')
+      .update({ [field]: value })
+      .eq('id', cartonId);
+    
+    if (error) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } else {
+      fetchData();
+    }
   };
 
   // Get eggs for a specific carton
@@ -95,6 +131,20 @@ export default function Cartons() {
                 <div><Label>Carton Number</Label><Input value={form.carton_number} readOnly className="bg-muted" /></div>
                 <div><Label>Capacity (eggs) *</Label><Input type="number" value={form.capacity_eggs} onChange={(e) => setForm({...form, capacity_eggs: e.target.value})} required /></div>
                 <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="is_for_sale" className="flex items-center gap-2">
+                    <ShoppingCart className="h-4 w-4" />
+                    Mark for Sale
+                  </Label>
+                  <Switch id="is_for_sale" checked={form.is_for_sale} onCheckedChange={(checked) => setForm({...form, is_for_sale: checked})} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="is_for_incubation" className="flex items-center gap-2">
+                    <Egg className="h-4 w-4" />
+                    Mark for Incubation
+                  </Label>
+                  <Switch id="is_for_incubation" checked={form.is_for_incubation} onCheckedChange={(checked) => setForm({...form, is_for_incubation: checked})} />
+                </div>
                 <Button type="submit" className="w-full">Add Carton</Button>
               </form>
             </DialogContent>
@@ -123,7 +173,21 @@ export default function Cartons() {
                       </Badge>
                     </div>
 
-                    {/* Egg grid visualization */}
+                    {/* Sale/Incubation Badges */}
+                    <div className="flex gap-2 flex-wrap">
+                      {c.is_for_sale && (
+                        <Badge variant="secondary" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          <ShoppingCart className="h-3 w-3 mr-1" />
+                          For Sale
+                        </Badge>
+                      )}
+                      {c.is_for_incubation && (
+                        <Badge variant="secondary" className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                          <Egg className="h-3 w-3 mr-1" />
+                          For Incubation
+                        </Badge>
+                      )}
+                    </div>
                     <div className="bg-muted/50 rounded-lg p-3">
                       <div className="grid grid-cols-6 gap-1 mb-2">
                         {Array.from({ length: c.capacity_eggs }).map((_, i) => {
@@ -169,6 +233,28 @@ export default function Cartons() {
                         ))}
                       </div>
                     )}
+
+                    {/* Toggle controls */}
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <ShoppingCart className="h-4 w-4" />
+                        <span>Sale</span>
+                      </div>
+                      <Switch 
+                        checked={c.is_for_sale || false} 
+                        onCheckedChange={(checked) => handleToggle(c.id, 'is_for_sale', checked)}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Egg className="h-4 w-4" />
+                        <span>Incubation</span>
+                      </div>
+                      <Switch 
+                        checked={c.is_for_incubation || false} 
+                        onCheckedChange={(checked) => handleToggle(c.id, 'is_for_incubation', checked)}
+                      />
+                    </div>
                   </CardContent>
                 </Card>
               );

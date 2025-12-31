@@ -282,6 +282,16 @@ export function AppSidebar() {
           <Button 
             variant="ghost" 
             size="icon"
+            asChild
+            className="text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
+          >
+            <Link to="/account">
+              <Settings className="h-4 w-4" />
+            </Link>
+          </Button>
+          <Button 
+            variant="ghost" 
+            size="icon"
             onClick={signOut}
             className="text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
           >
