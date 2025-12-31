@@ -980,6 +980,7 @@ export type Database = {
           id: string
           is_archived: boolean | null
           is_layer: boolean
+          is_publicly_shareable: boolean | null
           last_egg_date: string | null
           last_health_check_date: string | null
           last_health_note: string | null
@@ -996,6 +997,7 @@ export type Database = {
           sale_date: string | null
           sale_price: number | null
           sex: string
+          share_token: string | null
           species_group: string
           status_date: string | null
           target_use: string | null
@@ -1027,6 +1029,7 @@ export type Database = {
           id?: string
           is_archived?: boolean | null
           is_layer?: boolean
+          is_publicly_shareable?: boolean | null
           last_egg_date?: string | null
           last_health_check_date?: string | null
           last_health_note?: string | null
@@ -1043,6 +1046,7 @@ export type Database = {
           sale_date?: string | null
           sale_price?: number | null
           sex: string
+          share_token?: string | null
           species_group: string
           status_date?: string | null
           target_use?: string | null
@@ -1074,6 +1078,7 @@ export type Database = {
           id?: string
           is_archived?: boolean | null
           is_layer?: boolean
+          is_publicly_shareable?: boolean | null
           last_egg_date?: string | null
           last_health_check_date?: string | null
           last_health_note?: string | null
@@ -1090,6 +1095,7 @@ export type Database = {
           sale_date?: string | null
           sale_price?: number | null
           sex?: string
+          share_token?: string | null
           species_group?: string
           status_date?: string | null
           target_use?: string | null
@@ -1722,10 +1728,12 @@ export type Database = {
           farm_id: string
           housing_id: string | null
           id: string
+          is_publicly_shareable: boolean | null
           name: string
           notes: string | null
           primary_species_group: string | null
           purpose: string | null
+          share_token: string | null
           updated_at: string | null
         }
         Insert: {
@@ -1734,10 +1742,12 @@ export type Database = {
           farm_id: string
           housing_id?: string | null
           id?: string
+          is_publicly_shareable?: boolean | null
           name: string
           notes?: string | null
           primary_species_group?: string | null
           purpose?: string | null
+          share_token?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -1746,10 +1756,12 @@ export type Database = {
           farm_id?: string
           housing_id?: string | null
           id?: string
+          is_publicly_shareable?: boolean | null
           name?: string
           notes?: string | null
           primary_species_group?: string | null
           purpose?: string | null
+          share_token?: string | null
           updated_at?: string | null
         }
         Relationships: [

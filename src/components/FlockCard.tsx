@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
-import { Pencil, Trash2, Building2, Bird, Flame, Users, Smile, Target } from 'lucide-react';
+import { ShareProfileDialog } from '@/components/ShareProfileDialog';
+import { Pencil, Trash2, Building2, Bird, Flame, Users, Smile, Target, Share2 } from 'lucide-react';
 
 interface FlockBird {
   id: string;
@@ -33,6 +35,8 @@ interface FlockCardProps {
     purpose: string | null;
     notes: string | null;
     housing_id: string | null;
+    share_token?: string | null;
+    is_publicly_shareable?: boolean;
     housing?: { name: string; type: string } | null;
     flock_media?: Array<{
       id: string;
@@ -43,6 +47,7 @@ interface FlockCardProps {
   };
   onDelete: (id: string) => void;
   onEdit?: (id: string) => void;
+  onShareUpdate?: () => void;
 }
 
 const PURPOSE_ICONS: Record<string, { icon: string; color: string }> = {
@@ -106,7 +111,10 @@ function getSpeciesComposition(birds: FlockBird[] | null | undefined): { species
     .sort((a, b) => b.count - a.count);
 }
 
-export function FlockCard({ flock, onDelete, onEdit }: FlockCardProps) {
+export function FlockCard({ flock, onDelete, onEdit, onShareUpdate }: FlockCardProps) {
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [isPublic, setIsPublic] = useState(flock.is_publicly_shareable ?? false);
+
   const birds = flock.farm_birds || [];
   const birdCount = birds.length;
   const totalEggs = birds.reduce((sum, b) => sum + (b.eggs_total_lifetime || 0), 0);
@@ -114,7 +122,6 @@ export function FlockCard({ flock, onDelete, onEdit }: FlockCardProps) {
   const breeds = getBreedComposition(birds);
   const species = getSpeciesComposition(birds);
   
-  // Get primary flock photo, or fall back to first bird's photo
   const flockPhoto = flock.flock_media?.find(m => m.is_primary) || flock.flock_media?.[0];
   const fallbackBirdPhoto = birds.find(b => b.bird_profile_media?.length)?.bird_profile_media?.[0];
   const displayPhoto = flockPhoto?.storage_url || fallbackBirdPhoto?.storage_url;
@@ -122,15 +129,23 @@ export function FlockCard({ flock, onDelete, onEdit }: FlockCardProps) {
   const isHighProducer = totalEggs > 500;
   const purposeInfo = flock.purpose ? PURPOSE_ICONS[flock.purpose.toLowerCase()] : null;
   
-  // Check if all birds are beginner friendly
   const allBeginnerFriendly = birds.length > 0 && birds.every(
     b => b.farm_breeds?.global_breeds?.beginner_friendly
   );
 
   return (
+    <>
     <Card className="shadow-warm hover:shadow-warm-lg transition-all duration-300 overflow-hidden group relative hover:-translate-y-1">
-      {/* Edit/Delete Buttons */}
+      {/* Action Buttons */}
       <div className="absolute top-2 right-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
+        <Button 
+          size="icon" 
+          variant="secondary" 
+          className="h-8 w-8 backdrop-blur-sm bg-background/80"
+          onClick={() => setShareDialogOpen(true)}
+        >
+          <Share2 className="h-4 w-4" />
+        </Button>
         {onEdit && (
           <Button 
             size="icon" 
@@ -272,5 +287,20 @@ export function FlockCard({ flock, onDelete, onEdit }: FlockCardProps) {
         </div>
       </CardContent>
     </Card>
+    
+    <ShareProfileDialog
+      open={shareDialogOpen}
+      onOpenChange={setShareDialogOpen}
+      type="flock"
+      id={flock.id}
+      name={flock.name}
+      shareToken={flock.share_token ?? null}
+      isPubliclyShareable={isPublic}
+      onVisibilityChange={(val) => {
+        setIsPublic(val);
+        onShareUpdate?.();
+      }}
+    />
+    </>
   );
 }
