@@ -2487,6 +2487,77 @@ export type Database = {
           },
         ]
       }
+      sale_items: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          id: string
+          item_description: string | null
+          item_type: string
+          line_total: number
+          price_per_unit: number
+          quantity: number
+          related_bird_id: string | null
+          related_carton_id: string | null
+          sale_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          item_description?: string | null
+          item_type: string
+          line_total: number
+          price_per_unit: number
+          quantity?: number
+          related_bird_id?: string | null
+          related_carton_id?: string | null
+          sale_id: string
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          item_description?: string | null
+          item_type?: string
+          line_total?: number
+          price_per_unit?: number
+          quantity?: number
+          related_bird_id?: string | null
+          related_carton_id?: string | null
+          sale_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_items_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_items_related_bird_id_fkey"
+            columns: ["related_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_items_related_carton_id_fkey"
+            columns: ["related_carton_id"]
+            isOneToOne: false
+            referencedRelation: "cartons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_items_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales_log"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales_log: {
         Row: {
           created_at: string | null
@@ -2495,6 +2566,7 @@ export type Database = {
           customer_phone: string | null
           farm_id: string
           id: string
+          is_multi_item: boolean | null
           item_description: string | null
           item_type: string
           notes: string | null
@@ -2516,6 +2588,7 @@ export type Database = {
           customer_phone?: string | null
           farm_id: string
           id?: string
+          is_multi_item?: boolean | null
           item_description?: string | null
           item_type: string
           notes?: string | null
@@ -2537,6 +2610,7 @@ export type Database = {
           customer_phone?: string | null
           farm_id?: string
           id?: string
+          is_multi_item?: boolean | null
           item_description?: string | null
           item_type?: string
           notes?: string | null
