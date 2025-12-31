@@ -5,6 +5,7 @@ import { Plus, Package, Calendar, DollarSign, Trash2, Edit, Tag } from 'lucide-r
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -203,14 +204,15 @@ export default function Presales() {
 
   if (!currentFarm) {
     return (
-      <div className="p-6">
-        <p className="text-muted-foreground">Please select a farm first.</p>
-      </div>
+      <AppLayout>
+        <div className="text-muted-foreground">Please select a farm first.</div>
+      </AppLayout>
     );
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <AppLayout>
+      <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-heading font-bold">Presales</h1>
@@ -479,6 +481,7 @@ export default function Presales() {
           ))}
         </div>
       )}
-    </div>
+      </div>
+    </AppLayout>
   );
 }
