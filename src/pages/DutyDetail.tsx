@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ChecklistProgress, ChecklistStep } from '@/components/duties/ChecklistProgress';
 import { PointsEarned } from '@/components/duties/PointsEarned';
 import { AssignmentDialog } from '@/components/duties/AssignmentDialog';
+import { EggCollectionMode } from '@/components/duties/EggCollectionMode';
 import { useToast } from '@/hooks/use-toast';
 import confetti from 'canvas-confetti';
 
@@ -38,10 +39,12 @@ interface DutyDetail {
     estimated_duration_minutes: number | null;
     time_window_start: string | null;
     time_window_end: string | null;
+    related_asset_type: string | null;
     global_duty_template: {
       template_name: string;
       description: string | null;
       default_checklist: { steps: string[] } | null;
+      related_asset_type: string | null;
     } | null;
   };
 }
@@ -94,10 +97,12 @@ export default function DutyDetail() {
           estimated_duration_minutes,
           time_window_start,
           time_window_end,
+          related_asset_type,
           global_duty_template:global_duty_templates (
             template_name,
             description,
-            default_checklist
+            default_checklist,
+            related_asset_type
           )
         )
       `)
@@ -229,6 +234,18 @@ export default function DutyDetail() {
         </Card>
       </AppLayout>
     );
+  }
+
+  // Detect if this is an Egg Collection duty
+  const templateName = duty.farm_duty.global_duty_template?.template_name?.toLowerCase() || '';
+  const assetType = duty.farm_duty.related_asset_type || duty.farm_duty.global_duty_template?.related_asset_type || '';
+  const isEggCollectionDuty = 
+    templateName.includes('egg') && templateName.includes('collection') ||
+    assetType === 'nesting_box';
+
+  // Render specialized Egg Collection UI
+  if (isEggCollectionDuty && duty.status !== 'completed') {
+    return <EggCollectionMode duty={duty} onComplete={handleComplete} />;
   }
 
   const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Duty';
