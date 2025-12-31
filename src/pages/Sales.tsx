@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Plus, DollarSign, ShoppingBag, TrendingUp, Trash2, Edit, User } from 'lucide-react';
+import { Plus, DollarSign, ShoppingBag, TrendingUp, Trash2, Edit, User, Tag, Package } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
@@ -47,6 +47,43 @@ export default function Sales() {
     payment_method: 'cash',
     payment_status: 'completed',
     notes: '',
+    related_bird_id: '',
+    related_carton_id: '',
+  });
+
+  // Fetch active birds for sale
+  const { data: birds = [] } = useQuery({
+    queryKey: ['farm-birds-for-sale', currentFarm?.id],
+    queryFn: async () => {
+      if (!currentFarm?.id) return [];
+      const { data, error } = await supabase
+        .from('farm_birds')
+        .select('id, leg_band_id, display_name')
+        .eq('farm_id', currentFarm.id)
+        .eq('current_status', 'active')
+        .order('leg_band_id', { ascending: true, nullsFirst: false });
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!currentFarm?.id,
+  });
+
+  // Fetch cartons marked for sale
+  const { data: cartonsForSale = [] } = useQuery({
+    queryKey: ['cartons-for-sale', currentFarm?.id],
+    queryFn: async () => {
+      if (!currentFarm?.id) return [];
+      const { data, error } = await supabase
+        .from('cartons')
+        .select('id, carton_number, capacity_eggs')
+        .eq('farm_id', currentFarm.id)
+        .eq('is_for_sale', true)
+        .eq('status', 'open')
+        .order('carton_number');
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!currentFarm?.id,
   });
 
   const { data: sales = [], isLoading } = useQuery({
@@ -55,7 +92,11 @@ export default function Sales() {
       if (!currentFarm?.id) return [];
       const { data, error } = await supabase
         .from('sales_log')
-        .select('*')
+        .select(`
+          *,
+          related_bird:farm_birds(id, leg_band_id, display_name),
+          related_carton:cartons(id, carton_number)
+        `)
         .eq('farm_id', currentFarm.id)
         .order('sale_date', { ascending: false });
       if (error) throw error;
@@ -64,11 +105,24 @@ export default function Sales() {
     enabled: !!currentFarm?.id,
   });
 
+  // Clear related fields when item type changes
+  useEffect(() => {
+    if (formData.item_type !== 'bird') {
+      setFormData(prev => ({ ...prev, related_bird_id: '' }));
+    }
+    if (formData.item_type !== 'egg') {
+      setFormData(prev => ({ ...prev, related_carton_id: '' }));
+    }
+  }, [formData.item_type]);
+
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
       const quantity = parseInt(data.quantity);
       const pricePerUnit = parseFloat(data.price_per_unit);
-      const { error } = await supabase.from('sales_log').insert({
+      const relatedBirdId = data.related_bird_id || null;
+      const relatedCartonId = data.related_carton_id || null;
+
+      const { data: saleData, error } = await supabase.from('sales_log').insert({
         farm_id: currentFarm!.id,
         sale_date: new Date(data.sale_date).toISOString(),
         item_type: data.item_type,
@@ -83,11 +137,45 @@ export default function Sales() {
         payment_status: data.payment_status,
         notes: data.notes || null,
         sold_by_user_id: user!.id,
-      });
+        related_bird_id: relatedBirdId,
+        related_carton_id: relatedCartonId,
+      }).select().single();
+      
       if (error) throw error;
+
+      // Auto-mark bird as sold
+      if (relatedBirdId) {
+        const { error: birdError } = await supabase
+          .from('farm_birds')
+          .update({
+            current_status: 'sold',
+            sale_date: new Date(data.sale_date).toISOString().split('T')[0],
+            sale_price: quantity * pricePerUnit,
+          })
+          .eq('id', relatedBirdId);
+        if (birdError) console.error('Failed to update bird status:', birdError);
+      }
+
+      // Auto-mark carton as sold
+      if (relatedCartonId) {
+        const { error: cartonError } = await supabase
+          .from('cartons')
+          .update({
+            status: 'sold',
+            is_for_sale: false,
+          })
+          .eq('id', relatedCartonId);
+        if (cartonError) console.error('Failed to update carton status:', cartonError);
+      }
+
+      return saleData;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales-log'] });
+      queryClient.invalidateQueries({ queryKey: ['farm-birds-for-sale'] });
+      queryClient.invalidateQueries({ queryKey: ['farm_birds'] });
+      queryClient.invalidateQueries({ queryKey: ['cartons-for-sale'] });
+      queryClient.invalidateQueries({ queryKey: ['cartons'] });
       toast.success('Sale recorded successfully');
       resetForm();
       setIsDialogOpen(false);
@@ -112,6 +200,8 @@ export default function Sales() {
         payment_method: data.payment_method,
         payment_status: data.payment_status,
         notes: data.notes || null,
+        related_bird_id: data.related_bird_id || null,
+        related_carton_id: data.related_carton_id || null,
       }).eq('id', data.id);
       if (error) throw error;
     },
@@ -150,6 +240,8 @@ export default function Sales() {
       payment_method: 'cash',
       payment_status: 'completed',
       notes: '',
+      related_bird_id: '',
+      related_carton_id: '',
     });
   };
 
@@ -167,6 +259,8 @@ export default function Sales() {
       payment_method: sale.payment_method || 'cash',
       payment_status: sale.payment_status || 'completed',
       notes: sale.notes || '',
+      related_bird_id: sale.related_bird_id || '',
+      related_carton_id: sale.related_carton_id || '',
     });
     setIsDialogOpen(true);
   };
@@ -181,6 +275,23 @@ export default function Sales() {
     } else {
       createMutation.mutate(formData);
     }
+  };
+
+  const getBirdDisplayName = (bird: { id: string; leg_band_id: string | null; display_name: string | null }) => {
+    if (bird.leg_band_id && bird.display_name) {
+      return `${bird.leg_band_id} - ${bird.display_name}`;
+    }
+    if (bird.leg_band_id) {
+      return bird.leg_band_id;
+    }
+    if (bird.display_name) {
+      return `${bird.display_name} (no tag)`;
+    }
+    return 'Unnamed bird';
+  };
+
+  const getCartonDisplayName = (carton: { id: string; carton_number: string; capacity_eggs: number }) => {
+    return `${carton.carton_number} (${carton.capacity_eggs} eggs)`;
   };
 
   const totalRevenue = sales.reduce((sum, s) => sum + Number(s.total_sale_amount), 0);
@@ -261,6 +372,71 @@ export default function Sales() {
                   </Select>
                 </div>
               </div>
+
+              {/* Bird Selection - Only shown when item_type is 'bird' */}
+              {formData.item_type === 'bird' && (
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <Tag className="h-4 w-4" />
+                    Select Bird (Tag Number)
+                  </Label>
+                  <Select 
+                    value={formData.related_bird_id} 
+                    onValueChange={(v) => setFormData({ ...formData, related_bird_id: v === 'none' ? '' : v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a bird..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None (no bird linked)</SelectItem>
+                      {birds.map((bird) => (
+                        <SelectItem key={bird.id} value={bird.id}>
+                          {getBirdDisplayName(bird)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {birds.length === 0 && (
+                    <p className="text-xs text-muted-foreground">No active birds available</p>
+                  )}
+                  {formData.related_bird_id && !editingSale && (
+                    <p className="text-xs text-amber-600">Bird will be marked as "sold" when sale is recorded</p>
+                  )}
+                </div>
+              )}
+
+              {/* Carton Selection - Only shown when item_type is 'egg' */}
+              {formData.item_type === 'egg' && (
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <Package className="h-4 w-4" />
+                    Select Carton (For Sale)
+                  </Label>
+                  <Select 
+                    value={formData.related_carton_id} 
+                    onValueChange={(v) => setFormData({ ...formData, related_carton_id: v === 'none' ? '' : v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a carton..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None (no carton linked)</SelectItem>
+                      {cartonsForSale.map((carton) => (
+                        <SelectItem key={carton.id} value={carton.id}>
+                          {getCartonDisplayName(carton)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {cartonsForSale.length === 0 && (
+                    <p className="text-xs text-muted-foreground">No cartons marked for sale</p>
+                  )}
+                  {formData.related_carton_id && !editingSale && (
+                    <p className="text-xs text-amber-600">Carton will be marked as "sold" when sale is recorded</p>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label>Description</Label>
                 <Input
@@ -431,6 +607,18 @@ export default function Sales() {
                         <span>{getItemIcon(sale.item_type)}</span>
                         <span className="capitalize">{sale.item_type}</span>
                       </div>
+                      {sale.related_bird && (
+                        <div className="flex items-center gap-1 text-xs text-primary mt-0.5">
+                          <Tag className="h-3 w-3" />
+                          {sale.related_bird.leg_band_id || sale.related_bird.display_name || 'Bird'}
+                        </div>
+                      )}
+                      {sale.related_carton && (
+                        <div className="flex items-center gap-1 text-xs text-primary mt-0.5">
+                          <Package className="h-3 w-3" />
+                          {sale.related_carton.carton_number}
+                        </div>
+                      )}
                       {sale.item_description && (
                         <p className="text-xs text-muted-foreground">{sale.item_description}</p>
                       )}
