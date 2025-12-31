@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
     const url = new URL(req.url)
     const type = url.searchParams.get('type') // 'bird' or 'flock'
     const token = url.searchParams.get('token')
-    const origin = url.searchParams.get('origin') || 'https://birdbrain.farm'
+    const origin = url.searchParams.get('origin') || 'https://birdbrain.cloud'
 
     if (!type || !token) {
       return new Response('Missing type or token parameter', { status: 400 })

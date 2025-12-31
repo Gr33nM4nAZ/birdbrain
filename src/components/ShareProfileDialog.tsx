@@ -20,17 +20,18 @@ interface ShareProfileDialogProps {
   onVisibilityChange?: (isPublic: boolean) => void;
 }
 
-// Use production domain for share links
+// Always use production domain for share links
+const PRODUCTION_DOMAIN = 'https://birdbrain.cloud';
+const SUPABASE_PROJECT_ID = 'lvhgdxqdnkwszphwtrvu';
+
 function getShareUrl(type: 'bird' | 'flock', shareToken: string | null): string | null {
   if (!shareToken) return null;
-  
-  // Use birdbrain.cloud for production, otherwise use current origin
-  const baseUrl = window.location.hostname === 'birdbrain.cloud' 
-    || window.location.hostname.endsWith('.birdbrain.cloud')
-    ? 'https://birdbrain.cloud'
-    : window.location.origin;
-    
-  return `${baseUrl}/share/${type}/${shareToken}`;
+  return `${PRODUCTION_DOMAIN}/share/${type}/${shareToken}`;
+}
+
+// Get og-image edge function URL for social media crawlers
+function getOgImageUrl(type: 'bird' | 'flock', shareToken: string): string {
+  return `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/og-image?type=${type}&token=${shareToken}&origin=${PRODUCTION_DOMAIN}`;
 }
 
 export function ShareProfileDialog({
@@ -88,22 +89,30 @@ export function ShareProfileDialog({
     }
   }
 
+  // Use og-image URL for Facebook to get proper OG meta tags
+  const ogImageUrl = shareToken ? getOgImageUrl(type, shareToken) : null;
+
   function handleShareFacebook() {
-    if (!shareUrl) return;
-    window.open(
-      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`,
-      '_blank',
-      'width=600,height=400'
-    );
+    if (!ogImageUrl) return;
+    const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(ogImageUrl)}`;
+    
+    if (isMobile) {
+      // On mobile, navigate directly to avoid popup blockers
+      window.location.href = fbUrl;
+    } else {
+      window.open(fbUrl, '_blank', 'width=600,height=400');
+    }
   }
 
   function handleShareTwitter() {
     if (!shareUrl) return;
-    window.open(
-      `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`,
-      '_blank',
-      'width=600,height=400'
-    );
+    const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+    
+    if (isMobile) {
+      window.location.href = twitterUrl;
+    } else {
+      window.open(twitterUrl, '_blank', 'width=600,height=400');
+    }
   }
 
   function handleShareWhatsApp() {
@@ -118,6 +127,23 @@ export function ShareProfileDialog({
     if (!shareUrl) return;
     window.location.href = `mailto:?subject=${encodeURIComponent(shareTitle)}&body=${encodeURIComponent(`${shareText}\n\n${shareUrl}`)}`;
   }
+
+  // Native share API for mobile devices
+  async function handleNativeShare() {
+    if (!shareUrl || !navigator.share) return;
+    
+    try {
+      await navigator.share({
+        title: shareTitle,
+        text: shareText,
+        url: shareUrl,
+      });
+    } catch (err) {
+      // User cancelled or error - ignore
+    }
+  }
+
+  const supportsNativeShare = typeof navigator !== 'undefined' && !!navigator.share;
 
   const content = (
     <div className="space-y-6">
@@ -169,9 +195,20 @@ export function ShareProfileDialog({
             </div>
           </div>
 
+          {/* Native Share Button (mobile) */}
+          {isMobile && supportsNativeShare && (
+            <Button 
+              className="w-full gap-2 h-12"
+              onClick={handleNativeShare}
+            >
+              <Share2 className="h-5 w-5" />
+              Share
+            </Button>
+          )}
+
           {/* Social Buttons */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium">Share to</Label>
+            <Label className="text-sm font-medium">{isMobile && supportsNativeShare ? 'Or share to' : 'Share to'}</Label>
             <div className={`grid gap-2 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
               <Button 
                 variant="outline" 
