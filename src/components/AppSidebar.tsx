@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
   Home, Bird, Building2, Users, Layers, Box, Egg, 
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
+import { supabase } from '@/integrations/supabase/client';
 import {
   Sidebar,
   SidebarContent,
@@ -113,10 +114,51 @@ export function AppSidebar() {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    'Hatchery Hub': true,
-    'Flock Management': true,
-  });
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [isLoaded, setIsLoaded] = useState(false);
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Load sidebar state from database on mount
+  useEffect(() => {
+    const loadSidebarState = async () => {
+      if (!user?.id) return;
+      
+      const { data } = await supabase
+        .from('profiles')
+        .select('sidebar_state')
+        .eq('id', user.id)
+        .single();
+      
+      if (data?.sidebar_state && typeof data.sidebar_state === 'object') {
+        setOpenSections(data.sidebar_state as Record<string, boolean>);
+      }
+      setIsLoaded(true);
+    };
+    
+    loadSidebarState();
+  }, [user?.id]);
+
+  // Save sidebar state to database (debounced)
+  useEffect(() => {
+    if (!isLoaded || !user?.id) return;
+    
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+    }
+    
+    saveTimeoutRef.current = setTimeout(async () => {
+      await supabase
+        .from('profiles')
+        .update({ sidebar_state: openSections })
+        .eq('id', user.id);
+    }, 500);
+    
+    return () => {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+      }
+    };
+  }, [openSections, isLoaded, user?.id]);
 
   const isActive = (path: string) => {
     if (path === '/') return location.pathname === '/';
@@ -188,7 +230,7 @@ export function AppSidebar() {
           <SidebarGroup key={section.title} className="mb-1">
             {section.collapsible ? (
               <Collapsible
-                open={openSections[section.title] ?? isSectionActive(section)}
+                open={openSections[section.title] ?? false}
                 onOpenChange={() => toggleSection(section.title)}
               >
                 <CollapsibleTrigger asChild>

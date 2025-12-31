@@ -2036,6 +2036,7 @@ export type Database = {
           email: string
           full_name: string | null
           id: string
+          sidebar_state: Json | null
           total_duty_points: number | null
           updated_at: string | null
         }
@@ -2048,6 +2049,7 @@ export type Database = {
           email: string
           full_name?: string | null
           id: string
+          sidebar_state?: Json | null
           total_duty_points?: number | null
           updated_at?: string | null
         }
@@ -2060,6 +2062,7 @@ export type Database = {
           email?: string
           full_name?: string | null
           id?: string
+          sidebar_state?: Json | null
           total_duty_points?: number | null
           updated_at?: string | null
         }
