@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
@@ -17,7 +17,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Pencil, Trash2, Building, Clock } from 'lucide-react';
+import { Plus, Pencil, Trash2, Building, Clock, UserPlus } from 'lucide-react';
+import { DeleteFarmDialog } from '@/components/DeleteFarmDialog';
+import { InviteTeamMemberDialog } from '@/components/InviteTeamMemberDialog';
 
 interface Farm {
   id: string;
@@ -61,6 +63,15 @@ export default function Farms() {
     timezone: 'America/New_York'
   });
   const [loading, setLoading] = useState(false);
+  
+  // Delete dialog state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [farmToDelete, setFarmToDelete] = useState<Farm | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  
+  // Invite dialog state
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [farmToInvite, setFarmToInvite] = useState<Farm | null>(null);
 
   const resetForm = () => {
     setFormData({ farm_name: '', description: '', location: '', timezone: 'America/New_York' });
@@ -127,19 +138,31 @@ export default function Farms() {
     setLoading(false);
   };
 
-  const handleDelete = async (farm: Farm) => {
-    if (!confirm(`Are you sure you want to delete "${farm.farm_name}"? This will delete all associated data.`)) {
-      return;
-    }
+  const openDeleteDialog = (farm: Farm) => {
+    setFarmToDelete(farm);
+    setDeleteDialogOpen(true);
+  };
 
-    const { error } = await supabase.from('farms').delete().eq('id', farm.id);
+  const handleConfirmDelete = async () => {
+    if (!farmToDelete) return;
+
+    setIsDeleting(true);
+    const { error } = await supabase.from('farms').delete().eq('id', farmToDelete.id);
 
     if (error) {
       toast({ variant: 'destructive', title: 'Error', description: error.message });
     } else {
       toast({ title: 'Success', description: 'Farm deleted successfully' });
+      setDeleteDialogOpen(false);
+      setFarmToDelete(null);
       refetch();
     }
+    setIsDeleting(false);
+  };
+
+  const openInviteDialog = (farm: Farm) => {
+    setFarmToInvite(farm);
+    setInviteDialogOpen(true);
   };
 
   const getTimezoneLabel = (value: string | null) => {
@@ -249,46 +272,73 @@ export default function Farms() {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {farms.map((farm) => (
-              <Card key={farm.id} className="shadow-warm hover:shadow-warm-lg transition-shadow">
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <CardTitle className="font-heading">{farm.farm_name}</CardTitle>
-                      {farm.location && (
-                        <CardDescription>{farm.location}</CardDescription>
+            {farms.map((farm) => {
+              const isOwner = user?.id === farm.owner_user_id;
+              return (
+                <Card key={farm.id} className="shadow-warm hover:shadow-warm-lg transition-shadow">
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <CardTitle className="font-heading">{farm.farm_name}</CardTitle>
+                        {farm.location && (
+                          <CardDescription>{farm.location}</CardDescription>
+                        )}
+                      </div>
+                      {isOwner && (
+                        <div className="flex gap-1">
+                          <Button variant="ghost" size="icon" onClick={() => openInviteDialog(farm)} title="Invite Team Member">
+                            <UserPlus className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(farm)} title="Edit Farm">
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => openDeleteDialog(farm)} title="Delete Farm">
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
                       )}
                     </div>
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(farm)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => handleDelete(farm)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                  </CardHeader>
+                  <CardContent>
+                    {farm.description && (
+                      <p className="text-sm text-muted-foreground mb-3">{farm.description}</p>
+                    )}
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground mb-4">
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>{getTimezoneLabel(farm.timezone)}</span>
                     </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {farm.description && (
-                    <p className="text-sm text-muted-foreground mb-3">{farm.description}</p>
-                  )}
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground mb-4">
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>{getTimezoneLabel(farm.timezone)}</span>
-                  </div>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={() => setCurrentFarm(farm)}
-                    className="w-full"
-                  >
-                    Select Farm
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => setCurrentFarm(farm)}
+                      className="w-full"
+                    >
+                      Select Farm
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
+        )}
+
+        {/* Delete Farm Confirmation Dialog */}
+        <DeleteFarmDialog
+          open={deleteDialogOpen}
+          onOpenChange={setDeleteDialogOpen}
+          farmName={farmToDelete?.farm_name || ''}
+          onConfirm={handleConfirmDelete}
+          isDeleting={isDeleting}
+        />
+
+        {/* Invite Team Member Dialog */}
+        {farmToInvite && (
+          <InviteTeamMemberDialog
+            open={inviteDialogOpen}
+            onOpenChange={setInviteDialogOpen}
+            farmId={farmToInvite.id}
+            farmName={farmToInvite.farm_name}
+          />
         )}
       </div>
     </AppLayout>

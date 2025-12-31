@@ -1220,6 +1220,53 @@ export type Database = {
           },
         ]
       }
+      farm_invitations: {
+        Row: {
+          created_at: string | null
+          email: string
+          expires_at: string | null
+          farm_id: string
+          id: string
+          invited_by: string
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+          token: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          email: string
+          expires_at?: string | null
+          farm_id: string
+          id?: string
+          invited_by: string
+          role?: Database["public"]["Enums"]["app_role"]
+          status?: string
+          token?: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          email?: string
+          expires_at?: string | null
+          farm_id?: string
+          id?: string
+          invited_by?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          status?: string
+          token?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_invitations_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farm_users: {
         Row: {
           farm_id: string
@@ -2194,6 +2241,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_farm_invitation: { Args: { _token: string }; Returns: Json }
+      get_invitation_by_token: {
+        Args: { _token: string }
+        Returns: {
+          email: string
+          expires_at: string
+          farm_id: string
+          farm_name: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+        }[]
+      }
       get_user_farm_role: {
         Args: { _farm_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
