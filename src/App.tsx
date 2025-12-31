@@ -27,6 +27,10 @@ import Duties from "./pages/Duties";
 import DutyDetail from "./pages/DutyDetail";
 import DutyCalendar from "./pages/DutyCalendar";
 import DutyTemplates from "./pages/DutyTemplates";
+import Expenses from "./pages/Expenses";
+import Sales from "./pages/Sales";
+import Presales from "./pages/Presales";
+import Features from "./pages/Features";
 import AccountSettings from "./pages/AccountSettings";
 import AcceptInvitation from "./pages/AcceptInvitation";
 import NotFound from "./pages/NotFound";
@@ -63,6 +67,10 @@ const App = () => (
                   <Route path="/duties/:id" element={<ProtectedRoute><DutyDetail /></ProtectedRoute>} />
                   <Route path="/duty-calendar" element={<ProtectedRoute><DutyCalendar /></ProtectedRoute>} />
                   <Route path="/duty-templates" element={<ProtectedRoute><DutyTemplates /></ProtectedRoute>} />
+                  <Route path="/expenses" element={<ProtectedRoute><Expenses /></ProtectedRoute>} />
+                  <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
+                  <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
+                  <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                   <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
                   <Route path="/invite/:token" element={<AcceptInvitation />} />
                   <Route path="*" element={<NotFound />} />
