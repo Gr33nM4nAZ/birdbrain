@@ -196,12 +196,20 @@ export default function PublicBirdProfile() {
                 src={primaryPhoto.storage_url} 
                 alt={bird.display_name || bird.leg_band_id || 'Bird'}
                 className="w-full h-full object-cover"
+                onError={(e) => {
+                  // Hide broken image and show fallback
+                  e.currentTarget.style.display = 'none';
+                  const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                  if (fallback) fallback.style.display = 'flex';
+                }}
               />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/10 to-accent/10">
-                <span className="text-8xl">🐔</span>
-              </div>
-            )}
+            ) : null}
+            <div 
+              className="w-full h-full items-center justify-center bg-gradient-to-br from-primary/10 to-accent/10"
+              style={{ display: primaryPhoto ? 'none' : 'flex' }}
+            >
+              <span className="text-8xl">🐔</span>
+            </div>
             
             {/* Gradient overlay */}
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
