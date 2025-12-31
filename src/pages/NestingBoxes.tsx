@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
+import { useAuth } from '@/hooks/useAuth';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,6 +30,7 @@ const generateNextCartonNumber = (existingCartons: any[]) => {
 
 export default function NestingBoxes() {
   const { currentFarm } = useFarm();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [boxes, setBoxes] = useState<any[]>([]);
   const [housing, setHousing] = useState<any[]>([]);
@@ -72,7 +74,7 @@ export default function NestingBoxes() {
 
   const handleCollectEgg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentFarm || !selectedBox) return;
+    if (!currentFarm || !selectedBox || !user) return;
 
     let cartonId = collectForm.carton_id;
 
@@ -101,6 +103,24 @@ export default function NestingBoxes() {
       return;
     }
 
+    // Create collection log for this egg collection session
+    const { data: collectionLog, error: logError } = await supabase
+      .from('egg_collection_logs')
+      .insert({
+        farm_id: currentFarm.id,
+        collected_by_user_id: user.id,
+        total_eggs_collected: 1,
+        related_housing_id: selectedBox.housing_id,
+        related_nesting_box_id: selectedBox.id
+      })
+      .select()
+      .single();
+
+    if (logError) {
+      console.error('Error creating collection log:', logError);
+      // Continue anyway - collection log is optional for backwards compatibility
+    }
+
     const { error } = await supabase.from('eggs').insert({
       farm_id: currentFarm.id,
       nesting_box_id: selectedBox.id,
@@ -109,7 +129,8 @@ export default function NestingBoxes() {
       egg_size: collectForm.egg_size,
       weight_g: collectForm.weight_g ? parseFloat(collectForm.weight_g) : null,
       laid_date: new Date().toISOString().split('T')[0],
-      status: 'in_carton'
+      status: 'in_carton',
+      collection_log_id: collectionLog?.id || null
     });
 
     if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
