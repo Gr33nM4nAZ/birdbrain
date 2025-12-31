@@ -93,9 +93,9 @@ export function ShareProfileDialog({
   const ogImageUrl = shareToken ? getOgImageUrl(type, shareToken) : null;
 
   function handleShareFacebook() {
-    if (!ogImageUrl) return;
-    const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(ogImageUrl)}`;
-    // Always open in new tab - safer than navigating away from the app
+    if (!shareUrl) return;
+    // Use direct URL instead of og-image function URL to avoid Facebook blocking
+    const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
     window.open(fbUrl, '_blank');
   }
 
