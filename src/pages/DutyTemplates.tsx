@@ -121,29 +121,38 @@ export default function DutyTemplates() {
   const fetchFarmUsers = async () => {
     if (!currentFarm) return;
 
-    const { data } = await supabase
-      .from('farm_users')
-      .select(`
-        id,
-        user_id,
-        role,
-        profiles:user_id (
-          full_name,
-          email
-        )
-      `)
-      .eq('farm_id', currentFarm.id)
-      .eq('is_active', true);
+    try {
+      // Step 1: Get farm users
+      const { data: farmUsersData, error: farmUsersError } = await supabase
+        .from('farm_users')
+        .select('id, user_id, role')
+        .eq('farm_id', currentFarm.id)
+        .eq('is_active', true);
 
-    if (data) {
-      // Transform the data to match our interface
-      const transformedData = data.map((fu: any) => ({
+      if (farmUsersError || !farmUsersData || farmUsersData.length === 0) {
+        setFarmUsers([]);
+        return;
+      }
+
+      // Step 2: Get profiles for those users
+      const userIds = farmUsersData.map(fu => fu.user_id);
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('id, full_name, email')
+        .in('id', userIds);
+
+      // Combine the data
+      const usersWithProfiles: FarmUser[] = farmUsersData.map(fu => ({
         id: fu.id,
         user_id: fu.user_id,
         role: fu.role,
-        profiles: fu.profiles
+        profiles: profilesData?.find(p => p.id === fu.user_id) || null,
       }));
-      setFarmUsers(transformedData);
+
+      setFarmUsers(usersWithProfiles);
+    } catch (error) {
+      console.error('Error fetching farm users:', error);
+      setFarmUsers([]);
     }
   };
 
