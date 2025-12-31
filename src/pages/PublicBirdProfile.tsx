@@ -90,34 +90,46 @@ export default function PublicBirdProfile() {
         return;
       }
 
-      const { data, error: fetchError } = await supabase
-        .from('farm_birds')
-        .select(`
-          id, display_name, leg_band_id, band_color, sex, species_group,
-          current_status, health_status, is_layer, eggs_total_lifetime,
-          current_weight_kg, hatch_date,
-          farm_breeds (
-            local_name, species_group,
-            global_breeds (
-              common_name, egg_shell_color, beginner_friendly, 
-              child_friendly, temperament_summary
-            )
-          ),
-          bird_profile_media (id, storage_url, is_primary),
-          farms (farm_name)
-        `)
-        .eq('share_token', token)
-        .eq('is_publicly_shareable', true)
-        .single();
+      try {
+        const { data, error: fetchError } = await supabase
+          .from('farm_birds')
+          .select(`
+            id, display_name, leg_band_id, band_color, sex, species_group,
+            current_status, health_status, is_layer, eggs_total_lifetime,
+            current_weight_kg, hatch_date,
+            farm_breeds (
+              local_name, species_group,
+              global_breeds (
+                common_name, egg_shell_color, beginner_friendly, 
+                child_friendly, temperament_summary
+              )
+            ),
+            bird_profile_media (id, storage_url, is_primary),
+            farms (farm_name)
+          `)
+          .eq('share_token', token)
+          .eq('is_publicly_shareable', true)
+          .single();
 
-      if (fetchError || !data) {
-        setError('This bird profile is not available or has been made private.');
+        if (fetchError || !data) {
+          console.error('Error fetching bird:', fetchError);
+          setError('This bird profile is not available or has been made private.');
+          setLoading(false);
+          return;
+        }
+
+        setBird(data as PublicBird);
+        
+        // Update document title
+        const displayName = data.display_name || data.leg_band_id || 'Bird Profile';
+        document.title = `${displayName} | BirdBrain Farm Hub`;
+        
         setLoading(false);
-        return;
+      } catch (err) {
+        console.error('Unexpected error:', err);
+        setError('Something went wrong loading this profile.');
+        setLoading(false);
       }
-
-      setBird(data as PublicBird);
-      setLoading(false);
     }
 
     fetchBird();

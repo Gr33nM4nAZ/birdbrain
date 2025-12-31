@@ -113,33 +113,44 @@ export default function PublicFlockProfile() {
         return;
       }
 
-      const { data, error: fetchError } = await supabase
-        .from('flocks')
-        .select(`
-          id, name, purpose, notes,
-          housing (name, type),
-          flock_media (id, storage_url, is_primary),
-          farm_birds (
-            id, display_name, eggs_total_lifetime, species_group,
-            farm_breeds (
-              local_name,
-              global_breeds (common_name, egg_shell_color, beginner_friendly)
-            )
-          ),
-          farms (farm_name)
-        `)
-        .eq('share_token', token)
-        .eq('is_publicly_shareable', true)
-        .single();
+      try {
+        const { data, error: fetchError } = await supabase
+          .from('flocks')
+          .select(`
+            id, name, purpose, notes,
+            housing (name, type),
+            flock_media (id, storage_url, is_primary),
+            farm_birds (
+              id, display_name, eggs_total_lifetime, species_group,
+              farm_breeds (
+                local_name,
+                global_breeds (common_name, egg_shell_color, beginner_friendly)
+              )
+            ),
+            farms (farm_name)
+          `)
+          .eq('share_token', token)
+          .eq('is_publicly_shareable', true)
+          .single();
 
-      if (fetchError || !data) {
-        setError('This flock profile is not available or has been made private.');
+        if (fetchError || !data) {
+          console.error('Error fetching flock:', fetchError);
+          setError('This flock profile is not available or has been made private.');
+          setLoading(false);
+          return;
+        }
+
+        setFlock(data as unknown as PublicFlock);
+        
+        // Update document title
+        document.title = `${data.name} | BirdBrain Farm Hub`;
+        
         setLoading(false);
-        return;
+      } catch (err) {
+        console.error('Unexpected error:', err);
+        setError('Something went wrong loading this profile.');
+        setLoading(false);
       }
-
-      setFlock(data as unknown as PublicFlock);
-      setLoading(false);
     }
 
     fetchFlock();
