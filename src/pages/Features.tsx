@@ -3,6 +3,7 @@ import { Sparkles, Check, Lock, Thermometer, BarChart3, Bot, Share2, ShoppingBag
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -78,9 +79,9 @@ export default function Features() {
 
   if (!currentFarm) {
     return (
-      <div className="p-6">
-        <p className="text-muted-foreground">Please select a farm first.</p>
-      </div>
+      <AppLayout>
+        <div className="text-muted-foreground">Please select a farm first.</div>
+      </AppLayout>
     );
   }
 
@@ -88,7 +89,8 @@ export default function Features() {
   const totalModules = modules.length;
 
   return (
-    <div className="p-6 space-y-6">
+    <AppLayout>
+      <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-heading font-bold">Feature Store</h1>
@@ -223,6 +225,7 @@ export default function Features() {
           </CardDescription>
         </CardHeader>
       </Card>
-    </div>
+      </div>
+    </AppLayout>
   );
 }
