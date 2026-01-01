@@ -118,15 +118,8 @@ const navSections: NavSection[] = [
       { title: 'Expenses', url: '/expenses', icon: DollarSign },
       { title: 'Sales', url: '/sales', icon: ShoppingBag },
       { title: 'Presales', url: '/presales', icon: Package },
+      { title: 'Story Builder', url: '/share-templates', icon: MessageSquareText },
       { title: 'Features', url: '/features', icon: Sparkles },
-    ],
-  },
-  {
-    title: 'Settings',
-    icon: Settings,
-    collapsible: true,
-    items: [
-      { title: 'Share Templates', url: '/share-templates', icon: MessageSquareText },
     ],
   },
 ];
