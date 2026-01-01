@@ -2843,10 +2843,59 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      egg_freshness_analytics: {
+        Row: {
+          collection_date: string | null
+          days_old: number | null
+          days_until_expiry: number | null
+          egg_count: number | null
+          farm_id: string | null
+          guessed_farm_breed_id: string | null
+          is_for_incubation: boolean | null
+          needs_transition: boolean | null
+          shell_color: string | null
+          status: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_guessed_farm_breed_id_fkey"
+            columns: ["guessed_farm_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      egg_status_summary: {
+        Row: {
+          farm_id: string | null
+          for_incubation: number | null
+          fresh_eggs: number | null
+          needs_transition: number | null
+          status: string | null
+          total_eggs: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       accept_farm_invitation: { Args: { _token: string }; Returns: Json }
+      auto_transition_old_eggs: { Args: never; Returns: number }
       get_invitation_by_token: {
         Args: { _token: string }
         Returns: {
