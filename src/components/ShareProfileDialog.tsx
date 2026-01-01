@@ -163,49 +163,117 @@ export function ShareProfileDialog({
     return shareUrl || '';
   }
 
+  // Detect if on mobile device
+  function isMobileDevice(): boolean {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  }
+
   // Execute the share after composing - called from user gesture (button click)
   async function executeShare() {
     if (!shareUrl || !selectedPlatform) return;
 
-    const shareTitle = `Check out ${name}!`;
     const shareText = composedText.trim();
     const fullTextWithLink = shareText ? `${shareText}\n\n${shareUrl}` : shareUrl;
 
-    // PRIMARY: Try native Web Share API (works on mobile + modern desktop browsers like Brave)
-    // This bypasses browser blocking issues by handing data directly to the OS
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: shareTitle,
-          text: shareText,
-          url: shareUrl,
-        });
-        toast.success('Shared successfully!');
+    // Platform-specific share logic
+    switch (selectedPlatform) {
+      case 'facebook': {
+        // Step 1: Copy to clipboard first (Brave-safe method)
+        const copied = await copyToClipboardWithFallback(fullTextWithLink);
+        
+        if (copied) {
+          // Step 2: Show "Launch" toast
+          toast.success('Story copied! Opening Facebook... paste it there!', { duration: 3000 });
+        }
+
+        // Step 3: After 1 second delay, launch Facebook
+        setTimeout(() => {
+          const fbSharerUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+          
+          // Step 4: Mobile deep link attempt
+          if (isMobileDevice()) {
+            // Try Facebook app deep link first
+            const fbDeepLink = `fb://facewebmodal/f?href=${encodeURIComponent(fbSharerUrl)}`;
+            window.location.href = fbDeepLink;
+            
+            // Fallback to web if app doesn't open after 500ms
+            setTimeout(() => {
+              window.open(fbSharerUrl, '_blank');
+            }, 500);
+          } else {
+            // Desktop: just open the web sharer
+            window.open(fbSharerUrl, '_blank');
+          }
+        }, 1000);
+        
         handleOpenChange(false);
         return;
-      } catch (err) {
-        // User cancelled or API failed - fall through to clipboard fallback
-        if ((err as Error).name === 'AbortError') {
-          // User cancelled, just close
-          handleOpenChange(false);
-          return;
+      }
+      
+      case 'twitter': {
+        const copied = await copyToClipboardWithFallback(fullTextWithLink);
+        if (copied) {
+          toast.success('Story copied! Opening Twitter... paste it there!', { duration: 3000 });
         }
-        console.warn('Native share failed, using clipboard fallback:', err);
+        
+        setTimeout(() => {
+          const twitterText = shareText.length > 250 ? shareText.substring(0, 247) + '...' : shareText;
+          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
+          window.open(twitterUrl, '_blank');
+        }, 1000);
+        
+        handleOpenChange(false);
+        return;
+      }
+      
+      case 'whatsapp': {
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(fullTextWithLink)}`;
+        window.open(waUrl, '_blank');
+        handleOpenChange(false);
+        return;
+      }
+      
+      case 'email': {
+        const subject = `Check out ${name} on BirdBrain Farm Hub!`;
+        window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullTextWithLink)}`;
+        handleOpenChange(false);
+        return;
+      }
+      
+      case 'native': {
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: `Check out ${name}!`,
+              text: shareText,
+              url: shareUrl,
+            });
+            toast.success('Shared successfully!');
+          } catch (err) {
+            if ((err as Error).name !== 'AbortError') {
+              // Fallback to copy if share fails (not user cancel)
+              const copied = await copyToClipboardWithFallback(fullTextWithLink);
+              if (copied) {
+                toast.success('Story and link copied to clipboard!');
+              }
+            }
+          }
+        }
+        handleOpenChange(false);
+        return;
+      }
+      
+      case 'copy': {
+        const copied = await copyToClipboardWithFallback(fullTextWithLink);
+        if (copied) {
+          toast.success('Story and link copied to clipboard!');
+        } else {
+          toast.error('Could not copy. Please select and copy the text manually.');
+        }
+        handleOpenChange(false);
+        return;
       }
     }
-
-    // FALLBACK: Copy to clipboard (for desktop browsers without navigator.share)
-    const copied = await copyToClipboardWithFallback(fullTextWithLink);
-    
-    if (copied) {
-      toast.success('Story and link copied! Paste it wherever you want to share.', { 
-        duration: 5000 
-      });
-    } else {
-      toast.error('Could not copy. Please select and copy the text manually.');
-    }
-
-    handleOpenChange(false);
   }
 
   const supportsNativeShare = typeof navigator !== 'undefined' && !!navigator.share;
