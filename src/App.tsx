@@ -35,6 +35,7 @@ import AccountSettings from "./pages/AccountSettings";
 import AcceptInvitation from "./pages/AcceptInvitation";
 import PublicBirdProfile from "./pages/PublicBirdProfile";
 import PublicFlockProfile from "./pages/PublicFlockProfile";
+import ShareTemplates from "./pages/ShareTemplates";
 import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
@@ -73,6 +74,7 @@ const App = () => (
                   <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
                   <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                   <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+                  <Route path="/share-templates" element={<ProtectedRoute><ShareTemplates /></ProtectedRoute>} />
                   <Route path="/invite/:token" element={<AcceptInvitation />} />
                   <Route path="/share/bird/:token" element={<PublicBirdProfile />} />
                   <Route path="/share/flock/:token" element={<PublicFlockProfile />} />
