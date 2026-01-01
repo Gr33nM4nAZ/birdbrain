@@ -243,9 +243,16 @@ export default function DutyDetail() {
     templateName.includes('egg') && templateName.includes('collection') ||
     assetType === 'nesting_box';
 
-  // Render specialized Egg Collection UI
+  // Render specialized Egg Collection UI with location context
   if (isEggCollectionDuty && duty.status !== 'completed') {
-    return <EggCollectionMode duty={duty} onComplete={handleComplete} />;
+    return (
+      <EggCollectionMode 
+        duty={duty} 
+        housingId={(duty as any).related_housing_id}
+        flockId={(duty as any).related_flock_id}
+        onComplete={handleComplete} 
+      />
+    );
   }
 
   const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Duty';
