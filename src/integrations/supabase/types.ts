@@ -824,12 +824,16 @@ export type Database = {
         Row: {
           bird_id: string | null
           carton_id: string
+          carton_slot_number: number | null
           collected_at: string | null
           collection_log_id: string | null
           created_at: string | null
           egg_size: string | null
           farm_id: string
+          guessed_bird_id: string | null
+          guessed_farm_breed_id: string | null
           id: string
+          incubation_batch_id: string | null
           is_for_incubation: boolean
           laid_date: string
           nesting_box_id: string | null
@@ -842,12 +846,16 @@ export type Database = {
         Insert: {
           bird_id?: string | null
           carton_id: string
+          carton_slot_number?: number | null
           collected_at?: string | null
           collection_log_id?: string | null
           created_at?: string | null
           egg_size?: string | null
           farm_id: string
+          guessed_bird_id?: string | null
+          guessed_farm_breed_id?: string | null
           id?: string
+          incubation_batch_id?: string | null
           is_for_incubation?: boolean
           laid_date?: string
           nesting_box_id?: string | null
@@ -860,12 +868,16 @@ export type Database = {
         Update: {
           bird_id?: string | null
           carton_id?: string
+          carton_slot_number?: number | null
           collected_at?: string | null
           collection_log_id?: string | null
           created_at?: string | null
           egg_size?: string | null
           farm_id?: string
+          guessed_bird_id?: string | null
+          guessed_farm_breed_id?: string | null
           id?: string
+          incubation_batch_id?: string | null
           is_for_incubation?: boolean
           laid_date?: string
           nesting_box_id?: string | null
@@ -902,6 +914,20 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_guessed_bird_id_fkey"
+            columns: ["guessed_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "eggs_guessed_farm_breed_id_fkey"
+            columns: ["guessed_farm_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
             referencedColumns: ["id"]
           },
           {
@@ -2665,43 +2691,63 @@ export type Database = {
         Row: {
           created_at: string | null
           description: string | null
+          farm_id: string | null
           id: string
           is_active: boolean | null
           is_web3_compatible: boolean | null
           preview_image_url: string | null
+          required_fields: Json | null
           sort_order: number | null
           template_json: Json | null
           template_key: string
           template_name: string
+          template_text: string | null
+          template_type: string | null
           updated_at: string | null
         }
         Insert: {
           created_at?: string | null
           description?: string | null
+          farm_id?: string | null
           id?: string
           is_active?: boolean | null
           is_web3_compatible?: boolean | null
           preview_image_url?: string | null
+          required_fields?: Json | null
           sort_order?: number | null
           template_json?: Json | null
           template_key: string
           template_name: string
+          template_text?: string | null
+          template_type?: string | null
           updated_at?: string | null
         }
         Update: {
           created_at?: string | null
           description?: string | null
+          farm_id?: string | null
           id?: string
           is_active?: boolean | null
           is_web3_compatible?: boolean | null
           preview_image_url?: string | null
+          required_fields?: Json | null
           sort_order?: number | null
           template_json?: Json | null
           template_key?: string
           template_name?: string
+          template_text?: string | null
+          template_type?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "social_share_templates_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       subscription_plans: {
         Row: {

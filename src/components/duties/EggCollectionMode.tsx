@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
+import { useLocationBreedColors, getGuessedSource } from '@/hooks/useLocationBreedColors';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,6 +31,8 @@ interface DutyDetail {
   status: string;
   notes: string | null;
   started_at: string | null;
+  related_housing_id?: string | null;
+  related_flock_id?: string | null;
   farm_duty: {
     custom_name: string | null;
     description: string | null;
@@ -42,6 +45,8 @@ interface DutyDetail {
 
 interface EggCollectionModeProps {
   duty: DutyDetail;
+  housingId?: string | null;
+  flockId?: string | null;
   onComplete: () => void;
 }
 
@@ -66,6 +71,9 @@ interface CollectedEgg {
   nesting_box_id: string | null;
   bird_id: string | null;
   collected_at: string;
+  guessed_farm_breed_id?: string | null;
+  guessed_bird_id?: string | null;
+  carton_slot_number?: number | null;
 }
 
 interface LayerBird {
@@ -82,14 +90,22 @@ interface LayerBird {
   };
 }
 
-const QUICK_COLORS = ['Brown', 'White', 'Cream', 'Blue', 'Green', 'Olive'];
+// Fallback colors when no location-specific birds are found
+const FALLBACK_COLORS = ['Brown', 'White', 'Cream', 'Blue', 'Green', 'Olive'];
 const ALL_COLORS = ['White', 'Cream', 'Brown', 'Light Brown', 'Dark Brown', 'Blue', 'Blue-Green', 'Green', 'Olive', 'Pink-Tinted', 'Speckled'];
 
-export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) {
+export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggCollectionModeProps) {
   const navigate = useNavigate();
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+
+  // Use the new hook for dynamic colors from location
+  const { colorBreedMap, dynamicColors, loading: colorsLoading } = useLocationBreedColors(
+    currentFarm?.id,
+    housingId || duty.related_housing_id,
+    flockId || duty.related_flock_id
+  );
 
   const [nestingBoxes, setNestingBoxes] = useState<NestingBox[]>([]);
   const [cartons, setCartons] = useState<Carton[]>([]);
@@ -108,10 +124,16 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [layerBirds, setLayerBirds] = useState<LayerBird[]>([]);
   const [selectedBird, setSelectedBird] = useState<LayerBird | null>(null);
+  
+  // Mark for incubation - NOW PROMINENT
   const [markForIncubation, setMarkForIncubation] = useState(false);
 
   const points = duty.farm_duty.point_value || 1;
   const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Egg Collection';
+
+  // Determine which colors to show - DYNAMIC from location breeds, with fallback
+  const displayColors = dynamicColors.length > 0 ? dynamicColors : FALLBACK_COLORS;
+  const quickColors = showAllColors ? ALL_COLORS : displayColors.slice(0, 6);
 
   // Fetch nesting boxes, cartons, today's eggs, and layer birds
   const fetchData = useCallback(async () => {
@@ -223,7 +245,6 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
     // Check if egg was collected more than 30 seconds ago
     const eggAge = Date.now() - new Date(egg.collected_at).getTime();
     if (eggAge > 30000) {
-      // Show confirmation for older eggs
       const confirmed = window.confirm('Remove this egg? It was collected over 30 seconds ago.');
       if (!confirmed) return;
     }
@@ -238,10 +259,8 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
       return;
     }
 
-    // Update local state
     setEggs(prev => prev.filter(e => e.id !== eggId));
     setSessionEggs(prev => prev.filter(e => e.id !== eggId));
-    
     toast({ title: 'Egg removed', description: 'Tap a color to re-collect' });
   };
 
@@ -253,7 +272,7 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
     return null;
   };
 
-  // Quick collect egg with animation
+  // Quick collect egg with animation and GUESSED SOURCE LOGIC
   const collectEgg = async (color: string) => {
     if (!currentFarm || !user || !activeCarton) {
       if (!activeCarton) {
@@ -275,6 +294,27 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
     setAnimatingEgg(color);
     setTimeout(() => setAnimatingEgg(null), 500);
 
+    // === GUESSED SOURCE LOGIC ===
+    // If user manually selected a bird, use that. Otherwise, use the guessed source.
+    let finalBirdId: string | null = selectedBird?.id || null;
+    let guessedFarmBreedId: string | null = null;
+    let guessedBirdId: string | null = null;
+
+    if (!selectedBird && dynamicColors.length > 0) {
+      // Auto-guess based on color and location
+      const guessed = getGuessedSource(colorBreedMap, color);
+      guessedFarmBreedId = guessed.guessedFarmBreedId;
+      guessedBirdId = guessed.guessedBirdId;
+      
+      // If we have high confidence (single bird), use it as the actual bird_id
+      if (guessedBirdId) {
+        finalBirdId = guessedBirdId;
+      }
+    }
+
+    // Get current carton slot number
+    const currentSlotNumber = eggs.filter(e => e.carton_id === activeCarton.id).length + 1;
+
     // Create collection log
     const { data: collectionLog } = await supabase
       .from('egg_collection_logs')
@@ -289,7 +329,7 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
       .select()
       .single();
 
-    // Insert egg with optional bird_id
+    // Insert egg with guessed source columns
     const { data: newEgg, error } = await supabase
       .from('eggs')
       .insert({
@@ -301,8 +341,11 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
         laid_date: new Date().toISOString().split('T')[0],
         status: 'in_carton',
         collection_log_id: collectionLog?.id || null,
-        bird_id: selectedBird?.id || null,
+        bird_id: finalBirdId,
         is_for_incubation: markForIncubation,
+        guessed_farm_breed_id: guessedFarmBreedId,
+        guessed_bird_id: guessedBirdId,
+        carton_slot_number: currentSlotNumber,
       })
       .select()
       .single();
@@ -319,7 +362,6 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
     // Check if carton is full
     const cartonEggCount = eggs.filter(e => e.carton_id === activeCarton.id).length + 1;
     if (cartonEggCount >= activeCarton.capacity_eggs) {
-      // Mark carton as full and create new one
       await supabase
         .from('cartons')
         .update({ status: 'full' })
@@ -347,7 +389,7 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
   const handleComplete = async () => {
     if (!user) return;
 
-    const bonusPoints = Math.min(Math.floor(sessionEggs.length / 5), 5); // Bonus for every 5 eggs
+    const bonusPoints = Math.min(Math.floor(sessionEggs.length / 5), 5);
     const totalPoints = points + bonusPoints;
 
     const { error } = await supabase
@@ -461,6 +503,36 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
           </CardContent>
         </Card>
 
+        {/* PROMINENT: Mark for Incubation Toggle */}
+        <Card className={cn(
+          "shadow-warm transition-colors",
+          markForIncubation && "bg-amber-50 dark:bg-amber-900/20 border-amber-300"
+        )}>
+          <CardContent className="py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <FlameKindling className={cn(
+                  "h-6 w-6 transition-colors",
+                  markForIncubation ? "text-amber-600" : "text-muted-foreground"
+                )} />
+                <div>
+                  <Label htmlFor="incubation-toggle" className="text-base font-medium cursor-pointer">
+                    Mark for Incubation
+                  </Label>
+                  <p className="text-sm text-muted-foreground">
+                    Tag these eggs for hatching
+                  </p>
+                </div>
+              </div>
+              <Switch
+                id="incubation-toggle"
+                checked={markForIncubation}
+                onCheckedChange={toggleCartonIncubation}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Active Carton Display */}
         <Card className="shadow-warm">
           <CardHeader className="pb-2">
@@ -540,136 +612,67 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
           </CardContent>
         </Card>
 
-        {/* Advanced Mode - Bird Selection & Incubation Toggle */}
-        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-          <Card className="shadow-warm">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="pb-2 cursor-pointer hover:bg-muted/50 transition-colors">
-                <CardTitle className="font-heading text-lg flex items-center justify-between">
-                  <span className="flex items-center gap-2">
-                    <Bird className="h-5 w-5" />
-                    Advanced Options
-                  </span>
-                  <ChevronDown className={cn(
-                    "h-4 w-4 transition-transform",
-                    advancedOpen && "rotate-180"
-                  )} />
-                </CardTitle>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="space-y-4">
-                {/* Bird Selector */}
-                {layerBirds.length > 0 && (
-                  <div className="space-y-2">
-                    <Label>Assign to Layer Bird (optional)</Label>
-                    <Select
-                      value={selectedBird?.id || ''}
-                      onValueChange={(value) => {
-                        if (value === 'none') {
-                          setSelectedBird(null);
-                        } else {
-                          const bird = layerBirds.find(b => b.id === value);
-                          setSelectedBird(bird || null);
-                        }
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select a layer bird..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No specific bird</SelectItem>
-                        {layerBirds.map(bird => (
-                          <SelectItem key={bird.id} value={bird.id}>
-                            {getBirdDisplayName(bird)}
-                            {getBirdEggColor(bird) && (
-                              <span className="text-muted-foreground ml-2">
-                                ({getBirdEggColor(bird)} eggs)
-                              </span>
-                            )}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {selectedBird && getBirdEggColor(selectedBird) && (
-                      <p className="text-xs text-muted-foreground">
-                        This bird typically lays {getBirdEggColor(selectedBird)} eggs
-                      </p>
+        {/* Nesting Box Selection - REQUIRED per Manus spec */}
+        <Card className="shadow-warm">
+          <CardHeader className="pb-2">
+            <CardTitle className="font-heading text-lg">Nesting Box</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant={selectedBox === null ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSelectedBox(null)}
+              >
+                Any Box
+              </Button>
+              {nestingBoxes.map(box => {
+                const boxEggsToday = eggs.filter(e => e.nesting_box_id === box.id).length;
+                return (
+                  <Button
+                    key={box.id}
+                    variant={selectedBox?.id === box.id ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setSelectedBox(box)}
+                    className="relative"
+                  >
+                    {box.name_or_number}
+                    {boxEggsToday > 0 && (
+                      <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full w-4 h-4 flex items-center justify-center">
+                        {boxEggsToday}
+                      </span>
                     )}
-                  </div>
-                )}
+                  </Button>
+                );
+              })}
+            </div>
+            {nestingBoxes.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No nesting boxes set up.{' '}
+                <Link to="/nesting-boxes" className="text-primary underline">
+                  Add some
+                </Link>{' '}
+                to track eggs by location.
+              </p>
+            )}
+          </CardContent>
+        </Card>
 
-                {/* Mark for Incubation Toggle */}
-                <div className="flex items-center justify-between rounded-lg border p-4">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="incubation-toggle" className="text-base flex items-center gap-2">
-                      <FlameKindling className="h-4 w-4 text-farm-terracotta" />
-                      Mark for Incubation
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      Tag these eggs for hatching
-                    </p>
-                  </div>
-                  <Switch
-                    id="incubation-toggle"
-                    checked={markForIncubation}
-                    onCheckedChange={toggleCartonIncubation}
-                  />
-                </div>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
-
-        {/* Nesting Box Selection (optional) */}
-        {nestingBoxes.length > 0 && (
-          <Card className="shadow-warm">
-            <CardHeader className="pb-2">
-              <CardTitle className="font-heading text-lg">Nesting Box (optional)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant={selectedBox === null ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setSelectedBox(null)}
-                >
-                  Any Box
-                </Button>
-                {nestingBoxes.map(box => {
-                  const boxEggsToday = eggs.filter(e => e.nesting_box_id === box.id).length;
-                  return (
-                    <Button
-                      key={box.id}
-                      variant={selectedBox?.id === box.id ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setSelectedBox(box)}
-                      className="relative"
-                    >
-                      {box.name_or_number}
-                      {boxEggsToday > 0 && (
-                        <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full w-4 h-4 flex items-center justify-center">
-                          {boxEggsToday}
-                        </span>
-                      )}
-                    </Button>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Quick Color Picker - THE MAIN INTERACTION */}
+        {/* Quick Color Picker - DYNAMIC COLORS FROM LOCATION BREEDS */}
         <Card className="shadow-warm border-2 border-primary/20">
           <CardHeader className="pb-2">
             <CardTitle className="font-heading text-lg text-center">
               Tap to Collect! 🥚
             </CardTitle>
+            {dynamicColors.length > 0 && (
+              <p className="text-xs text-center text-muted-foreground">
+                Colors from birds in this location
+              </p>
+            )}
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-3 gap-3">
-              {(showAllColors ? ALL_COLORS : QUICK_COLORS).map(color => (
+              {quickColors.map(color => (
                 <Button
                   key={color}
                   variant="outline"
@@ -696,6 +699,67 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
           </CardContent>
         </Card>
 
+        {/* Advanced Mode - Bird Selection */}
+        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+          <Card className="shadow-warm">
+            <CollapsibleTrigger asChild>
+              <CardHeader className="pb-2 cursor-pointer hover:bg-muted/50 transition-colors">
+                <CardTitle className="font-heading text-lg flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <Bird className="h-5 w-5" />
+                    Advanced Options
+                  </span>
+                  <ChevronDown className={cn(
+                    "h-4 w-4 transition-transform",
+                    advancedOpen && "rotate-180"
+                  )} />
+                </CardTitle>
+              </CardHeader>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <CardContent className="space-y-4">
+                {/* Bird Selector */}
+                {layerBirds.length > 0 && (
+                  <div className="space-y-2">
+                    <Label>Override: Assign to Specific Bird</Label>
+                    <Select
+                      value={selectedBird?.id || ''}
+                      onValueChange={(value) => {
+                        if (value === 'none') {
+                          setSelectedBird(null);
+                        } else {
+                          const bird = layerBirds.find(b => b.id === value);
+                          setSelectedBird(bird || null);
+                        }
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Auto-detect from color..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Auto-detect from color</SelectItem>
+                        {layerBirds.map(bird => (
+                          <SelectItem key={bird.id} value={bird.id}>
+                            {getBirdDisplayName(bird)}
+                            {getBirdEggColor(bird) && (
+                              <span className="text-muted-foreground ml-2">
+                                ({getBirdEggColor(bird)} eggs)
+                              </span>
+                            )}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Leave on "Auto-detect" to let the system guess the bird based on egg color
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
+
         {/* Notes */}
         <Card className="shadow-warm">
           <CardHeader className="pb-2">
@@ -714,21 +778,6 @@ export function EggCollectionMode({ duty, onComplete }: EggCollectionModeProps) 
             />
           </CardContent>
         </Card>
-
-        {/* Empty state for no nesting boxes */}
-        {nestingBoxes.length === 0 && (
-          <Card className="border-dashed">
-            <CardContent className="py-6 text-center">
-              <p className="text-muted-foreground text-sm">
-                No nesting boxes set up yet.{' '}
-                <Link to="/nesting-boxes" className="text-primary underline">
-                  Add some
-                </Link>{' '}
-                to track eggs by location.
-              </p>
-            </CardContent>
-          </Card>
-        )}
 
         {/* Fixed bottom complete button */}
         <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t">

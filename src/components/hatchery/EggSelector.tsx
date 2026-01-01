@@ -67,11 +67,12 @@ export function EggSelector({ onSelectionChange, selectedEggs }: EggSelectorProp
       }
 
       // Fetch eggs with bird info for each carton
+      // Use bird_id hint to resolve ambiguity (eggs has both bird_id and guessed_bird_id referencing farm_birds)
       const { data: eggsData } = await supabase
         .from('eggs')
         .select(`
           id, shell_color, laid_date, bird_id, carton_id, is_for_incubation,
-          bird:farm_birds(
+          bird:farm_birds!eggs_bird_id_fkey(
             display_name, leg_band_id, farm_breed_id,
             farm_breed:farm_breeds(id, local_name, global_breed:global_breeds(common_name))
           )
