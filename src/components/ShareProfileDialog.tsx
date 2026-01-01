@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,44 @@ function getOgImageUrl(type: 'bird' | 'flock', shareToken: string): string {
 
 type ShareStep = 'options' | 'compose';
 type SharePlatform = 'facebook' | 'twitter' | 'whatsapp' | 'email' | 'native' | 'copy';
+
+/**
+ * Robust clipboard copy with fallback for Brave/strict browsers
+ * Must be called from a user gesture (click handler)
+ */
+async function copyToClipboardWithFallback(text: string): Promise<boolean> {
+  // Try modern clipboard API first
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (err) {
+      console.warn('Clipboard API failed, trying fallback:', err);
+    }
+  }
+
+  // Fallback: hidden textarea method
+  try {
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    
+    // Avoid scrolling to bottom
+    textArea.style.cssText = 'position:fixed;top:0;left:0;width:2em;height:2em;padding:0;border:none;outline:none;boxShadow:none;background:transparent;';
+    
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    
+    // Try execCommand for older browsers
+    const success = document.execCommand('copy');
+    document.body.removeChild(textArea);
+    
+    return success;
+  } catch (err) {
+    console.error('Fallback clipboard copy failed:', err);
+    return false;
+  }
+}
 
 export function ShareProfileDialog({
   open,
@@ -96,23 +134,23 @@ export function ShareProfileDialog({
     setComposedText(text);
   }, []);
 
-  // Start compose flow for a specific platform
+  // Start compose flow for a specific platform - ALWAYS go through Mad-Lib first
   function startComposeFlow(platform: SharePlatform) {
     setSelectedPlatform(platform);
     setShareStep('compose');
   }
 
-  // Quick copy - just the link
+  // Quick copy - just the link (no story needed)
   async function handleQuickCopy() {
     if (!shareUrl) return;
     
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    const success = await copyToClipboardWithFallback(shareUrl);
+    if (success) {
       setCopied(true);
       toast.success('Link copied to clipboard!');
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error('Failed to copy link');
+    } else {
+      toast.error('Failed to copy link. Please copy manually.');
     }
   }
 
@@ -125,23 +163,23 @@ export function ShareProfileDialog({
     return shareUrl || '';
   }
 
-  // Execute the share after composing
+  // Execute the share after composing - called from user gesture (button click)
   async function executeShare() {
     if (!shareUrl || !selectedPlatform) return;
 
     const fullText = getFullShareText();
 
-    // First, copy to clipboard for all platforms
-    try {
-      await navigator.clipboard.writeText(fullText);
-    } catch {
-      // Ignore clipboard errors
-    }
+    // Copy to clipboard first - this is within the click handler (user gesture)
+    const copied = await copyToClipboardWithFallback(fullText);
 
     switch (selectedPlatform) {
       case 'facebook': {
-        toast.success('Story copied! Paste it in your Facebook post.', { duration: 4000 });
-        const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+        if (copied) {
+          toast.success('Story copied! Paste it in your Facebook post.', { duration: 4000 });
+        }
+        // Use the OG image URL so Facebook fetches the dynamic preview
+        const ogUrl = getOgImageUrl(type, shareToken!);
+        const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(ogUrl)}`;
         window.open(fbUrl, '_blank');
         break;
       }
@@ -150,7 +188,9 @@ export function ShareProfileDialog({
         const twitterText = composedText.length > 250 
           ? composedText.substring(0, 247) + '...' 
           : composedText;
-        const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
+        // Use OG URL for better preview
+        const ogUrl = getOgImageUrl(type, shareToken!);
+        const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(ogUrl)}&text=${encodeURIComponent(twitterText)}`;
         window.open(twitterUrl, '_blank');
         break;
       }
@@ -181,7 +221,11 @@ export function ShareProfileDialog({
         break;
       }
       case 'copy': {
-        toast.success('Story and link copied to clipboard!');
+        if (copied) {
+          toast.success('Story and link copied to clipboard!');
+        } else {
+          toast.error('Failed to copy. Please try again.');
+        }
         break;
       }
     }
@@ -337,7 +381,7 @@ export function ShareProfileDialog({
             <h3 className="font-medium">Compose Your Story</h3>
           </div>
 
-          {/* Mad-Lib Editor */}
+          {/* Mad-Lib Editor - THIS IS THE CRITICAL STEP */}
           <SocialShareEngine
             templateType={type === 'bird' ? 'new_bird' : 'new_bird'}
             contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
@@ -354,7 +398,7 @@ export function ShareProfileDialog({
             </div>
           )}
 
-          {/* Share button */}
+          {/* Share button - user gesture triggers clipboard */}
           <Button 
             className="w-full gap-2 h-12" 
             onClick={executeShare}
