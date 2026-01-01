@@ -167,70 +167,44 @@ export function ShareProfileDialog({
   async function executeShare() {
     if (!shareUrl || !selectedPlatform) return;
 
-    const fullText = getFullShareText();
+    const shareTitle = `Check out ${name}!`;
+    const shareText = composedText.trim();
+    const fullTextWithLink = shareText ? `${shareText}\n\n${shareUrl}` : shareUrl;
 
-    // Copy to clipboard first - this is within the click handler (user gesture)
-    const copied = await copyToClipboardWithFallback(fullText);
-
-    switch (selectedPlatform) {
-      case 'facebook': {
-        if (copied) {
-          toast.success('Story copied! Paste it in your Facebook post.', { duration: 4000 });
+    // PRIMARY: Try native Web Share API (works on mobile + modern desktop browsers like Brave)
+    // This bypasses browser blocking issues by handing data directly to the OS
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: shareUrl,
+        });
+        toast.success('Shared successfully!');
+        handleOpenChange(false);
+        return;
+      } catch (err) {
+        // User cancelled or API failed - fall through to clipboard fallback
+        if ((err as Error).name === 'AbortError') {
+          // User cancelled, just close
+          handleOpenChange(false);
+          return;
         }
-        // Use the OG image URL so Facebook fetches the dynamic preview
-        const ogUrl = getOgImageUrl(type, shareToken!);
-        const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(ogUrl)}`;
-        window.open(fbUrl, '_blank');
-        break;
-      }
-      case 'twitter': {
-        // Twitter has character limits, truncate if needed
-        const twitterText = composedText.length > 250 
-          ? composedText.substring(0, 247) + '...' 
-          : composedText;
-        // Use OG URL for better preview
-        const ogUrl = getOgImageUrl(type, shareToken!);
-        const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(ogUrl)}&text=${encodeURIComponent(twitterText)}`;
-        window.open(twitterUrl, '_blank');
-        break;
-      }
-      case 'whatsapp': {
-        window.open(
-          `https://wa.me/?text=${encodeURIComponent(fullText)}`,
-          '_blank'
-        );
-        break;
-      }
-      case 'email': {
-        const subject = `Check out ${name} on BirdBrain Farm Hub!`;
-        window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullText)}`;
-        break;
-      }
-      case 'native': {
-        if (navigator.share) {
-          try {
-            await navigator.share({
-              title: `Check out ${name}!`,
-              text: composedText,
-              url: shareUrl,
-            });
-          } catch {
-            // User cancelled or error - ignore
-          }
-        }
-        break;
-      }
-      case 'copy': {
-        if (copied) {
-          toast.success('Story and link copied to clipboard!');
-        } else {
-          toast.error('Failed to copy. Please try again.');
-        }
-        break;
+        console.warn('Native share failed, using clipboard fallback:', err);
       }
     }
 
-    // Close dialog after sharing
+    // FALLBACK: Copy to clipboard (for desktop browsers without navigator.share)
+    const copied = await copyToClipboardWithFallback(fullTextWithLink);
+    
+    if (copied) {
+      toast.success('Story and link copied! Paste it wherever you want to share.', { 
+        duration: 5000 
+      });
+    } else {
+      toast.error('Could not copy. Please select and copy the text manually.');
+    }
+
     handleOpenChange(false);
   }
 
