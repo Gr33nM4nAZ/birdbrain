@@ -36,13 +36,17 @@ interface SocialShareEngineProps {
   templateType: TemplateType;
   contextData: ContextData;
   onClose?: () => void;
+  /** Inline mode hides internal share buttons - parent controls sharing */
+  inline?: boolean;
+  /** Callback when text is ready/updated for parent to use */
+  onTextReady?: (text: string) => void;
 }
 
 /**
  * Mad-Lib style Social Share Engine
  * Fetches templates and fills them with context-specific data from the database
  */
-export function SocialShareEngine({ templateType, contextData, onClose }: SocialShareEngineProps) {
+export function SocialShareEngine({ templateType, contextData, onClose, inline, onTextReady }: SocialShareEngineProps) {
   const { currentFarm } = useFarm();
   const { toast } = useToast();
   
@@ -225,7 +229,15 @@ export function SocialShareEngine({ templateType, contextData, onClose }: Social
     
     setProcessedText(result);
     setEditedText(result);
-  }, [selectedTemplate, shareData]);
+    onTextReady?.(result);
+  }, [selectedTemplate, shareData, onTextReady]);
+
+  // Notify parent when edited text changes
+  useEffect(() => {
+    if (editedText && editedText !== processedText) {
+      onTextReady?.(editedText);
+    }
+  }, [editedText, processedText, onTextReady]);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(editedText);
@@ -286,6 +298,41 @@ export function SocialShareEngine({ templateType, contextData, onClose }: Social
           No share templates available for this type.
         </CardContent>
       </Card>
+    );
+  }
+
+  // Inline mode - just the template selector and textarea, no buttons
+  if (inline) {
+    return (
+      <div className="space-y-4">
+        {/* Template selector */}
+        {templates.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {templates.map(template => (
+              <Badge
+                key={template.id}
+                variant={selectedTemplate?.id === template.id ? "default" : "outline"}
+                className="cursor-pointer"
+                onClick={() => setSelectedTemplate(template)}
+              >
+                {template.template_name}
+              </Badge>
+            ))}
+          </div>
+        )}
+
+        {/* Editable text */}
+        <Textarea
+          value={editedText}
+          onChange={(e) => {
+            setEditedText(e.target.value);
+            onTextReady?.(e.target.value);
+          }}
+          rows={4}
+          className="text-sm"
+          placeholder="Your share text..."
+        />
+      </div>
     );
   }
 

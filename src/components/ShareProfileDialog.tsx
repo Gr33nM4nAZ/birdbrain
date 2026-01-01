@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
@@ -6,8 +6,9 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock } from 'lucide-react';
+import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Edit, Link } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { SocialShareEngine } from '@/components/SocialShareEngine';
 
 interface ShareProfileDialogProps {
   open: boolean;
@@ -34,6 +35,9 @@ function getOgImageUrl(type: 'bird' | 'flock', shareToken: string): string {
   return `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/og-image?type=${type}&token=${shareToken}&origin=${PRODUCTION_DOMAIN}`;
 }
 
+type ShareStep = 'options' | 'compose';
+type SharePlatform = 'facebook' | 'twitter' | 'whatsapp' | 'email' | 'native' | 'copy';
+
 export function ShareProfileDialog({
   open,
   onOpenChange,
@@ -48,12 +52,23 @@ export function ShareProfileDialog({
   const [isUpdating, setIsUpdating] = useState(false);
   const [copied, setCopied] = useState(false);
   const isMobile = useIsMobile();
+  
+  // Two-step share flow states
+  const [shareStep, setShareStep] = useState<ShareStep>('options');
+  const [selectedPlatform, setSelectedPlatform] = useState<SharePlatform | null>(null);
+  const [composedText, setComposedText] = useState<string>('');
 
   const shareUrl = getShareUrl(type, shareToken);
-  const shareTitle = `Check out ${name} on BirdBrain Farm Hub!`;
-  const shareText = type === 'bird' 
-    ? `Check out this amazing bird: ${name}` 
-    : `Check out this flock: ${name}`;
+
+  // Reset state when dialog closes
+  const handleOpenChange = (newOpen: boolean) => {
+    if (!newOpen) {
+      setShareStep('options');
+      setSelectedPlatform(null);
+      setComposedText('');
+    }
+    onOpenChange(newOpen);
+  };
 
   async function handleVisibilityChange(checked: boolean) {
     setIsUpdating(true);
@@ -76,7 +91,19 @@ export function ShareProfileDialog({
     setIsUpdating(false);
   }
 
-  async function handleCopyLink() {
+  // Callback from SocialShareEngine when text is ready
+  const handleTextReady = useCallback((text: string) => {
+    setComposedText(text);
+  }, []);
+
+  // Start compose flow for a specific platform
+  function startComposeFlow(platform: SharePlatform) {
+    setSelectedPlatform(platform);
+    setShareStep('compose');
+  }
+
+  // Quick copy - just the link
+  async function handleQuickCopy() {
     if (!shareUrl) return;
     
     try {
@@ -89,157 +116,258 @@ export function ShareProfileDialog({
     }
   }
 
-  // Use og-image URL for Facebook to get proper OG meta tags
-  const ogImageUrl = shareToken ? getOgImageUrl(type, shareToken) : null;
-
-  function handleShareFacebook() {
-    if (!shareUrl) return;
-    // Use direct URL instead of og-image function URL to avoid Facebook blocking
-    const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-    window.open(fbUrl, '_blank');
-  }
-
-  function handleShareTwitter() {
-    if (!shareUrl) return;
-    const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
-    // Always open in new tab - safer than navigating away from the app
-    window.open(twitterUrl, '_blank');
-  }
-
-  function handleShareWhatsApp() {
-    if (!shareUrl) return;
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`,
-      '_blank'
-    );
-  }
-
-  function handleShareEmail() {
-    if (!shareUrl) return;
-    window.location.href = `mailto:?subject=${encodeURIComponent(shareTitle)}&body=${encodeURIComponent(`${shareText}\n\n${shareUrl}`)}`;
-  }
-
-  // Native share API for mobile devices
-  async function handleNativeShare() {
-    if (!shareUrl || !navigator.share) return;
-    
-    try {
-      await navigator.share({
-        title: shareTitle,
-        text: shareText,
-        url: shareUrl,
-      });
-    } catch (err) {
-      // User cancelled or error - ignore
+  // Build full share text (story + link)
+  function getFullShareText(): string {
+    const text = composedText.trim();
+    if (text && shareUrl) {
+      return `${text}\n\n${shareUrl}`;
     }
+    return shareUrl || '';
+  }
+
+  // Execute the share after composing
+  async function executeShare() {
+    if (!shareUrl || !selectedPlatform) return;
+
+    const fullText = getFullShareText();
+
+    // First, copy to clipboard for all platforms
+    try {
+      await navigator.clipboard.writeText(fullText);
+    } catch {
+      // Ignore clipboard errors
+    }
+
+    switch (selectedPlatform) {
+      case 'facebook': {
+        toast.success('Story copied! Paste it in your Facebook post.', { duration: 4000 });
+        const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+        window.open(fbUrl, '_blank');
+        break;
+      }
+      case 'twitter': {
+        // Twitter has character limits, truncate if needed
+        const twitterText = composedText.length > 250 
+          ? composedText.substring(0, 247) + '...' 
+          : composedText;
+        const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
+        window.open(twitterUrl, '_blank');
+        break;
+      }
+      case 'whatsapp': {
+        window.open(
+          `https://wa.me/?text=${encodeURIComponent(fullText)}`,
+          '_blank'
+        );
+        break;
+      }
+      case 'email': {
+        const subject = `Check out ${name} on BirdBrain Farm Hub!`;
+        window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullText)}`;
+        break;
+      }
+      case 'native': {
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: `Check out ${name}!`,
+              text: composedText,
+              url: shareUrl,
+            });
+          } catch {
+            // User cancelled or error - ignore
+          }
+        }
+        break;
+      }
+      case 'copy': {
+        toast.success('Story and link copied to clipboard!');
+        break;
+      }
+    }
+
+    // Close dialog after sharing
+    handleOpenChange(false);
   }
 
   const supportsNativeShare = typeof navigator !== 'undefined' && !!navigator.share;
 
+  // Get platform display name
+  function getPlatformName(platform: SharePlatform): string {
+    switch (platform) {
+      case 'facebook': return 'Facebook';
+      case 'twitter': return 'X / Twitter';
+      case 'whatsapp': return 'WhatsApp';
+      case 'email': return 'Email';
+      case 'native': return 'Share';
+      case 'copy': return 'Copy';
+    }
+  }
+
   const content = (
     <div className="space-y-6">
-      {/* Public/Private Toggle */}
-      <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border">
-        <div className="flex items-center gap-3">
-          {isPublic ? (
-            <Globe className="h-5 w-5 text-green-600 shrink-0" />
-          ) : (
-            <Lock className="h-5 w-5 text-muted-foreground shrink-0" />
-          )}
-          <div>
-            <Label htmlFor="public-toggle" className="font-medium">
-              {isPublic ? 'Public Profile' : 'Private Profile'}
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              {isPublic 
-                ? 'Anyone with the link can view' 
-                : 'Only your team can see this'}
-            </p>
-          </div>
-        </div>
-        <Switch
-          id="public-toggle"
-          checked={isPublic}
-          onCheckedChange={handleVisibilityChange}
-          disabled={isUpdating}
-        />
-      </div>
-
-      {/* Share Options (only shown when public) */}
-      {isPublic && shareUrl ? (
+      {shareStep === 'options' && (
         <>
-          {/* Copy Link */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium">Share Link</Label>
-            <div className="flex gap-2">
-              <code className="flex-1 px-3 py-2 rounded-md bg-muted text-xs sm:text-sm truncate">
-                {shareUrl}
-              </code>
-              <Button 
-                variant="outline" 
-                size="icon"
-                onClick={handleCopyLink}
-                className="shrink-0"
-              >
-                {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
-              </Button>
+          {/* Public/Private Toggle */}
+          <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border">
+            <div className="flex items-center gap-3">
+              {isPublic ? (
+                <Globe className="h-5 w-5 text-green-600 shrink-0" />
+              ) : (
+                <Lock className="h-5 w-5 text-muted-foreground shrink-0" />
+              )}
+              <div>
+                <Label htmlFor="public-toggle" className="font-medium">
+                  {isPublic ? 'Public Profile' : 'Private Profile'}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {isPublic 
+                    ? 'Anyone with the link can view' 
+                    : 'Only your team can see this'}
+                </p>
+              </div>
             </div>
+            <Switch
+              id="public-toggle"
+              checked={isPublic}
+              onCheckedChange={handleVisibilityChange}
+              disabled={isUpdating}
+            />
           </div>
 
-          {/* Native Share Button (mobile) */}
-          {isMobile && supportsNativeShare && (
+          {/* Share Options (only shown when public) */}
+          {isPublic && shareUrl ? (
+            <>
+              {/* Quick Share vs Story Share */}
+              <div className="space-y-3">
+                <Label className="text-sm font-medium">How would you like to share?</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button 
+                    variant="outline" 
+                    className="h-auto py-3 flex flex-col items-center gap-1"
+                    onClick={handleQuickCopy}
+                  >
+                    <Link className="h-5 w-5" />
+                    <span className="text-sm font-medium">Quick Link</span>
+                    <span className="text-xs text-muted-foreground">Just the URL</span>
+                  </Button>
+                  <Button 
+                    className="h-auto py-3 flex flex-col items-center gap-1"
+                    onClick={() => startComposeFlow('copy')}
+                  >
+                    <Edit className="h-5 w-5" />
+                    <span className="text-sm font-medium">Compose Story</span>
+                    <span className="text-xs text-muted-foreground/80">Add your message</span>
+                  </Button>
+                </div>
+              </div>
+
+              {/* Native Share Button (mobile) */}
+              {isMobile && supportsNativeShare && (
+                <Button 
+                  variant="outline"
+                  className="w-full gap-2 h-12"
+                  onClick={() => startComposeFlow('native')}
+                >
+                  <Share2 className="h-5 w-5" />
+                  Share with Story
+                </Button>
+              )}
+
+              {/* Social Platform Buttons */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Share to a platform</Label>
+                <div className={`grid gap-2 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  <Button 
+                    variant="outline" 
+                    className="gap-2 h-11"
+                    onClick={() => startComposeFlow('facebook')}
+                  >
+                    <Facebook className="h-4 w-4 text-blue-600" />
+                    Facebook
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    className="gap-2 h-11"
+                    onClick={() => startComposeFlow('twitter')}
+                  >
+                    <Twitter className="h-4 w-4" />
+                    X / Twitter
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    className="gap-2 h-11"
+                    onClick={() => startComposeFlow('whatsapp')}
+                  >
+                    <MessageCircle className="h-4 w-4 text-green-600" />
+                    WhatsApp
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    className="gap-2 h-11"
+                    onClick={() => startComposeFlow('email')}
+                  >
+                    <Mail className="h-4 w-4 text-red-500" />
+                    Email
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-6 text-muted-foreground">
+              <Lock className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">Enable public sharing to get a shareable link</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {shareStep === 'compose' && (
+        <div className="space-y-4">
+          {/* Back button and header */}
+          <div className="flex items-center gap-2">
             <Button 
-              className="w-full gap-2 h-12"
-              onClick={handleNativeShare}
+              variant="ghost" 
+              size="sm" 
+              onClick={() => setShareStep('options')}
+              className="h-8 w-8 p-0"
             >
-              <Share2 className="h-5 w-5" />
-              Share
+              <ArrowLeft className="h-4 w-4" />
             </Button>
+            <h3 className="font-medium">Compose Your Story</h3>
+          </div>
+
+          {/* Mad-Lib Editor */}
+          <SocialShareEngine
+            templateType={type === 'bird' ? 'new_bird' : 'new_bird'}
+            contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
+            inline={true}
+            onTextReady={handleTextReady}
+          />
+
+          {/* Preview of final text */}
+          {composedText && shareUrl && (
+            <div className="p-3 rounded-lg bg-muted/50 border text-sm space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Preview:</p>
+              <p className="whitespace-pre-wrap">{composedText}</p>
+              <p className="text-primary text-xs">{shareUrl}</p>
+            </div>
           )}
 
-          {/* Social Buttons */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium">{isMobile && supportsNativeShare ? 'Or share to' : 'Share to'}</Label>
-            <div className={`grid gap-2 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              <Button 
-                variant="outline" 
-                className="gap-2 h-11"
-                onClick={handleShareFacebook}
-              >
-                <Facebook className="h-4 w-4 text-blue-600" />
-                Facebook
-              </Button>
-              <Button 
-                variant="outline" 
-                className="gap-2 h-11"
-                onClick={handleShareTwitter}
-              >
-                <Twitter className="h-4 w-4" />
-                X / Twitter
-              </Button>
-              <Button 
-                variant="outline" 
-                className="gap-2 h-11"
-                onClick={handleShareWhatsApp}
-              >
-                <MessageCircle className="h-4 w-4 text-green-600" />
-                WhatsApp
-              </Button>
-              <Button 
-                variant="outline" 
-                className="gap-2 h-11"
-                onClick={handleShareEmail}
-              >
-                <Mail className="h-4 w-4 text-red-500" />
-                Email
-              </Button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="text-center py-6 text-muted-foreground">
-          <Lock className="h-8 w-8 mx-auto mb-2 opacity-50" />
-          <p className="text-sm">Enable public sharing to get a shareable link</p>
+          {/* Share button */}
+          <Button 
+            className="w-full gap-2 h-12" 
+            onClick={executeShare}
+            disabled={!composedText}
+          >
+            {selectedPlatform === 'facebook' && <Facebook className="h-4 w-4" />}
+            {selectedPlatform === 'twitter' && <Twitter className="h-4 w-4" />}
+            {selectedPlatform === 'whatsapp' && <MessageCircle className="h-4 w-4" />}
+            {selectedPlatform === 'email' && <Mail className="h-4 w-4" />}
+            {selectedPlatform === 'native' && <Share2 className="h-4 w-4" />}
+            {selectedPlatform === 'copy' && <Copy className="h-4 w-4" />}
+            {selectedPlatform === 'copy' ? 'Copy Story & Link' : `Share to ${selectedPlatform ? getPlatformName(selectedPlatform) : ''}`}
+          </Button>
         </div>
       )}
     </div>
@@ -248,7 +376,7 @@ export function ShareProfileDialog({
   // Use Drawer on mobile, Dialog on desktop
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={handleOpenChange}>
         <DrawerContent className="px-4 pb-8">
           <DrawerHeader className="text-left">
             <DrawerTitle className="flex items-center gap-2">
@@ -266,7 +394,7 @@ export function ShareProfileDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
