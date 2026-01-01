@@ -69,6 +69,7 @@ const navSections: NavSection[] = [
       { title: 'Birds', url: '/birds', icon: Bird },
       { title: 'Breeds', url: '/breeds', icon: Layers },
       { title: 'Flocks', url: '/flocks', icon: Users },
+      { title: 'Story Builder', url: '/share-templates', icon: MessageSquareText },
     ],
   },
   {
@@ -118,7 +119,6 @@ const navSections: NavSection[] = [
       { title: 'Expenses', url: '/expenses', icon: DollarSign },
       { title: 'Sales', url: '/sales', icon: ShoppingBag },
       { title: 'Presales', url: '/presales', icon: Package },
-      { title: 'Story Builder', url: '/share-templates', icon: MessageSquareText },
       { title: 'Features', url: '/features', icon: Sparkles },
     ],
   },
