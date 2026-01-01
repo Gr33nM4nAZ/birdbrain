@@ -5,7 +5,8 @@ import {
   LogOut, ChevronDown, ChevronRight, Settings,
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
-  DollarSign, ShoppingBag, Package, Sparkles
+  DollarSign, ShoppingBag, Package, Sparkles,
+  MessageSquareText
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
@@ -118,6 +119,14 @@ const navSections: NavSection[] = [
       { title: 'Sales', url: '/sales', icon: ShoppingBag },
       { title: 'Presales', url: '/presales', icon: Package },
       { title: 'Features', url: '/features', icon: Sparkles },
+    ],
+  },
+  {
+    title: 'Settings',
+    icon: Settings,
+    collapsible: true,
+    items: [
+      { title: 'Share Templates', url: '/share-templates', icon: MessageSquareText },
     ],
   },
 ];
