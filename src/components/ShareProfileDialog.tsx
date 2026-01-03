@@ -461,16 +461,16 @@ export function ShareProfileDialog({
             </p>
           </div>
           
-          {/* Large "Open Facebook" Button using standard anchor tag */}
+          {/* Large "Go to Post" Button - full page redirect to sharer in new tab */}
           <a
-            href="https://www.facebook.com"
+            href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-3 w-full h-14 bg-[#1877F2] hover:bg-[#166FE5] text-white font-semibold rounded-lg transition-colors"
             onClick={() => handleOpenChange(false)}
           >
             <Facebook className="h-6 w-6" />
-            Open Facebook
+            Go to Post
           </a>
           
           {/* Secondary action to go back */}
