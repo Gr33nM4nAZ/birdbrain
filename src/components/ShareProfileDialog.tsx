@@ -95,7 +95,10 @@ export function ShareProfileDialog({
   const [shareStep, setShareStep] = useState<ShareStep>('options');
   const [selectedPlatform, setSelectedPlatform] = useState<SharePlatform | null>(null);
   const [composedText, setComposedText] = useState<string>('');
-
+  
+  // Clean Handoff modal state (for platforms like Facebook that block sharer URLs)
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [successPlatform, setSuccessPlatform] = useState<'facebook' | 'twitter' | null>(null);
   const shareUrl = getShareUrl(type, shareToken);
 
   // Reset state when dialog closes
@@ -104,6 +107,8 @@ export function ShareProfileDialog({
       setShareStep('options');
       setSelectedPlatform(null);
       setComposedText('');
+      setShowSuccessModal(false);
+      setSuccessPlatform(null);
     }
     onOpenChange(newOpen);
   };
@@ -178,35 +183,18 @@ export function ShareProfileDialog({
     // Platform-specific share logic
     switch (selectedPlatform) {
       case 'facebook': {
-        // Step 1: Copy to clipboard first (Brave-safe method)
+        // Clean Handoff: Copy first, then show success modal with plain link
         const copied = await copyToClipboardWithFallback(fullTextWithLink);
         
         if (copied) {
-          // Step 2: Show "Launch" toast
-          toast.success('Story copied! Opening Facebook... paste it there!', { duration: 3000 });
+          // Show success modal instead of trying to use blocked sharer URL
+          setSuccessPlatform('facebook');
+          setShowSuccessModal(true);
+          // Don't close dialog - show success modal instead
+        } else {
+          toast.error('Could not copy. Please try again.');
+          handleOpenChange(false);
         }
-
-        // Step 3: After 1 second delay, launch Facebook
-        setTimeout(() => {
-          const fbSharerUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-          
-          // Step 4: Mobile deep link attempt
-          if (isMobileDevice()) {
-            // Try Facebook app deep link first
-            const fbDeepLink = `fb://facewebmodal/f?href=${encodeURIComponent(fbSharerUrl)}`;
-            window.location.href = fbDeepLink;
-            
-            // Fallback to web if app doesn't open after 500ms
-            setTimeout(() => {
-              window.open(fbSharerUrl, '_blank');
-            }, 500);
-          } else {
-            // Desktop: just open the web sharer
-            window.open(fbSharerUrl, '_blank');
-          }
-        }, 1000);
-        
-        handleOpenChange(false);
         return;
       }
       
@@ -453,6 +441,47 @@ export function ShareProfileDialog({
             {selectedPlatform === 'native' && <Share2 className="h-4 w-4" />}
             {selectedPlatform === 'copy' && <Copy className="h-4 w-4" />}
             {selectedPlatform === 'copy' ? 'Copy Story & Link' : `Share to ${selectedPlatform ? getPlatformName(selectedPlatform) : ''}`}
+        </Button>
+        </div>
+      )}
+
+      {/* Clean Handoff Success Modal for Facebook */}
+      {showSuccessModal && successPlatform === 'facebook' && (
+        <div className="space-y-6 text-center py-4">
+          {/* Success Icon */}
+          <div className="mx-auto w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+            <Check className="h-8 w-8 text-green-600 dark:text-green-400" />
+          </div>
+          
+          {/* Success Message */}
+          <div className="space-y-2">
+            <h3 className="text-xl font-semibold">Story Copied!</h3>
+            <p className="text-muted-foreground">
+              Now, just paste it into your Facebook Group or post.
+            </p>
+          </div>
+          
+          {/* Large "Open Facebook" Button using standard anchor tag */}
+          <a
+            href="https://www.facebook.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-3 w-full h-14 bg-[#1877F2] hover:bg-[#166FE5] text-white font-semibold rounded-lg transition-colors"
+            onClick={() => handleOpenChange(false)}
+          >
+            <Facebook className="h-6 w-6" />
+            Open Facebook
+          </a>
+          
+          {/* Secondary action to go back */}
+          <Button 
+            variant="ghost" 
+            onClick={() => {
+              setShowSuccessModal(false);
+              setShareStep('options');
+            }}
+          >
+            Share somewhere else
           </Button>
         </div>
       )}
