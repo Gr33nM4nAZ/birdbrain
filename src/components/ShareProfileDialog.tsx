@@ -96,6 +96,9 @@ export function ShareProfileDialog({
   const [selectedPlatform, setSelectedPlatform] = useState<SharePlatform | null>(null);
   const [composedText, setComposedText] = useState<string>('');
   
+  // Facebook Workstation state
+  const [facebookCopied, setFacebookCopied] = useState(false);
+  
   // Clean Handoff modal state (for platforms like Facebook that block sharer URLs)
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successPlatform, setSuccessPlatform] = useState<'facebook' | 'twitter' | null>(null);
@@ -109,6 +112,7 @@ export function ShareProfileDialog({
       setComposedText('');
       setShowSuccessModal(false);
       setSuccessPlatform(null);
+      setFacebookCopied(false);
     }
     onOpenChange(newOpen);
   };
@@ -166,6 +170,24 @@ export function ShareProfileDialog({
       return `${text}\n\n${shareUrl}`;
     }
     return shareUrl || '';
+  }
+
+  // Facebook Workstation: Copy handler
+  async function handleCopyForFacebook() {
+    if (!shareUrl) return;
+    
+    const fullTextWithLink = composedText.trim() 
+      ? `${composedText.trim()}\n\n${shareUrl}` 
+      : shareUrl;
+    
+    const copied = await copyToClipboardWithFallback(fullTextWithLink);
+    
+    if (copied) {
+      setFacebookCopied(true);
+      toast.success('Story and link copied! Now click "Launch Facebook" to post.', { duration: 4000 });
+    } else {
+      toast.error('Could not copy. Please try again.');
+    }
   }
 
   // Detect if on mobile device
@@ -396,7 +418,107 @@ export function ShareProfileDialog({
         </>
       )}
 
-      {shareStep === 'compose' && (
+      {/* Facebook Sharing Workstation - 3-step integrated flow */}
+      {shareStep === 'compose' && selectedPlatform === 'facebook' && (
+        <div className="space-y-4">
+          {/* Header with back button */}
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={() => {
+                setShareStep('options');
+                setFacebookCopied(false);
+              }}
+              className="h-8 w-8 p-0"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <h3 className="font-medium flex items-center gap-2">
+              <Facebook className="h-5 w-5 text-[#1877F2]" />
+              Facebook Sharing Workstation
+            </h3>
+          </div>
+
+          {/* Step 1: Mad-Lib Editor */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">1</div>
+              <Label className="font-medium">Craft Your Story</Label>
+            </div>
+            <SocialShareEngine
+              templateType={type === 'bird' ? 'new_bird' : 'new_bird'}
+              contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
+              inline={true}
+              onTextReady={handleTextReady}
+            />
+          </div>
+
+          {/* Step 2: Live Preview */}
+          {composedText && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">2</div>
+                <Label className="font-medium">Preview Your Post</Label>
+              </div>
+              <div className="p-4 rounded-lg bg-muted/50 border space-y-2">
+                <p className="text-sm whitespace-pre-wrap">{composedText}</p>
+                <p className="text-xs text-primary font-medium">{shareUrl}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Step 3: Copy & Launch */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">3</div>
+              <Label className="font-medium">Copy & Share</Label>
+            </div>
+            
+            {/* Two-button row */}
+            <div className="grid grid-cols-2 gap-3">
+              <Button 
+                variant="outline"
+                className="h-12 gap-2"
+                onClick={handleCopyForFacebook}
+                disabled={!composedText}
+              >
+                {facebookCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {facebookCopied ? 'Copied!' : 'Copy Story'}
+              </Button>
+              
+              <a
+                href="https://www.facebook.com/composer/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex items-center justify-center gap-2 h-12 rounded-md font-medium transition-colors ${
+                  facebookCopied 
+                    ? "bg-[#1877F2] hover:bg-[#166FE5] text-white"
+                    : "bg-muted text-muted-foreground cursor-not-allowed pointer-events-none"
+                }`}
+                onClick={(e) => {
+                  if (!facebookCopied) {
+                    e.preventDefault();
+                  }
+                }}
+              >
+                <Facebook className="h-4 w-4" />
+                Launch Facebook
+              </a>
+            </div>
+            
+            {/* Helper instruction */}
+            {facebookCopied && (
+              <p className="text-sm text-center text-green-600 font-medium animate-in fade-in">
+                ✓ Story copied! Just paste it into the Facebook window that just opened.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Regular compose flow for other platforms */}
+      {shareStep === 'compose' && selectedPlatform !== 'facebook' && (
         <div className="space-y-4">
           {/* Back button and header */}
           <div className="flex items-center gap-2">
@@ -434,54 +556,12 @@ export function ShareProfileDialog({
             onClick={executeShare}
             disabled={!composedText}
           >
-            {selectedPlatform === 'facebook' && <Facebook className="h-4 w-4" />}
             {selectedPlatform === 'twitter' && <Twitter className="h-4 w-4" />}
             {selectedPlatform === 'whatsapp' && <MessageCircle className="h-4 w-4" />}
             {selectedPlatform === 'email' && <Mail className="h-4 w-4" />}
             {selectedPlatform === 'native' && <Share2 className="h-4 w-4" />}
             {selectedPlatform === 'copy' && <Copy className="h-4 w-4" />}
             {selectedPlatform === 'copy' ? 'Copy Story & Link' : `Share to ${selectedPlatform ? getPlatformName(selectedPlatform) : ''}`}
-        </Button>
-        </div>
-      )}
-
-      {/* Clean Handoff Success Modal for Facebook */}
-      {showSuccessModal && successPlatform === 'facebook' && (
-        <div className="space-y-6 text-center py-4">
-          {/* Success Icon */}
-          <div className="mx-auto w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-            <Check className="h-8 w-8 text-green-600 dark:text-green-400" />
-          </div>
-          
-          {/* Success Message */}
-          <div className="space-y-2">
-            <h3 className="text-xl font-semibold">Story Copied!</h3>
-            <p className="text-muted-foreground">
-              Your story and link are on your clipboard. Open Facebook, create a new post, and paste!
-            </p>
-          </div>
-          
-          {/* Large "Open Facebook" Button - simple link to facebook.com */}
-          <a
-            href="https://www.facebook.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-3 w-full h-14 bg-[#1877F2] hover:bg-[#166FE5] text-white font-semibold rounded-lg transition-colors"
-            onClick={() => handleOpenChange(false)}
-          >
-            <Facebook className="h-6 w-6" />
-            Open Facebook
-          </a>
-          
-          {/* Secondary action to go back */}
-          <Button 
-            variant="ghost" 
-            onClick={() => {
-              setShowSuccessModal(false);
-              setShareStep('options');
-            }}
-          >
-            Share somewhere else
           </Button>
         </div>
       )}
