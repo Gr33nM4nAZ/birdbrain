@@ -469,11 +469,18 @@ export function ShareProfileDialog({
           )}
 
           {/* Step 3: Copy & Launch */}
-          <div className="space-y-2">
+          <div className="space-y-3">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">3</div>
               <Label className="font-medium">Copy & Share</Label>
             </div>
+            
+            {/* Instruction text ABOVE buttons */}
+            <p className={`text-sm text-center font-medium ${facebookCopied ? 'text-green-600' : 'text-muted-foreground'}`}>
+              {facebookCopied 
+                ? '✓ Story copied! Just paste it into the Facebook window.' 
+                : 'First copy your story, then launch Facebook to paste it.'}
+            </p>
             
             {/* Two-button row */}
             <div className="grid grid-cols-2 gap-3">
@@ -488,7 +495,7 @@ export function ShareProfileDialog({
               </Button>
               
               <a
-                href="https://www.facebook.com/composer/"
+                href="https://www.facebook.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`inline-flex items-center justify-center gap-2 h-12 rounded-md font-medium transition-colors ${
@@ -506,13 +513,6 @@ export function ShareProfileDialog({
                 Launch Facebook
               </a>
             </div>
-            
-            {/* Helper instruction */}
-            {facebookCopied && (
-              <p className="text-sm text-center text-green-600 font-medium animate-in fade-in">
-                ✓ Story copied! Just paste it into the Facebook window that just opened.
-              </p>
-            )}
           </div>
         </div>
       )}
