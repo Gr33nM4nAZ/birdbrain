@@ -61,6 +61,7 @@ export function SocialShareEngine({ templateType, contextData, onClose, inline, 
   // Fetch templates for this type
   useEffect(() => {
     const fetchTemplates = async () => {
+      setLoading(true);
       const { data, error } = await supabase
         .from('social_share_templates')
         .select('id, template_name, template_type, template_text, required_fields')
@@ -82,6 +83,7 @@ export function SocialShareEngine({ templateType, contextData, onClose, inline, 
           setSelectedTemplate(typedTemplates[0]);
         }
       }
+      setLoading(false);
     };
 
     fetchTemplates();
@@ -92,7 +94,6 @@ export function SocialShareEngine({ templateType, contextData, onClose, inline, 
     if (!selectedTemplate || !currentFarm) return;
 
     const fetchShareData = async () => {
-      setLoading(true);
       const data: Record<string, string> = {
         farm_name: currentFarm.farm_name,
       };
@@ -211,7 +212,6 @@ export function SocialShareEngine({ templateType, contextData, onClose, inline, 
       }
 
       setShareData(data);
-      setLoading(false);
     };
 
     fetchShareData();
@@ -281,7 +281,7 @@ export function SocialShareEngine({ templateType, contextData, onClose, inline, 
     window.location.href = url;
   };
 
-  if (loading && templates.length === 0) {
+  if (loading) {
     return (
       <Card>
         <CardContent className="py-8 text-center">
