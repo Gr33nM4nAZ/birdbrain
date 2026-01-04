@@ -457,20 +457,20 @@ export function ShareProfileDialog({
           <div className="space-y-2">
             <h3 className="text-xl font-semibold">Story Copied!</h3>
             <p className="text-muted-foreground">
-              Now, just paste it into your Facebook Group or post.
+              Your story and link are on your clipboard. Open Facebook, create a new post, and paste!
             </p>
           </div>
           
-          {/* Large "Go to Post" Button - full page redirect to sharer in new tab */}
+          {/* Large "Open Facebook" Button - simple link to facebook.com */}
           <a
-            href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
+            href="https://www.facebook.com"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-3 w-full h-14 bg-[#1877F2] hover:bg-[#166FE5] text-white font-semibold rounded-lg transition-colors"
             onClick={() => handleOpenChange(false)}
           >
             <Facebook className="h-6 w-6" />
-            Go to Post
+            Open Facebook
           </a>
           
           {/* Secondary action to go back */}
