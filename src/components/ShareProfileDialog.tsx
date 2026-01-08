@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Edit, Link } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { SocialShareEngine } from '@/components/SocialShareEngine';
+import { MadLibShareEngine } from '@/components/MadLibShareEngine';
 
 interface ShareProfileDialogProps {
   open: boolean;
@@ -446,11 +446,11 @@ export function ShareProfileDialog({
               <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">1</div>
               <Label className="font-medium">Craft Your Story</Label>
             </div>
-            <SocialShareEngine
-              templateType={type === 'bird' ? 'new_bird' : 'new_bird'}
+            <MadLibShareEngine
+              suggestedEventType="NEW_BIRD_SEXED_TAGGED"
               contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
-              inline={true}
               onTextReady={handleTextReady}
+              compact={true}
             />
           </div>
 
@@ -534,11 +534,11 @@ export function ShareProfileDialog({
           </div>
 
           {/* Mad-Lib Editor - THIS IS THE CRITICAL STEP */}
-          <SocialShareEngine
-            templateType={type === 'bird' ? 'new_bird' : 'new_bird'}
+          <MadLibShareEngine
+            suggestedEventType="NEW_BIRD_SEXED_TAGGED"
             contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
-            inline={true}
             onTextReady={handleTextReady}
+            compact={true}
           />
 
           {/* Preview of final text */}
