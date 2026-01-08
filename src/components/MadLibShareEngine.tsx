@@ -141,7 +141,30 @@ export function MadLibShareEngine({
           if (bird) {
             data.BIRD_NAME = bird.display_name || bird.leg_band_id || 'Our bird';
             data.COLOR_DESCRIPTION = bird.color_description || 'beautiful';
-            data.SEX = bird.sex === 'male' ? 'rooster' : bird.sex === 'female' ? 'hen' : 'bird';
+            
+            // Set sex-based terms and pronouns
+            if (bird.sex === 'male') {
+              data.SEX = 'rooster';
+              data.HE_SHE = 'he';
+              data.HIM_HER = 'him';
+              data.HIS_HER = 'his';
+              data.BOY_GIRL = 'boy';
+              data.GUY_GAL = 'guy';
+            } else if (bird.sex === 'female') {
+              data.SEX = 'hen';
+              data.HE_SHE = 'she';
+              data.HIM_HER = 'her';
+              data.HIS_HER = 'her';
+              data.BOY_GIRL = 'girl';
+              data.GUY_GAL = 'gal';
+            } else {
+              data.SEX = 'bird';
+              data.HE_SHE = 'they';
+              data.HIM_HER = 'them';
+              data.HIS_HER = 'their';
+              data.BOY_GIRL = 'friend';
+              data.GUY_GAL = 'pal';
+            }
             
             const farmBreed = bird.farm_breed as any;
             data.BREED_NAME = farmBreed?.local_name || 
