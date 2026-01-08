@@ -2687,6 +2687,33 @@ export type Database = {
           },
         ]
       }
+      social_share_fragments: {
+        Row: {
+          created_at: string | null
+          event_type: string
+          fragment_type: string
+          id: string
+          text_template: string
+          tone: string
+        }
+        Insert: {
+          created_at?: string | null
+          event_type: string
+          fragment_type: string
+          id?: string
+          text_template: string
+          tone: string
+        }
+        Update: {
+          created_at?: string | null
+          event_type?: string
+          fragment_type?: string
+          id?: string
+          text_template?: string
+          tone?: string
+        }
+        Relationships: []
+      }
       social_share_templates: {
         Row: {
           created_at: string | null
