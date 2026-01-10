@@ -166,24 +166,22 @@ export function ShareProfileDialog({
     }
   }
 
-  // Build full share text (story + link) - use ogShareUrl for social media previews
+  // Build full share text (story + link) - use pretty shareUrl for users to see
   function getFullShareText(): string {
     const text = composedText.trim();
-    const urlToShare = ogShareUrl || shareUrl;
-    if (text && urlToShare) {
-      return `${text}\n\n${urlToShare}`;
+    if (text && shareUrl) {
+      return `${text}\n\n${shareUrl}`;
     }
-    return urlToShare || '';
+    return shareUrl || '';
   }
 
-  // Facebook Workstation: Copy handler - use ogShareUrl for proper OG previews
+  // Facebook Workstation: Copy handler - use pretty shareUrl for users
   async function handleCopyForFacebook() {
-    const urlToShare = ogShareUrl || shareUrl;
-    if (!urlToShare) return;
+    if (!shareUrl) return;
     
     const fullTextWithLink = composedText.trim() 
-      ? `${composedText.trim()}\n\n${urlToShare}` 
-      : urlToShare;
+      ? `${composedText.trim()}\n\n${shareUrl}` 
+      : shareUrl;
     
     const copied = await copyToClipboardWithFallback(fullTextWithLink);
     
@@ -201,13 +199,12 @@ export function ShareProfileDialog({
   }
 
   // Execute the share after composing - called from user gesture (button click)
-  // Use ogShareUrl for social media to ensure proper OG tag parsing by crawlers
+  // Use pretty shareUrl for users to see clean links
   async function executeShare() {
-    const urlToShare = ogShareUrl || shareUrl;
-    if (!urlToShare || !selectedPlatform) return;
+    if (!shareUrl || !selectedPlatform) return;
 
     const shareText = composedText.trim();
-    const fullTextWithLink = shareText ? `${shareText}\n\n${urlToShare}` : urlToShare;
+    const fullTextWithLink = shareText ? `${shareText}\n\n${shareUrl}` : shareUrl;
 
     // Platform-specific share logic
     switch (selectedPlatform) {
@@ -235,7 +232,7 @@ export function ShareProfileDialog({
         
         setTimeout(() => {
           const twitterText = shareText.length > 250 ? shareText.substring(0, 247) + '...' : shareText;
-          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(urlToShare)}&text=${encodeURIComponent(twitterText)}`;
+          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
           window.open(twitterUrl, '_blank');
         }, 1000);
         
@@ -263,7 +260,7 @@ export function ShareProfileDialog({
             await navigator.share({
               title: `Check out ${name}!`,
               text: shareText,
-              url: urlToShare,
+              url: shareUrl,
             });
             toast.success('Shared successfully!');
           } catch (err) {
