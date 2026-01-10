@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     let profileUrl = origin
 
     if (type === 'bird') {
-      // Fetch bird data
+      // Fetch bird data WITHOUT nested media (more reliable in edge functions)
       const { data: bird, error } = await supabase
         .from('farm_birds')
         .select(`
@@ -44,7 +44,6 @@ Deno.serve(async (req) => {
             local_name,
             global_breeds (common_name)
           ),
-          bird_profile_media (storage_url, is_primary),
           farms (farm_name)
         `)
         .eq('share_token', token)
@@ -65,22 +64,34 @@ Deno.serve(async (req) => {
         title = `${birdName} | ${farmName}`
         description = `Meet ${birdName}, a ${breedName} ${bird.sex || ''} from ${farmName}. ${bird.eggs_total_lifetime || 0} eggs laid!`
         
-        // Get primary photo or first photo
-        const photos = bird.bird_profile_media as any[]
-        const photo = photos?.find((m: any) => m.is_primary) || photos?.[0]
-        if (photo?.storage_url) {
-          imageUrl = photo.storage_url
+        // Separate query for photos - more reliable in Edge Functions
+        const { data: photos, error: photoError } = await supabase
+          .from('bird_profile_media')
+          .select('storage_url, is_primary')
+          .eq('bird_id', bird.id)
+          .order('is_primary', { ascending: false })
+          .limit(5)
+        
+        console.log(`Photo query for bird ${bird.id}: found ${photos?.length || 0} photos, error: ${photoError?.message || 'none'}`)
+        
+        if (photos && photos.length > 0) {
+          const primaryPhoto = photos.find((p: any) => p.is_primary) || photos[0]
+          if (primaryPhoto?.storage_url) {
+            imageUrl = primaryPhoto.storage_url
+            console.log(`Using bird photo: ${imageUrl}`)
+          }
+        } else {
+          console.log(`No photos found for bird ${bird.id}, using default logo`)
         }
         
         profileUrl = `${origin}/share/bird/${token}`
       }
     } else if (type === 'flock') {
-      // Fetch flock data
+      // Fetch flock data WITHOUT nested media (more reliable in edge functions)
       const { data: flock, error } = await supabase
         .from('flocks')
         .select(`
           id, name, purpose, notes,
-          flock_media (storage_url, is_primary),
           farm_birds (id),
           farms (farm_name)
         `)
@@ -101,11 +112,24 @@ Deno.serve(async (req) => {
         title = `${flock.name} | ${farmName}`
         description = `A flock of ${birdCount} birds${flock.purpose ? ` for ${flock.purpose}` : ''} from ${farmName}`
         
-        // Get primary photo or first photo
-        const photos = flock.flock_media as any[]
-        const photo = photos?.find((m: any) => m.is_primary) || photos?.[0]
-        if (photo?.storage_url) {
-          imageUrl = photo.storage_url
+        // Separate query for photos - more reliable in Edge Functions
+        const { data: photos, error: photoError } = await supabase
+          .from('flock_media')
+          .select('storage_url, is_primary')
+          .eq('flock_id', flock.id)
+          .order('is_primary', { ascending: false })
+          .limit(5)
+        
+        console.log(`Photo query for flock ${flock.id}: found ${photos?.length || 0} photos, error: ${photoError?.message || 'none'}`)
+        
+        if (photos && photos.length > 0) {
+          const primaryPhoto = photos.find((p: any) => p.is_primary) || photos[0]
+          if (primaryPhoto?.storage_url) {
+            imageUrl = primaryPhoto.storage_url
+            console.log(`Using flock photo: ${imageUrl}`)
+          }
+        } else {
+          console.log(`No photos found for flock ${flock.id}, using default logo`)
         }
         
         profileUrl = `${origin}/share/flock/${token}`
