@@ -1,0 +1,4 @@
+# Redirect share URLs to og-image edge function for proper social media previews
+# The 200 status makes this a proxy (rewrite), so the URL stays clean but Facebook gets OG tags
+/share/bird/:token https://lvhgdxqdnkwszphwtrvu.supabase.co/functions/v1/og-image?type=bird&token=:token&origin=https://birdbrain.cloud 200
+/share/flock/:token https://lvhgdxqdnkwszphwtrvu.supabase.co/functions/v1/og-image?type=flock&token=:token&origin=https://birdbrain.cloud 200
