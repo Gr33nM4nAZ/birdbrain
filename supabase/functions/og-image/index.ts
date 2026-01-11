@@ -6,7 +6,6 @@ const corsHeaders = {
 }
 
 Deno.serve(async (req) => {
-  // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
   }
@@ -21,28 +20,28 @@ Deno.serve(async (req) => {
       return new Response('Missing type or token parameter', { status: 400 })
     }
 
-    console.log(`Generating OG image for ${type} with token: ${token}`)
+    console.log(`Generating OG tags for ${type} with token: ${token}`)
 
-    // Create Supabase client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
 
     let title = 'BirdBrain Farm Hub'
     let description = 'Manage your poultry farm with ease'
-    let imageUrl = `${origin}/birdbrain-logo.png`
     let profileUrl = origin
+    
+    // Point to the card image generator for the og:image
+    const cardImageUrl = `${supabaseUrl}/functions/v1/generate-card-image?type=${type}&token=${token}`
 
     if (type === 'bird') {
-      // Fetch bird data WITHOUT nested media (more reliable in edge functions)
       const { data: bird, error } = await supabase
         .from('farm_birds')
         .select(`
           id, display_name, leg_band_id, sex, species_group,
           eggs_total_lifetime, current_status,
           farm_breeds (
-            local_name,
-            global_breeds (common_name)
+            local_name, egg_size,
+            global_breeds (common_name, conservation_status, egg_size)
           ),
           farms (farm_name)
         `)
@@ -57,37 +56,31 @@ Deno.serve(async (req) => {
       } else {
         const birdName = bird.display_name || bird.leg_band_id || 'Unnamed Bird'
         const farmBreed = bird.farm_breeds as any
-        const breedName = farmBreed?.local_name || farmBreed?.global_breeds?.common_name || 'Unknown Breed'
+        const globalBreed = farmBreed?.global_breeds
+        const breedName = farmBreed?.local_name || globalBreed?.common_name || 'Unknown Breed'
         const farmData = bird.farms as any
         const farmName = farmData?.farm_name || 'BirdBrain Farm Hub'
+        const conservationStatus = globalBreed?.conservation_status
+        const eggSize = globalBreed?.egg_size || farmBreed?.egg_size
         
-        title = `${birdName} | ${farmName}`
-        description = `Meet ${birdName}, a ${breedName} ${bird.sex || ''} from ${farmName}. ${bird.eggs_total_lifetime || 0} eggs laid!`
-        
-        // Separate query for photos - more reliable in Edge Functions
-        const { data: photos, error: photoError } = await supabase
-          .from('bird_profile_media')
-          .select('storage_url, is_primary')
-          .eq('bird_id', bird.id)
-          .order('is_primary', { ascending: false })
-          .limit(5)
-        
-        console.log(`Photo query for bird ${bird.id}: found ${photos?.length || 0} photos, error: ${photoError?.message || 'none'}`)
-        
-        if (photos && photos.length > 0) {
-          const primaryPhoto = photos.find((p: any) => p.is_primary) || photos[0]
-          if (primaryPhoto?.storage_url) {
-            imageUrl = primaryPhoto.storage_url
-            console.log(`Using bird photo: ${imageUrl}`)
-          }
-        } else {
-          console.log(`No photos found for bird ${bird.id}, using default logo`)
+        // Get rarity label
+        let rarity = 'Common'
+        if (conservationStatus?.toLowerCase() === 'threatened' || conservationStatus?.toLowerCase() === 'critical') {
+          rarity = 'Legendary'
+        } else if (conservationStatus?.toLowerCase() === 'watch') {
+          rarity = 'Rare'
+        } else if (conservationStatus?.toLowerCase() === 'recovering') {
+          rarity = 'Uncommon'
         }
         
+        // Get power level
+        let powerLevel = eggSize || 'N/A'
+        
+        title = `${birdName} the ${breedName} - BirdBrain Farm Hub`
+        description = `Check out this ${rarity} bird from ${farmName}! Power Level: ${powerLevel}.`
         profileUrl = `${origin}/share/bird/${token}`
       }
     } else if (type === 'flock') {
-      // Fetch flock data WITHOUT nested media (more reliable in edge functions)
       const { data: flock, error } = await supabase
         .from('flocks')
         .select(`
@@ -109,34 +102,13 @@ Deno.serve(async (req) => {
         const birds = flock.farm_birds as any[]
         const birdCount = birds?.length || 0
         
-        title = `${flock.name} | ${farmName}`
+        title = `${flock.name} - BirdBrain Farm Hub`
         description = `A flock of ${birdCount} birds${flock.purpose ? ` for ${flock.purpose}` : ''} from ${farmName}`
-        
-        // Separate query for photos - more reliable in Edge Functions
-        const { data: photos, error: photoError } = await supabase
-          .from('flock_media')
-          .select('storage_url, is_primary')
-          .eq('flock_id', flock.id)
-          .order('is_primary', { ascending: false })
-          .limit(5)
-        
-        console.log(`Photo query for flock ${flock.id}: found ${photos?.length || 0} photos, error: ${photoError?.message || 'none'}`)
-        
-        if (photos && photos.length > 0) {
-          const primaryPhoto = photos.find((p: any) => p.is_primary) || photos[0]
-          if (primaryPhoto?.storage_url) {
-            imageUrl = primaryPhoto.storage_url
-            console.log(`Using flock photo: ${imageUrl}`)
-          }
-        } else {
-          console.log(`No photos found for flock ${flock.id}, using default logo`)
-        }
-        
         profileUrl = `${origin}/share/flock/${token}`
       }
     }
 
-    // Return HTML with Open Graph meta tags
+    // Return HTML with Open Graph meta tags pointing to card image
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -149,7 +121,9 @@ Deno.serve(async (req) => {
   <meta property="og:url" content="${escapeHtml(profileUrl)}">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
-  <meta property="og:image" content="${escapeHtml(imageUrl)}">
+  <meta property="og:image" content="${escapeHtml(cardImageUrl)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta property="og:site_name" content="BirdBrain Farm Hub">
   
   <!-- Twitter -->
@@ -157,7 +131,7 @@ Deno.serve(async (req) => {
   <meta name="twitter:url" content="${escapeHtml(profileUrl)}">
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
-  <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
+  <meta name="twitter:image" content="${escapeHtml(cardImageUrl)}">
   
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="${origin}/birdbrain-logo.png">
@@ -175,7 +149,7 @@ Deno.serve(async (req) => {
       headers: {
         ...corsHeaders,
         'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'public, max-age=3600', // Cache for 1 hour
+        'Cache-Control': 'public, max-age=3600',
       },
     })
   } catch (error) {
