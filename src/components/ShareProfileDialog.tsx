@@ -232,7 +232,9 @@ export function ShareProfileDialog({
         
         setTimeout(() => {
           const twitterText = shareText.length > 250 ? shareText.substring(0, 247) + '...' : shareText;
-          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
+          // Use ogShareUrl for Twitter so their crawler fetches proper OG tags with the bird's photo
+          const urlToShare = ogShareUrl || shareUrl;
+          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(urlToShare)}&text=${encodeURIComponent(twitterText)}`;
           window.open(twitterUrl, '_blank');
         }, 1000);
         
