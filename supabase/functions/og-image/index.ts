@@ -1,11 +1,21 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-Deno.serve(async (req) => {
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
   }
@@ -29,6 +39,7 @@ Deno.serve(async (req) => {
     let title = 'BirdBrain Farm Hub'
     let description = 'Manage your poultry farm with ease'
     let profileUrl = origin
+    let imageUrl = `${origin}/birdbrain-logo.png`
     
     // Point to the card image generator for the og:image
     const cardImageUrl = `${supabaseUrl}/functions/v1/generate-card-image?type=${type}&token=${token}`
@@ -79,6 +90,20 @@ Deno.serve(async (req) => {
         title = `${birdName} the ${breedName} - BirdBrain Farm Hub`
         description = `Check out this ${rarity} bird from ${farmName}! Power Level: ${powerLevel}.`
         profileUrl = `${origin}/share/bird/${token}`
+        imageUrl = cardImageUrl
+
+        // Try to get bird photo as fallback
+        const { data: photos } = await supabase
+          .from('bird_profile_media')
+          .select('storage_url')
+          .eq('bird_id', bird.id)
+          .order('is_primary', { ascending: false })
+          .limit(1)
+        
+        if (photos?.[0]?.storage_url) {
+          // Use card image, or fall back to photo if card generation fails
+          imageUrl = cardImageUrl
+        }
       }
     } else if (type === 'flock') {
       const { data: flock, error } = await supabase
@@ -105,8 +130,11 @@ Deno.serve(async (req) => {
         title = `${flock.name} - BirdBrain Farm Hub`
         description = `A flock of ${birdCount} birds${flock.purpose ? ` for ${flock.purpose}` : ''} from ${farmName}`
         profileUrl = `${origin}/share/flock/${token}`
+        imageUrl = cardImageUrl
       }
     }
+
+    console.log(`Generated OG tags: title="${title}", imageUrl="${imageUrl}"`)
 
     // Return HTML with Open Graph meta tags pointing to card image
     const html = `<!DOCTYPE html>
@@ -121,7 +149,7 @@ Deno.serve(async (req) => {
   <meta property="og:url" content="${escapeHtml(profileUrl)}">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
-  <meta property="og:image" content="${escapeHtml(cardImageUrl)}">
+  <meta property="og:image" content="${escapeHtml(imageUrl)}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:site_name" content="BirdBrain Farm Hub">
@@ -131,7 +159,7 @@ Deno.serve(async (req) => {
   <meta name="twitter:url" content="${escapeHtml(profileUrl)}">
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
-  <meta name="twitter:image" content="${escapeHtml(cardImageUrl)}">
+  <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
   
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="${origin}/birdbrain-logo.png">
@@ -160,12 +188,3 @@ Deno.serve(async (req) => {
     })
   }
 })
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-}

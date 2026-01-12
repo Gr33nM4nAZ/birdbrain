@@ -1,39 +1,35 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { ImageResponse } from 'https://deno.land/x/og_edge/mod.ts'
-import React from 'https://esm.sh/react@18.2.0'
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-// Helper to create elements using React.createElement (no JSX needed)
-const h = React.createElement
-
 // Helper: Get rarity info based on conservation status
-function getRarityInfo(conservationStatus: string | null): { label: string; bgColor: string; textColor: string } {
+function getRarityInfo(conservationStatus: string | null): { label: string; color: string } {
   switch (conservationStatus?.toLowerCase()) {
     case 'threatened':
     case 'critical':
-      return { label: 'LEGENDARY', bgColor: '#7c3aed', textColor: '#f5f3ff' }
+      return { label: 'LEGENDARY', color: '#7c3aed' }
     case 'watch':
-      return { label: 'RARE', bgColor: '#f59e0b', textColor: '#fffbeb' }
+      return { label: 'RARE', color: '#f59e0b' }
     case 'recovering':
-      return { label: 'UNCOMMON', bgColor: '#64748b', textColor: '#f8fafc' }
+      return { label: 'UNCOMMON', color: '#64748b' }
     default:
-      return { label: 'COMMON', bgColor: '#f97316', textColor: '#fff7ed' }
+      return { label: 'COMMON', color: '#f97316' }
   }
 }
 
 // Helper: Get egg power level
-function getEggPower(eggSize: string | null): { level: number; label: string } {
+function getEggPower(eggSize: string | null): string {
   switch (eggSize?.toLowerCase()) {
-    case 'jumbo': return { level: 100, label: 'JUMBO' }
-    case 'extra large': return { level: 85, label: 'XL' }
-    case 'large': return { level: 70, label: 'LARGE' }
-    case 'medium': return { level: 50, label: 'MED' }
-    case 'small': return { level: 30, label: 'SMALL' }
-    default: return { level: 0, label: 'N/A' }
+    case 'jumbo': return 'JUMBO'
+    case 'extra large': return 'XL'
+    case 'large': return 'LARGE'
+    case 'medium': return 'MED'
+    case 'small': return 'SMALL'
+    default: return 'N/A'
   }
 }
 
@@ -54,36 +50,15 @@ function formatAge(hatchDate: string | null): string {
 }
 
 // Helper: Get sex display
-function getSexInfo(sex: string): { icon: string; label: string; color: string } {
+function getSexLabel(sex: string): string {
   switch (sex?.toLowerCase()) {
-    case 'male': case 'm': return { icon: '♂', label: 'Male', color: '#3b82f6' }
-    case 'female': case 'f': return { icon: '♀', label: 'Female', color: '#ec4899' }
-    default: return { icon: '?', label: 'Unknown', color: '#94a3b8' }
+    case 'male': case 'm': return '♂ Male'
+    case 'female': case 'f': return '♀ Female'
+    default: return '? Unknown'
   }
 }
 
-// Helper: Get band color hex
-function getBandColor(bandColor: string | null): string {
-  const colors: Record<string, string> = {
-    red: '#ef4444', blue: '#3b82f6', green: '#22c55e', yellow: '#eab308',
-    orange: '#f97316', purple: '#a855f7', pink: '#ec4899', black: '#1f2937',
-    white: '#ffffff', silver: '#9ca3af', gold: '#eab308'
-  }
-  return bandColor ? colors[bandColor.toLowerCase()] || '#9ca3af' : '#9ca3af'
-}
-
-// Helper: Get egg color for display
-function getEggDisplayColor(eggColor: string | null): string {
-  const colors: Record<string, string> = {
-    white: '#fefefe', cream: '#fef3c7', brown: '#a16207', 'light brown': '#d97706',
-    'dark brown': '#78350f', 'chocolate': '#451a03', blue: '#7dd3fc', green: '#86efac',
-    olive: '#84cc16', pink: '#fbcfe8', speckled: '#d6d3d1', 'terra cotta': '#c2410c',
-    'dark terra cotta': '#9a3412'
-  }
-  return eggColor ? colors[eggColor.toLowerCase()] || '#fef3c7' : '#fef3c7'
-}
-
-async function handler(req: Request): Promise<Response> {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
   }
@@ -144,280 +119,93 @@ async function handler(req: Request): Promise<Response> {
     const birdName = bird.display_name || bird.leg_band_id || 'Unnamed Bird'
     const breedName = farmBreed?.local_name || globalBreed?.common_name || 'Unknown Breed'
     const farmName = (bird.farms as any)?.farm_name || 'BirdBrain Farm'
-    const eggColor = globalBreed?.egg_shell_color
     const eggSize = globalBreed?.egg_size || farmBreed?.egg_size
     const conservationStatus = globalBreed?.conservation_status
     const age = formatAge(bird.hatch_date)
-    const sexInfo = getSexInfo(bird.sex)
+    const sexLabel = getSexLabel(bird.sex)
     const rarityInfo = getRarityInfo(conservationStatus)
     const eggPower = getEggPower(eggSize)
     const hasPedigree = !!(bird.pedigree_dam_bird_id || bird.pedigree_sire_bird_id)
     const isHealthy = bird.health_status?.toLowerCase() === 'healthy'
-    const bandColorHex = getBandColor(bird.band_color)
-    const eggColorHex = getEggDisplayColor(eggColor)
     const isTopProducer = (bird.eggs_total_lifetime || 0) > 200
 
     console.log(`Generating card for: ${birdName} (${breedName}) from ${farmName}`)
 
-    // Build card using React.createElement (h alias)
-    const cardElement = h('div', {
-      style: {
-        width: '1200px',
-        height: '630px',
-        display: 'flex',
-        background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e293b 100%)',
-        padding: '24px',
-        fontFamily: 'system-ui, sans-serif',
-      }
-    },
-      // Card container
-      h('div', {
-        style: {
-          display: 'flex',
-          width: '100%',
-          height: '100%',
-          background: 'linear-gradient(145deg, #334155 0%, #1e293b 100%)',
-          borderRadius: '24px',
-          border: `4px solid ${rarityInfo.bgColor}`,
-          overflow: 'hidden',
-        }
-      },
-        // Left side - Photo
-        h('div', {
-          style: {
-            display: 'flex',
-            flexDirection: 'column' as const,
-            width: '50%',
-            height: '100%',
-            position: 'relative' as const,
-          }
-        },
-          h('div', {
-            style: {
-              display: 'flex',
-              width: '100%',
-              height: '100%',
-              background: photoUrl ? 'transparent' : 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-              alignItems: 'center',
-              justifyContent: 'center',
-              position: 'relative' as const,
-            }
-          },
-            photoUrl 
-              ? h('img', {
-                  src: photoUrl,
-                  style: { width: '100%', height: '100%', objectFit: 'cover' as const }
-                })
-              : h('span', { style: { fontSize: '120px' } }, '🐔'),
-            // Band color indicator
-            bird.band_color ? h('div', {
-              style: {
-                position: 'absolute' as const,
-                top: '16px',
-                left: '16px',
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                background: bandColorHex,
-                border: '3px solid white',
-              }
-            }) : null,
-            // Gradient overlay with name
-            h('div', {
-              style: {
-                position: 'absolute' as const,
-                bottom: '0',
-                left: '0',
-                right: '0',
-                height: '50%',
-                background: 'linear-gradient(to top, rgba(15,23,42,0.95) 0%, transparent 100%)',
-                display: 'flex',
-                alignItems: 'flex-end',
-                padding: '24px',
-              }
-            },
-              h('div', { style: { display: 'flex', flexDirection: 'column' as const } },
-                h('span', { style: { fontSize: '36px', fontWeight: 'bold', color: 'white' } }, birdName),
-                h('span', { style: { fontSize: '20px', color: '#94a3b8' } }, breedName)
-              )
-            )
-          )
-        ),
-        // Right side - Stats
-        h('div', {
-          style: {
-            display: 'flex',
-            flexDirection: 'column' as const,
-            width: '50%',
-            height: '100%',
-            padding: '24px',
-            gap: '16px',
-          }
-        },
-          // Rarity badge
-          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end' } },
-            h('div', {
-              style: {
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                background: rarityInfo.bgColor,
-                borderRadius: '999px',
-              }
-            },
-              h('span', { 
-                style: { fontSize: '14px', fontWeight: 'bold', color: rarityInfo.textColor, letterSpacing: '0.1em' } 
-              }, rarityInfo.label)
-            )
-          ),
-          // Egg production section
-          h('div', {
-            style: {
-              display: 'flex',
-              flexDirection: 'column' as const,
-              background: 'rgba(245,158,11,0.15)',
-              borderRadius: '16px',
-              padding: '20px',
-              border: '1px solid rgba(245,158,11,0.3)',
-            }
-          },
-            h('span', { 
-              style: { fontSize: '14px', fontWeight: 'bold', color: '#fbbf24', marginBottom: '12px' } 
-            }, '⚡ EGG PRODUCTION'),
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-              h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px' } },
-                h('div', {
-                  style: {
-                    width: '48px',
-                    height: '60px',
-                    background: eggColorHex,
-                    borderRadius: '50%',
-                    border: '2px solid rgba(255,255,255,0.3)',
-                  }
-                }),
-                h('div', { style: { display: 'flex', flexDirection: 'column' as const } },
-                  h('span', { style: { fontSize: '32px', fontWeight: 'bold', color: 'white' } }, 
-                    String(bird.eggs_total_lifetime || 0)),
-                  h('span', { style: { fontSize: '12px', color: '#94a3b8' } }, 'Total Eggs')
-                )
-              ),
-              h('div', { style: { display: 'flex', flexDirection: 'column' as const, alignItems: 'flex-end' } },
-                h('span', { style: { fontSize: '12px', color: '#94a3b8' } }, 'Power Level'),
-                h('span', { style: { fontSize: '24px', fontWeight: 'bold', color: '#fbbf24' } }, eggPower.label),
-                h('div', { 
-                  style: { 
-                    display: 'flex', width: '120px', height: '12px', background: '#475569', 
-                    borderRadius: '6px', overflow: 'hidden' as const, marginTop: '4px' 
-                  } 
-                },
-                  h('div', { 
-                    style: { 
-                      width: `${eggPower.level}%`, height: '100%', 
-                      background: 'linear-gradient(90deg, #f59e0b, #f97316)', borderRadius: '6px' 
-                    } 
-                  })
-                )
-              )
-            )
-          ),
-          // Attributes grid
-          h('div', { style: { display: 'flex', gap: '12px' } },
-            h('div', {
-              style: {
-                display: 'flex', flexDirection: 'column' as const, alignItems: 'center', flex: '1',
-                padding: '16px 8px', background: hasPedigree ? '#059669' : '#475569', borderRadius: '12px',
-              }
-            },
-              h('span', { style: { fontSize: '24px' } }, '🌳'),
-              h('span', { 
-                style: { fontSize: '12px', fontWeight: 'bold', color: hasPedigree ? '#d1fae5' : '#94a3b8', marginTop: '4px' } 
-              }, hasPedigree ? 'Pedigreed' : 'Unknown'),
-              h('span', { style: { fontSize: '10px', color: 'rgba(255,255,255,0.5)' } }, 'Heritage')
-            ),
-            h('div', {
-              style: {
-                display: 'flex', flexDirection: 'column' as const, alignItems: 'center', flex: '1',
-                padding: '16px 8px', background: isHealthy ? '#16a34a' : '#475569', borderRadius: '12px',
-              }
-            },
-              h('span', { style: { fontSize: '24px' } }, '❤️'),
-              h('span', { 
-                style: { fontSize: '12px', fontWeight: 'bold', color: isHealthy ? '#bbf7d0' : '#94a3b8', marginTop: '4px' } 
-              }, isHealthy ? 'Verified' : 'Unverified'),
-              h('span', { style: { fontSize: '10px', color: 'rgba(255,255,255,0.5)' } }, 'Health')
-            ),
-            h('div', {
-              style: {
-                display: 'flex', flexDirection: 'column' as const, alignItems: 'center', flex: '1',
-                padding: '16px 8px', background: '#475569', borderRadius: '12px',
-              }
-            },
-              h('span', { style: { fontSize: '24px', color: sexInfo.color } }, sexInfo.icon),
-              h('span', { 
-                style: { fontSize: '12px', fontWeight: 'bold', color: '#e2e8f0', marginTop: '4px' } 
-              }, sexInfo.label),
-              h('span', { style: { fontSize: '10px', color: 'rgba(255,255,255,0.5)' } }, 'Sex')
-            )
-          ),
-          // Badges row
-          h('div', { style: { display: 'flex', flexWrap: 'wrap' as const, gap: '8px' } },
-            bird.is_layer ? h('div', {
-              style: {
-                display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px',
-                background: 'rgba(245,158,11,0.2)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '999px',
-              }
-            },
-              h('span', { style: { fontSize: '14px' } }, '🥚'),
-              h('span', { style: { fontSize: '12px', color: '#fcd34d' } }, 'Active Layer')
-            ) : null,
-            isTopProducer ? h('div', {
-              style: {
-                display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px',
-                background: '#f97316', borderRadius: '999px',
-              }
-            },
-              h('span', { style: { fontSize: '14px' } }, '🔥'),
-              h('span', { style: { fontSize: '12px', color: 'white' } }, 'Top Producer')
-            ) : null,
-            age ? h('div', {
-              style: {
-                display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px',
-                background: 'rgba(71,85,105,0.5)', borderRadius: '999px',
-              }
-            },
-              h('span', { style: { fontSize: '14px' } }, '🎂'),
-              h('span', { style: { fontSize: '12px', color: '#e2e8f0' } }, age)
-            ) : null,
-            bird.current_weight_kg ? h('div', {
-              style: {
-                display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px',
-                background: 'rgba(71,85,105,0.5)', borderRadius: '999px',
-              }
-            },
-              h('span', { style: { fontSize: '14px' } }, '⚖️'),
-              h('span', { style: { fontSize: '12px', color: '#e2e8f0' } }, `${bird.current_weight_kg} kg`)
-            ) : null
-          ),
-          // Footer
-          h('div', {
-            style: {
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.1)',
-            }
-          },
-            h('span', { style: { fontSize: '12px', color: '#64748b' } }, '🐔 BirdBrain Farm Hub'),
-            h('span', { style: { fontSize: '12px', color: '#475569' } }, farmName)
-          )
-        )
-      )
-    )
+    // Generate the card using Lovable AI (Gemini image generation)
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")
+    
+    if (!LOVABLE_API_KEY) {
+      // Fallback: return a simple SVG card
+      console.log("No LOVABLE_API_KEY, returning SVG fallback")
+      return generateSvgCard(birdName, breedName, farmName, rarityInfo, eggPower, sexLabel, 
+        bird.eggs_total_lifetime || 0, age, hasPedigree, isHealthy, isTopProducer, photoUrl)
+    }
 
-    // Generate the image using og_edge
-    return new ImageResponse(cardElement, {
-      width: 1200,
-      height: 630,
-    })
+    // Use AI to generate a trading card image
+    const prompt = `Create a sleek trading card image for a bird named "${birdName}".
+Breed: ${breedName}
+Farm: ${farmName}
+Rarity: ${rarityInfo.label} (color: ${rarityInfo.color})
+Stats: ${bird.eggs_total_lifetime || 0} eggs, Power Level: ${eggPower}, Sex: ${sexLabel}
+${age ? `Age: ${age}` : ''}
+${hasPedigree ? 'Has pedigree lineage' : ''}
+${isHealthy ? 'Verified healthy' : ''}
+${isTopProducer ? 'Top Producer badge' : ''}
+
+Style: Modern trading card with dark gradient background, clean layout, bold stats.
+The card should be 1200x630 pixels (social media preview size).
+Include the bird name prominently, breed name below it, and stats on the right side.
+Add a ${rarityInfo.label} badge at the top right corner with color ${rarityInfo.color}.
+Use emojis for visual appeal: 🥚 for eggs, ⚡ for power level, 🐔 for the brand.
+Footer text: "🐔 BirdBrain Farm Hub"
+Ultra high resolution, professional trading card design.`
+
+    try {
+      const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash-image-preview",
+          messages: [{ role: "user", content: prompt }],
+          modalities: ["image", "text"],
+        }),
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        const imageDataUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url
+
+        if (imageDataUrl && imageDataUrl.startsWith('data:image/')) {
+          // Extract base64 data and return as image
+          const base64Match = imageDataUrl.match(/^data:image\/(\w+);base64,(.+)$/)
+          if (base64Match) {
+            const mimeType = `image/${base64Match[1]}`
+            const base64Data = base64Match[2]
+            const binaryData = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0))
+            
+            console.log("AI generated card image successfully")
+            return new Response(binaryData, {
+              headers: {
+                ...corsHeaders,
+                'Content-Type': mimeType,
+                'Cache-Control': 'public, max-age=86400',
+              },
+            })
+          }
+        }
+      }
+      
+      console.log("AI image generation failed, using SVG fallback")
+    } catch (aiError) {
+      console.error("AI generation error:", aiError)
+    }
+
+    // Fallback to SVG
+    return generateSvgCard(birdName, breedName, farmName, rarityInfo, eggPower, sexLabel,
+      bird.eggs_total_lifetime || 0, age, hasPedigree, isHealthy, isTopProducer, photoUrl)
 
   } catch (error: unknown) {
     console.error('Error generating card image:', error)
@@ -427,6 +215,123 @@ async function handler(req: Request): Promise<Response> {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   }
+})
+
+function generateSvgCard(
+  birdName: string, 
+  breedName: string, 
+  farmName: string,
+  rarityInfo: { label: string; color: string },
+  eggPower: string,
+  sexLabel: string,
+  totalEggs: number,
+  age: string,
+  hasPedigree: boolean,
+  isHealthy: boolean,
+  isTopProducer: boolean,
+  photoUrl: string | null
+): Response {
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1e293b"/>
+      <stop offset="50%" style="stop-color:#0f172a"/>
+      <stop offset="100%" style="stop-color:#1e293b"/>
+    </linearGradient>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#334155"/>
+      <stop offset="100%" style="stop-color:#1e293b"/>
+    </linearGradient>
+    <linearGradient id="eggBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:rgba(245,158,11,0.2)"/>
+      <stop offset="100%" style="stop-color:rgba(249,115,22,0.1)"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  
+  <!-- Card container -->
+  <rect x="24" y="24" width="1152" height="582" rx="24" ry="24" 
+        fill="url(#cardBg)" stroke="${rarityInfo.color}" stroke-width="4"/>
+  
+  <!-- Left side - Photo area -->
+  <rect x="24" y="24" width="550" height="582" rx="24" ry="24" fill="#f97316"/>
+  <text x="300" y="300" font-size="120" text-anchor="middle" fill="white">🐔</text>
+  
+  <!-- Name overlay at bottom of photo -->
+  <rect x="24" y="450" width="550" height="156" fill="rgba(15,23,42,0.9)" rx="0" ry="24"/>
+  <text x="60" y="520" font-size="42" font-weight="bold" fill="white" font-family="system-ui">${escapeXml(birdName)}</text>
+  <text x="60" y="560" font-size="24" fill="#94a3b8" font-family="system-ui">${escapeXml(breedName)}</text>
+  
+  <!-- Right side - Stats -->
+  <!-- Rarity badge -->
+  <rect x="1020" y="50" width="120" height="36" rx="18" ry="18" fill="${rarityInfo.color}"/>
+  <text x="1080" y="75" font-size="14" font-weight="bold" fill="white" text-anchor="middle" font-family="system-ui">${rarityInfo.label}</text>
+  
+  <!-- Egg production section -->
+  <rect x="600" y="100" width="530" height="140" rx="16" ry="16" fill="url(#eggBg)" stroke="rgba(245,158,11,0.3)" stroke-width="1"/>
+  <text x="630" y="135" font-size="14" font-weight="bold" fill="#fbbf24" font-family="system-ui">⚡ EGG PRODUCTION</text>
+  
+  <ellipse cx="670" cy="190" rx="30" ry="38" fill="#fef3c7" stroke="rgba(255,255,255,0.3)" stroke-width="2"/>
+  <text x="720" y="185" font-size="36" font-weight="bold" fill="white" font-family="system-ui">${totalEggs}</text>
+  <text x="720" y="210" font-size="14" fill="#94a3b8" font-family="system-ui">Total Eggs</text>
+  
+  <text x="1100" y="160" font-size="12" fill="#94a3b8" text-anchor="end" font-family="system-ui">Power Level</text>
+  <text x="1100" y="190" font-size="28" font-weight="bold" fill="#fbbf24" text-anchor="end" font-family="system-ui">${eggPower}</text>
+  
+  <!-- Power bar -->
+  <rect x="980" y="200" width="120" height="12" rx="6" ry="6" fill="#475569"/>
+  <rect x="980" y="200" width="84" height="12" rx="6" ry="6" fill="#f59e0b"/>
+  
+  <!-- Attributes row -->
+  <rect x="600" y="260" width="168" height="90" rx="12" ry="12" fill="${hasPedigree ? '#059669' : '#475569'}"/>
+  <text x="684" y="295" font-size="28" text-anchor="middle">🌳</text>
+  <text x="684" y="325" font-size="12" font-weight="bold" fill="${hasPedigree ? '#d1fae5' : '#94a3b8'}" text-anchor="middle" font-family="system-ui">${hasPedigree ? 'Pedigreed' : 'Unknown'}</text>
+  <text x="684" y="340" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle" font-family="system-ui">Heritage</text>
+  
+  <rect x="781" y="260" width="168" height="90" rx="12" ry="12" fill="${isHealthy ? '#16a34a' : '#475569'}"/>
+  <text x="865" y="295" font-size="28" text-anchor="middle">❤️</text>
+  <text x="865" y="325" font-size="12" font-weight="bold" fill="${isHealthy ? '#bbf7d0' : '#94a3b8'}" text-anchor="middle" font-family="system-ui">${isHealthy ? 'Verified' : 'Unverified'}</text>
+  <text x="865" y="340" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle" font-family="system-ui">Health</text>
+  
+  <rect x="962" y="260" width="168" height="90" rx="12" ry="12" fill="#475569"/>
+  <text x="1046" y="295" font-size="28" text-anchor="middle">${sexLabel.charAt(0)}</text>
+  <text x="1046" y="325" font-size="12" font-weight="bold" fill="#e2e8f0" text-anchor="middle" font-family="system-ui">${sexLabel.substring(2)}</text>
+  <text x="1046" y="340" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle" font-family="system-ui">Sex</text>
+  
+  <!-- Badges -->
+  ${age ? `
+  <rect x="600" y="370" width="auto" height="32" rx="16" ry="16" fill="rgba(71,85,105,0.5)"/>
+  <text x="620" y="392" font-size="14" fill="#e2e8f0" font-family="system-ui">🎂 ${escapeXml(age)}</text>
+  ` : ''}
+  
+  ${isTopProducer ? `
+  <rect x="750" y="370" width="140" height="32" rx="16" ry="16" fill="#f97316"/>
+  <text x="770" y="392" font-size="14" fill="white" font-family="system-ui">🔥 Top Producer</text>
+  ` : ''}
+  
+  <!-- Footer -->
+  <line x1="600" y1="550" x2="1130" y2="550" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+  <text x="620" y="580" font-size="14" fill="#64748b" font-family="system-ui">🐔 BirdBrain Farm Hub</text>
+  <text x="1110" y="580" font-size="14" fill="#475569" text-anchor="end" font-family="system-ui">${escapeXml(farmName)}</text>
+</svg>`
+
+  return new Response(svg, {
+    headers: {
+      ...corsHeaders,
+      'Content-Type': 'image/svg+xml',
+      'Cache-Control': 'public, max-age=86400',
+    },
+  })
 }
 
-Deno.serve(handler)
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
