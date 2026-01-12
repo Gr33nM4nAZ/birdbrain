@@ -232,8 +232,9 @@ export function ShareProfileDialog({
         
         setTimeout(() => {
           const twitterText = shareText.length > 250 ? shareText.substring(0, 247) + '...' : shareText;
-          // Server-side redirect now handles OG tags, so we can use the clean shareUrl
-          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
+          // Use og-image edge function URL so Twitter crawler gets proper OG tags and card image
+          const twitterShareUrl = ogShareUrl || shareUrl;
+          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(twitterShareUrl)}&text=${encodeURIComponent(twitterText)}`;
           window.open(twitterUrl, '_blank');
         }, 1000);
         
