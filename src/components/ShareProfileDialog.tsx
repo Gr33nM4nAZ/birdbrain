@@ -21,18 +21,19 @@ interface ShareProfileDialogProps {
   onVisibilityChange?: (isPublic: boolean) => void;
 }
 
-// Always use production domain for share links
-const PRODUCTION_DOMAIN = 'https://birdbrain.cloud';
+// Netlify domain for social media sharing (has edge function for OG tags)
+const NETLIFY_DOMAIN = 'https://birdybrain.netlify.app';
 const SUPABASE_PROJECT_ID = 'lvhgdxqdnkwszphwtrvu';
 
+// Share URL uses Netlify domain so social crawlers hit the edge function
 function getShareUrl(type: 'bird' | 'flock', shareToken: string | null): string | null {
   if (!shareToken) return null;
-  return `${PRODUCTION_DOMAIN}/share/${type}/${shareToken}`;
+  return `${NETLIFY_DOMAIN}/share/${type}/${shareToken}`;
 }
 
-// Get og-image edge function URL for social media crawlers
-function getOgImageUrl(type: 'bird' | 'flock', shareToken: string): string {
-  return `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/og-image?type=${type}&token=${shareToken}&origin=${PRODUCTION_DOMAIN}`;
+// Card image URL from Supabase edge function (used by Netlify edge function)
+function getCardImageUrl(type: 'bird' | 'flock', shareToken: string): string {
+  return `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}`;
 }
 
 type ShareStep = 'options' | 'compose';
@@ -104,8 +105,8 @@ export function ShareProfileDialog({
   const [successPlatform, setSuccessPlatform] = useState<'facebook' | 'twitter' | null>(null);
   const shareUrl = getShareUrl(type, shareToken);
   
-  // URL for social media crawlers (edge function with OG tags)
-  const ogShareUrl = shareToken ? getOgImageUrl(type, shareToken) : null;
+  // Card image URL for social media (used by Twitter intent)
+  const cardImageUrl = shareToken ? getCardImageUrl(type, shareToken) : null;
 
   // Reset state when dialog closes
   const handleOpenChange = (newOpen: boolean) => {
@@ -232,9 +233,8 @@ export function ShareProfileDialog({
         
         setTimeout(() => {
           const twitterText = shareText.length > 250 ? shareText.substring(0, 247) + '...' : shareText;
-          // Use og-image edge function URL so Twitter crawler gets proper OG tags and card image
-          const twitterShareUrl = ogShareUrl || shareUrl;
-          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(twitterShareUrl)}&text=${encodeURIComponent(twitterText)}`;
+          // Twitter will use the Netlify URL which has edge function for OG tags
+          const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
           window.open(twitterUrl, '_blank');
         }, 1000);
         
