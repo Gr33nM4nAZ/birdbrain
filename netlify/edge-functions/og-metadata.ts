@@ -2,8 +2,11 @@
 // This intercepts /share/bird/:token and /share/flock/:token URLs
 // Returns OG meta tags for crawlers, passes through normal users to React SPA
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || 'https://lvhgdxqdnkwszphwtrvu.supabase.co';
+const SUPABASE_URL = 'https://lvhgdxqdnkwszphwtrvu.supabase.co';
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') || '';
+
+// Canonical domain for all share URLs - HARDCODED
+const CANONICAL_DOMAIN = 'https://birdbrain.cloud';
 
 // Social media crawler user agents
 const CRAWLERS = [
@@ -112,8 +115,10 @@ export default async (request: Request, context: { next: () => Promise<Response>
   try {
     let title = 'BirdBrain Farm Hub';
     let description = 'Check out this profile on BirdBrain Farm Hub!';
-    let imageUrl = `${url.origin}/birdbrain-logo.png`;
-    const profileUrl = url.href;
+    // Default fallback image - use canonical domain
+    let imageUrl = `${CANONICAL_DOMAIN}/birdbrain-logo.png`;
+    // Canonical URL always uses birdbrain.cloud
+    const canonicalUrl = `${CANONICAL_DOMAIN}/share/${type}/${token}`;
     
     // Fetch data from Supabase
     if (type === 'bird') {
@@ -141,13 +146,7 @@ export default async (request: Request, context: { next: () => Promise<Response>
           title = `${escapeHtml(birdName)} the ${escapeHtml(breedName)} - BirdBrain Farm Hub`;
           description = `Check out this ${rarity} bird from ${escapeHtml(farmName)}!${eggColor ? ` Lays ${eggColor.toLowerCase()} eggs.` : ''}${bird.eggs_total_lifetime ? ` ${bird.eggs_total_lifetime} eggs lifetime.` : ''}`;
           
-          // Get primary profile image
-          const primaryMedia = bird.bird_profile_media?.find(m => m.is_primary);
-          if (primaryMedia?.storage_url) {
-            imageUrl = primaryMedia.storage_url;
-          }
-          
-          // Use trading card generator for og:image
+          // Use trading card generator with FULL Supabase URL
           imageUrl = `${SUPABASE_URL}/functions/v1/generate-card-image?token=${token}&type=bird`;
         }
       }
@@ -185,8 +184,11 @@ export default async (request: Request, context: { next: () => Promise<Response>
     }
     
     console.log(`[og-metadata] Returning OG tags - Title: ${title.substring(0, 50)}...`);
+    console.log(`[og-metadata] Image URL: ${imageUrl}`);
+    console.log(`[og-metadata] Canonical URL: ${canonicalUrl}`);
     
-    // Return HTML with OG meta tags for crawlers
+    // Return STATIC HTML with OG meta tags for crawlers
+    // NO REFRESH REDIRECT - crawlers must see static content only
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -200,7 +202,7 @@ export default async (request: Request, context: { next: () => Promise<Response>
   
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="${escapeHtml(profileUrl)}">
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
   <meta property="og:image" content="${escapeHtml(imageUrl)}">
@@ -210,19 +212,15 @@ export default async (request: Request, context: { next: () => Promise<Response>
   
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:url" content="${escapeHtml(profileUrl)}">
+  <meta name="twitter:url" content="${escapeHtml(canonicalUrl)}">
   <meta name="twitter:title" content="${title}">
   <meta name="twitter:description" content="${description}">
   <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
-  
-  <!-- Redirect to actual page for any browser that renders this -->
-  <meta http-equiv="refresh" content="0;url=${escapeHtml(profileUrl)}">
 </head>
-<body>
-  <p>Redirecting to <a href="${escapeHtml(profileUrl)}">${escapeHtml(profileUrl)}</a>...</p>
-</body>
+<body></body>
 </html>`;
     
+    // Return immediately - do NOT fall through to SPA
     return new Response(html, {
       status: 200,
       headers: {
