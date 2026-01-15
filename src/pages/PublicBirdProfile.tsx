@@ -7,7 +7,9 @@ import { EggIcon } from '@/components/EggIcon';
 import { Progress } from '@/components/ui/progress';
 import { 
   Scale, Cake, Heart, Flame, Smile, Baby, Bird, 
-  Crown, Shield, Sparkles, TreePine, Award, Zap
+  Crown, Shield, Sparkles, TreePine, Award, Zap,
+  Volume2, VolumeX, Leaf, Snowflake, Sun, Globe, Star,
+  Feather, Trophy, Target
 } from 'lucide-react';
 import { differenceInMonths, differenceInYears, differenceInDays, parseISO, format } from 'date-fns';
 
@@ -41,6 +43,19 @@ interface PublicBird {
       beginner_friendly: boolean | null;
       child_friendly: boolean | null;
       temperament_summary: string | null;
+      // New collectible traits
+      origin_region: string | null;
+      strain_type: string | null;
+      foraging_ability: string | null;
+      noise_level: string | null;
+      flight_ability: string | null;
+      heat_tolerance: string | null;
+      cold_tolerance: string | null;
+      broodiness_tendency: string | null;
+      general_hardiness: string | null;
+      avg_user_rating_temperament: number | null;
+      avg_user_rating_hardiness: number | null;
+      avg_user_rating_productivity: number | null;
     } | null;
   } | null;
   bird_profile_media?: Array<{
@@ -51,6 +66,31 @@ interface PublicBird {
   farms?: {
     farm_name: string;
   } | null;
+}
+
+// Country flags for origin regions
+const ORIGIN_FLAGS: Record<string, string> = {
+  'usa': '🇺🇸', 'united states': '🇺🇸', 'america': '🇺🇸',
+  'italy': '🇮🇹', 'italian': '🇮🇹',
+  'england': '🇬🇧', 'uk': '🇬🇧', 'britain': '🇬🇧',
+  'france': '🇫🇷', 'french': '🇫🇷',
+  'germany': '🇩🇪', 'german': '🇩🇪',
+  'holland': '🇳🇱', 'netherlands': '🇳🇱', 'dutch': '🇳🇱',
+  'china': '🇨🇳', 'chinese': '🇨🇳',
+  'australia': '🇦🇺', 'australian': '🇦🇺',
+  'canada': '🇨🇦', 'canadian': '🇨🇦',
+  'asia': '🌏', 'indonesia': '🇮🇩', 'japan': '🇯🇵',
+  'india': '🇮🇳', 'africa': '🌍', 'europe': '🇪🇺',
+  'south america': '🌎', 'wales': '🏴󠁧󠁢󠁷󠁬󠁳󠁿',
+};
+
+function getOriginFlag(region: string | null): string {
+  if (!region) return '🌐';
+  const lower = region.toLowerCase();
+  for (const [key, flag] of Object.entries(ORIGIN_FLAGS)) {
+    if (lower.includes(key)) return flag;
+  }
+  return '🌐';
 }
 
 // Helper: Format age with friendly display
@@ -82,6 +122,7 @@ function getRarityBadge(conservationStatus: string | null): {
   color: string; 
   bgColor: string; 
   glow: string;
+  borderClass: string;
   icon: typeof Crown;
 } {
   switch (conservationStatus?.toLowerCase()) {
@@ -92,6 +133,7 @@ function getRarityBadge(conservationStatus: string | null): {
         color: 'text-purple-100', 
         bgColor: 'bg-gradient-to-br from-purple-600 to-purple-800',
         glow: 'shadow-lg shadow-purple-500/50',
+        borderClass: 'border-purple-400 animate-pulse',
         icon: Crown
       };
     case 'watch':
@@ -100,6 +142,7 @@ function getRarityBadge(conservationStatus: string | null): {
         color: 'text-amber-100', 
         bgColor: 'bg-gradient-to-br from-amber-500 to-amber-700',
         glow: 'shadow-lg shadow-amber-500/40',
+        borderClass: 'border-amber-400',
         icon: Sparkles
       };
     case 'recovering':
@@ -108,6 +151,7 @@ function getRarityBadge(conservationStatus: string | null): {
         color: 'text-slate-100', 
         bgColor: 'bg-gradient-to-br from-slate-400 to-slate-600',
         glow: 'shadow-md shadow-slate-400/30',
+        borderClass: 'border-slate-400',
         icon: Shield
       };
     default:
@@ -116,6 +160,7 @@ function getRarityBadge(conservationStatus: string | null): {
         color: 'text-orange-100', 
         bgColor: 'bg-gradient-to-br from-orange-400 to-orange-600',
         glow: 'shadow-md shadow-orange-400/30',
+        borderClass: 'border-orange-400',
         icon: Award
       };
   }
@@ -133,6 +178,20 @@ function getEggSizePowerLevel(eggSize: string | null): { level: number; label: s
   }
 }
 
+// Helper: Convert text rating to percentage (0-100)
+function getRatingFromText(rating: string | null): number {
+  if (!rating) return 50;
+  switch (rating.toLowerCase()) {
+    case 'excellent': case 'very high': case 'extreme': return 100;
+    case 'very good': case 'high': return 80;
+    case 'good': case 'moderate': case 'medium': return 60;
+    case 'fair': case 'average': case 'variable': return 50;
+    case 'low': case 'poor': return 30;
+    case 'none': case 'non-setters': return 10;
+    default: return 50;
+  }
+}
+
 // Helper: Check if bird has heritage (pedigree)
 function hasHeritage(damId: string | null, sireId: string | null): boolean {
   return !!(damId || sireId);
@@ -145,6 +204,12 @@ function isVerifiedHealthy(healthStatus: string | null, lastCheckDate: string | 
   
   const daysSinceCheck = differenceInDays(new Date(), parseISO(lastCheckDate));
   return daysSinceCheck <= 30;
+}
+
+// Check if bird is 1+ year old
+function isOneYearOld(hatchDate: string | null): boolean {
+  if (!hatchDate) return false;
+  return differenceInYears(new Date(), parseISO(hatchDate)) >= 1;
 }
 
 const BAND_COLORS: Record<string, string> = {
@@ -160,6 +225,37 @@ const BAND_COLORS: Record<string, string> = {
   silver: 'bg-gray-400',
   gold: 'bg-yellow-500',
 };
+
+// Stat bar component
+function StatBar({ 
+  label, 
+  value, 
+  icon: Icon, 
+  color 
+}: { 
+  label: string; 
+  value: number; 
+  icon: typeof Zap; 
+  color: string;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <Icon className={`h-3 w-3 ${color}`} />
+          <span className="text-[10px] text-white/60 uppercase tracking-wide">{label}</span>
+        </div>
+        <span className="text-[10px] font-bold text-white/80">{value}</span>
+      </div>
+      <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+        <div 
+          className={`h-full rounded-full transition-all duration-1000 ease-out ${color.replace('text-', 'bg-')}`}
+          style={{ width: `${value}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export default function PublicBirdProfile() {
   const { token } = useParams<{ token: string }>();
@@ -187,8 +283,12 @@ export default function PublicBirdProfile() {
               local_name, species_group, egg_size, eggs_per_year_estimate,
               global_breeds (
                 common_name, egg_shell_color, egg_size, conservation_status,
-                eggs_per_year_estimate, beginner_friendly, 
-                child_friendly, temperament_summary
+                eggs_per_year_estimate, beginner_friendly, child_friendly, 
+                temperament_summary, origin_region, strain_type,
+                foraging_ability, noise_level, flight_ability,
+                heat_tolerance, cold_tolerance, broodiness_tendency,
+                general_hardiness, avg_user_rating_temperament,
+                avg_user_rating_hardiness, avg_user_rating_productivity
               )
             ),
             bird_profile_media (id, storage_url, is_primary),
@@ -223,10 +323,10 @@ export default function PublicBirdProfile() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
         <div className="text-center space-y-4">
           <Bird className="h-16 w-16 text-primary mx-auto animate-bounce" />
-          <p className="text-muted-foreground">Loading bird profile...</p>
+          <p className="text-white/60">Loading bird profile...</p>
         </div>
       </div>
     );
@@ -234,12 +334,12 @@ export default function PublicBirdProfile() {
 
   if (error || !bird) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 flex items-center justify-center p-4">
-        <Card className="max-w-md w-full">
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full bg-slate-800 border-slate-700">
           <CardContent className="pt-6 text-center space-y-4">
             <span className="text-6xl">🐔</span>
-            <h1 className="text-xl font-bold text-foreground">Profile Not Available</h1>
-            <p className="text-muted-foreground">{error}</p>
+            <h1 className="text-xl font-bold text-white">Profile Not Available</h1>
+            <p className="text-white/60">{error}</p>
           </CardContent>
         </Card>
       </div>
@@ -256,6 +356,7 @@ export default function PublicBirdProfile() {
   const age = formatAge(bird.hatch_date);
   const sexInfo = getSexDisplay(bird.sex);
   const isTopProducer = (bird.eggs_total_lifetime || 0) > 200;
+  const isCenturyClub = (bird.eggs_total_lifetime || 0) >= 100;
   const bandColorClass = bird.band_color ? BAND_COLORS[bird.band_color.toLowerCase()] || 'bg-gray-400' : null;
   
   // Trading Card stats
@@ -263,8 +364,44 @@ export default function PublicBirdProfile() {
   const eggPower = getEggSizePowerLevel(eggSize);
   const hasPedigree = hasHeritage(bird.pedigree_dam_bird_id, bird.pedigree_sire_bird_id);
   const healthyVerified = isVerifiedHealthy(bird.health_status, bird.last_health_check_date);
+  const healthyOneYear = healthyVerified && isOneYearOld(bird.hatch_date);
+
+  // New collectible data
+  const globalBreed = bird.farm_breeds?.global_breeds;
+  const originRegion = globalBreed?.origin_region;
+  const originFlag = getOriginFlag(originRegion);
+  const strainType = globalBreed?.strain_type;
+  const isHeritage = strainType?.toLowerCase() === 'heritage';
+  const isOrnamental = strainType?.toLowerCase() === 'ornamental';
+  
+  // Stat ratings (0-100)
+  const productivityRating = globalBreed?.avg_user_rating_productivity 
+    ? globalBreed.avg_user_rating_productivity * 20 
+    : (eggsPerYear ? Math.min(100, (eggsPerYear / 300) * 100) : 50);
+  const hardinessRating = globalBreed?.avg_user_rating_hardiness 
+    ? globalBreed.avg_user_rating_hardiness * 20 
+    : getRatingFromText(globalBreed?.general_hardiness);
+  const temperamentRating = globalBreed?.avg_user_rating_temperament 
+    ? globalBreed.avg_user_rating_temperament * 20 
+    : 50;
+  const foragingRating = getRatingFromText(globalBreed?.foraging_ability);
+  
+  // Climate badges
+  const heatChamp = globalBreed?.heat_tolerance?.toLowerCase() === 'high' || globalBreed?.heat_tolerance?.toLowerCase() === 'extreme';
+  const frostWarrior = globalBreed?.cold_tolerance?.toLowerCase() === 'high' || globalBreed?.cold_tolerance?.toLowerCase() === 'extreme';
+  const isQuiet = globalBreed?.noise_level?.toLowerCase() === 'low';
+  const freeSpirit = globalBreed?.flight_ability?.toLowerCase() === 'high';
+  const broodyQueen = globalBreed?.broodiness_tendency?.toLowerCase() === 'very high' || globalBreed?.broodiness_tendency?.toLowerCase() === 'high';
 
   const RarityIcon = rarityInfo.icon;
+
+  // Determine card border style based on rarity/strain
+  const isLegendary = conservationStatus?.toLowerCase() === 'threatened' || conservationStatus?.toLowerCase() === 'critical';
+  const cardBorderClass = isLegendary 
+    ? 'border-2 border-purple-400/50 animate-pulse' 
+    : isHeritage 
+      ? 'border-2 border-amber-600/50' 
+      : 'border-2 border-white/10';
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 py-6 px-4">
@@ -272,14 +409,29 @@ export default function PublicBirdProfile() {
         {/* Trading Card */}
         <div className="relative">
           {/* Card Glow Effect based on Rarity */}
-          <div className={`absolute -inset-1 ${rarityInfo.bgColor} rounded-2xl blur-sm opacity-50`} />
+          <div className={`absolute -inset-1 ${rarityInfo.bgColor} rounded-2xl blur-sm opacity-50 ${isLegendary ? 'animate-pulse' : ''}`} />
           
-          <Card className="relative shadow-2xl overflow-hidden border-2 border-white/10 bg-gradient-to-br from-slate-800 to-slate-900">
+          {/* Heritage vintage texture overlay */}
+          {isHeritage && (
+            <div className="absolute -inset-1 bg-gradient-to-br from-amber-900/20 via-transparent to-amber-900/20 rounded-2xl pointer-events-none z-10" />
+          )}
+          
+          <Card className={`relative shadow-2xl overflow-hidden ${cardBorderClass} bg-gradient-to-br from-slate-800 to-slate-900`}>
             {/* Band Color Ribbon */}
             {bandColorClass && (
               <div className="absolute top-0 left-0 z-20">
                 <div className={`w-16 h-16 ${bandColorClass} opacity-90`} 
                      style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }} />
+              </div>
+            )}
+
+            {/* Origin Flag - Top Left (below band) */}
+            {originRegion && (
+              <div className="absolute top-3 left-20 z-20">
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-800/80 backdrop-blur-sm border border-white/10">
+                  <span className="text-sm">{originFlag}</span>
+                  <span className="text-[10px] text-white/60 max-w-[60px] truncate">{originRegion}</span>
+                </div>
               </div>
             )}
 
@@ -292,6 +444,24 @@ export default function PublicBirdProfile() {
                 </span>
               </div>
             </div>
+
+            {/* Heritage/Ornamental Badge - Below Rarity */}
+            {(isHeritage || isOrnamental) && (
+              <div className="absolute top-12 right-3 z-20">
+                <div className={`flex items-center gap-1 px-2 py-1 rounded-full ${
+                  isHeritage ? 'bg-amber-900/80 border border-amber-600/50' : 'bg-pink-900/80 border border-pink-500/50'
+                }`}>
+                  {isHeritage ? (
+                    <Feather className="h-3 w-3 text-amber-400" />
+                  ) : (
+                    <Star className="h-3 w-3 text-pink-400" />
+                  )}
+                  <span className={`text-[10px] font-bold ${isHeritage ? 'text-amber-300' : 'text-pink-300'}`}>
+                    {strainType}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Photo Section */}
             <div className="relative aspect-[4/3] bg-muted">
@@ -336,8 +506,43 @@ export default function PublicBirdProfile() {
               </div>
             </div>
 
+            {/* Stats Grid - Pokémon Style */}
+            <div className="bg-gradient-to-r from-slate-800 via-slate-800/90 to-slate-800 border-y border-white/5 p-4 space-y-2">
+              <div className="flex items-center gap-2 mb-3">
+                <Target className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-bold text-white/90 uppercase tracking-wide">Stats</h3>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                <StatBar 
+                  label="Productivity" 
+                  value={Math.round(productivityRating)} 
+                  icon={Zap} 
+                  color="text-amber-400" 
+                />
+                <StatBar 
+                  label="Hardiness" 
+                  value={Math.round(hardinessRating)} 
+                  icon={Shield} 
+                  color="text-emerald-400" 
+                />
+                <StatBar 
+                  label="Temperament" 
+                  value={Math.round(temperamentRating)} 
+                  icon={Heart} 
+                  color="text-pink-400" 
+                />
+                <StatBar 
+                  label="Foraging" 
+                  value={Math.round(foragingRating)} 
+                  icon={Leaf} 
+                  color="text-green-400" 
+                />
+              </div>
+            </div>
+
             {/* Egg Production Section */}
-            <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-y border-white/5 p-4">
+            <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-b border-white/5 p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Zap className="h-4 w-4 text-amber-400" />
                 <h3 className="text-sm font-bold text-white/90 uppercase tracking-wide">Egg Production</h3>
@@ -366,13 +571,9 @@ export default function PublicBirdProfile() {
                     <span className="text-xs text-white/50">Power Level</span>
                     <span className="text-xs font-bold text-amber-400">{eggPower.label}</span>
                   </div>
-                  <div className="relative">
-                    <Progress 
-                      value={eggPower.level} 
-                      className="h-3 bg-slate-700"
-                    />
+                  <div className="relative h-3 bg-slate-700 rounded-full overflow-hidden">
                     <div 
-                      className="absolute inset-0 bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
+                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
                       style={{ width: `${eggPower.level}%` }}
                     />
                   </div>
@@ -419,8 +620,78 @@ export default function PublicBirdProfile() {
               </div>
             </div>
 
-            {/* Traits Badges */}
+            {/* Special Badges Section */}
             <CardContent className="pt-3 pb-4 space-y-3">
+              {/* Achievement Badges Row */}
+              <div className="flex flex-wrap gap-2">
+                {/* Century Club */}
+                {isCenturyClub && (
+                  <Badge className="bg-gradient-to-r from-yellow-500 to-amber-500 text-white gap-1 shadow-lg shadow-yellow-500/30">
+                    <Trophy className="h-3 w-3" /> Century Club
+                  </Badge>
+                )}
+                
+                {/* Top Producer */}
+                {isTopProducer && (
+                  <Badge className="bg-gradient-to-r from-orange-500 to-red-500 text-white gap-1 shadow-lg shadow-orange-500/30">
+                    <Flame className="h-3 w-3" /> Top Producer
+                  </Badge>
+                )}
+
+                {/* 1 Year Healthy */}
+                {healthyOneYear && (
+                  <Badge className="bg-gradient-to-r from-green-500 to-emerald-500 text-white gap-1 shadow-lg shadow-green-500/30">
+                    <Heart className="h-3 w-3" /> 1 Year Healthy
+                  </Badge>
+                )}
+
+                {/* First Egg - show if has laid any */}
+                {bird.eggs_total_lifetime && bird.eggs_total_lifetime > 0 && !isCenturyClub && (
+                  <Badge className="bg-slate-700 text-white/80 gap-1 border border-slate-600">
+                    🥚 First Egg
+                  </Badge>
+                )}
+              </div>
+
+              {/* Climate & Trait Badges */}
+              <div className="flex flex-wrap gap-2">
+                {/* Heat Champ */}
+                {heatChamp && (
+                  <Badge className="bg-gradient-to-r from-red-500/20 to-orange-500/20 text-orange-300 gap-1 border border-orange-500/30">
+                    <Sun className="h-3 w-3" /> Heat Champ
+                  </Badge>
+                )}
+
+                {/* Frost Warrior */}
+                {frostWarrior && (
+                  <Badge className="bg-gradient-to-r from-cyan-500/20 to-blue-500/20 text-cyan-300 gap-1 border border-cyan-500/30">
+                    <Snowflake className="h-3 w-3" /> Frost Warrior
+                  </Badge>
+                )}
+
+                {/* Quiet Neighbor */}
+                {isQuiet && (
+                  <Badge className="bg-slate-700/50 text-slate-300 gap-1 border border-slate-600">
+                    <VolumeX className="h-3 w-3" /> Quiet Neighbor
+                  </Badge>
+                )}
+
+                {/* Free Spirit */}
+                {freeSpirit && (
+                  <Badge className="bg-gradient-to-r from-sky-500/20 to-indigo-500/20 text-sky-300 gap-1 border border-sky-500/30">
+                    <Feather className="h-3 w-3" /> Free Spirit
+                  </Badge>
+                )}
+
+                {/* Broody Queen */}
+                {broodyQueen && (
+                  <Badge className="bg-gradient-to-r from-pink-500/20 to-purple-500/20 text-pink-300 gap-1 border border-pink-500/30">
+                    🪺 Broody Queen
+                  </Badge>
+                )}
+              </div>
+
+              {/* Core Info Badges */}
               <div className="flex flex-wrap gap-2">
                 {/* Sex Badge */}
                 <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-700/50 border border-slate-600`}>
@@ -440,12 +711,6 @@ export default function PublicBirdProfile() {
                 {bird.is_layer && (
                   <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     🥚 Active Layer
-                  </Badge>
-                )}
-                
-                {isTopProducer && (
-                  <Badge className="bg-gradient-to-r from-orange-500 to-red-500 text-white gap-1 shadow-lg shadow-orange-500/30">
-                    <Flame className="h-3 w-3" /> Top Producer
                   </Badge>
                 )}
                 
