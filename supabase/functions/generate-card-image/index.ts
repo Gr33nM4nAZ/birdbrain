@@ -97,6 +97,11 @@ function getSexLabel(sex: string): { symbol: string; label: string } {
   }
 }
 
+// Helper: Check if male
+function isMaleBird(sex: string): boolean {
+  return sex?.toLowerCase() === 'male' || sex?.toLowerCase() === 'm'
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
@@ -169,13 +174,31 @@ serve(async (req) => {
     const eggsPerYear = globalBreed?.eggs_per_year_estimate || farmBreed?.eggs_per_year_estimate || 0
     const age = formatAge(bird.hatch_date)
     const sexInfo = getSexLabel(bird.sex)
+    const isMale = isMaleBird(bird.sex)
     const rarityInfo = getRarityInfo(conservationStatus)
     const eggPower = getEggPower(eggSize)
     const hasPedigree = !!(bird.pedigree_dam_bird_id || bird.pedigree_sire_bird_id)
     const isHealthy = bird.health_status?.toLowerCase() === 'healthy'
     const totalEggs = bird.eggs_total_lifetime || 0
-    const isTopProducer = totalEggs > 200
-    const isCenturyClub = totalEggs >= 100
+    
+    // For male birds, fetch offspring count
+    let offspringCount = 0
+    if (isMale) {
+      const { count } = await supabase
+        .from('farm_birds')
+        .select('*', { count: 'exact', head: true })
+        .eq('pedigree_sire_bird_id', bird.id)
+      offspringCount = count || 0
+    }
+    
+    // Female-specific badges
+    const isTopProducer = !isMale && totalEggs > 200
+    const isCenturyClub = !isMale && totalEggs >= 100
+    
+    // Male-specific badges
+    const isProlificSire = isMale && offspringCount >= 10
+    const isLineageFounder = isMale && offspringCount >= 5
+    const isVerifiedSire = isMale && offspringCount > 0
 
     // New collectible traits
     const originRegion = globalBreed?.origin_region || null
@@ -184,10 +207,12 @@ serve(async (req) => {
     const isHeritage = strainType?.toLowerCase() === 'heritage'
     const isLegendary = conservationStatus?.toLowerCase() === 'threatened' || conservationStatus?.toLowerCase() === 'critical'
     
-    // Stat ratings
-    const productivityRating = globalBreed?.avg_user_rating_productivity 
-      ? globalBreed.avg_user_rating_productivity * 20 
-      : (eggsPerYear ? Math.min(100, (eggsPerYear / 300) * 100) : 50)
+    // Stat ratings - different for male vs female
+    const productivityOrOffspringRating = isMale
+      ? Math.min(100, offspringCount * 10) // 10 offspring = 100%
+      : globalBreed?.avg_user_rating_productivity 
+        ? globalBreed.avg_user_rating_productivity * 20 
+        : (eggsPerYear ? Math.min(100, (eggsPerYear / 300) * 100) : 50)
     const hardinessRating = globalBreed?.avg_user_rating_hardiness 
       ? globalBreed.avg_user_rating_hardiness * 20 
       : getRatingFromText(globalBreed?.general_hardiness)
@@ -202,8 +227,9 @@ serve(async (req) => {
     const isQuiet = globalBreed?.noise_level?.toLowerCase() === 'low'
     const beginnerFriendly = globalBreed?.beginner_friendly === true
     const childFriendly = globalBreed?.child_friendly === true
+    const broodyQueen = !isMale && (globalBreed?.broodiness_tendency?.toLowerCase() === 'very high' || globalBreed?.broodiness_tendency?.toLowerCase() === 'high')
 
-    console.log(`Generating card for: ${birdName} (${breedName}) from ${farmName}`)
+    console.log(`Generating card for: ${birdName} (${breedName}) from ${farmName}, ${isMale ? 'Male' : 'Female'}`)
 
     // Generate the card using Lovable AI (Gemini image generation)
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")
@@ -215,35 +241,55 @@ serve(async (req) => {
         birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
         totalEggs, age, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
         photoUrl, originFlag, originRegion, strainType, isHeritage, isLegendary,
-        productivityRating, hardinessRating, temperamentRating, foragingRating,
-        heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly
+        productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
+        heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
+        isMale, offspringCount, isProlificSire, isLineageFounder, isVerifiedSire, broodyQueen
       })
     }
 
     // Use AI to generate a trading card image
     const badges = []
+    // Male badges
+    if (isProlificSire) badges.push('👑 Prolific Sire')
+    if (isLineageFounder && !isProlificSire) badges.push('🌳 Lineage Founder')
+    if (isVerifiedSire && !isLineageFounder) badges.push('🦚 Stud Status')
+    // Female badges
     if (isCenturyClub) badges.push('🏆 Century Club')
     if (isTopProducer) badges.push('🔥 Top Producer')
+    if (broodyQueen) badges.push('🪺 Broody Queen')
+    // Universal badges
     if (heatChamp) badges.push('☀️ Heat Champ')
     if (frostWarrior) badges.push('❄️ Frost Warrior')
     if (isQuiet) badges.push('🔇 Quiet Neighbor')
     if (beginnerFriendly) badges.push('😊 Beginner Friendly')
     if (childFriendly) badges.push('👶 Child Friendly')
 
-    const prompt = `Create a sleek trading card image for a bird named "${birdName}".
+    const statsSection = isMale 
+      ? `STATS (0-100 bars):
+- 🧬 Offspring: ${Math.round(productivityOrOffspringRating)} (${offspringCount} sired)
+- 🛡️ Hardiness: ${Math.round(hardinessRating)}
+- 💜 Temperament: ${Math.round(temperamentRating)}
+- 🌿 Foraging: ${Math.round(foragingRating)}
+
+BREEDING STATS: ${offspringCount} offspring sired
+Stud Level: ${offspringCount >= 10 ? 'ELITE' : offspringCount >= 5 ? 'PROVEN' : offspringCount > 0 ? 'ACTIVE' : 'NEW'}`
+      : `STATS (0-100 bars):
+- ⚡ Productivity: ${Math.round(productivityOrOffspringRating)}
+- 🛡️ Hardiness: ${Math.round(hardinessRating)}
+- 💜 Temperament: ${Math.round(temperamentRating)}
+- 🌿 Foraging: ${Math.round(foragingRating)}
+
+EGG STATS: ${totalEggs} eggs total, Power Level: ${eggPower.label}`
+
+    const prompt = `Create a sleek trading card image for a ${isMale ? 'male' : 'female'} bird named "${birdName}".
 Breed: ${breedName}
 Farm: ${farmName}
 Origin: ${originFlag} ${originRegion || 'Unknown'}
 Strain: ${strainType || 'Standard'}
 Rarity: ${rarityInfo.label} (color: ${rarityInfo.color})
 
-STATS (0-100 bars):
-- ⚡ Productivity: ${Math.round(productivityRating)}
-- 🛡️ Hardiness: ${Math.round(hardinessRating)}
-- 💜 Temperament: ${Math.round(temperamentRating)}
-- 🌿 Foraging: ${Math.round(foragingRating)}
+${statsSection}
 
-EGG STATS: ${totalEggs} eggs total, Power Level: ${eggPower.label}
 Sex: ${sexInfo.symbol} ${sexInfo.label}
 ${age ? `Age: ${age}` : ''}
 ${hasPedigree ? '🌳 Has Pedigree lineage' : ''}
@@ -255,6 +301,7 @@ Style: Modern trading card with dark gradient background (slate-900), ${isLegend
 The card should be 1200x630 pixels (social media preview size).
 Include the bird name prominently, breed name below it.
 Add stat bars on the right side with colored progress bars.
+${isMale ? 'Use blue/cyan color scheme for male stats. Show "Offspring" instead of "Productivity".' : 'Use amber/orange color scheme for female stats. Show egg production stats.'}
 ${rarityInfo.label} badge at top right with color ${rarityInfo.color}.
 ${originRegion ? `Origin flag ${originFlag} at top left.` : ''}
 ${strainType ? `"${strainType}" badge below rarity badge.` : ''}
@@ -309,8 +356,9 @@ Ultra high resolution, professional trading card design, collectible feel.`
       birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
       totalEggs, age, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
       photoUrl, originFlag, originRegion, strainType, isHeritage, isLegendary,
-      productivityRating, hardinessRating, temperamentRating, foragingRating,
-      heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly
+      productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
+      heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
+      isMale, offspringCount, isProlificSire, isLineageFounder, isVerifiedSire, broodyQueen
     })
 
   } catch (error: unknown) {
@@ -342,7 +390,7 @@ interface CardData {
   strainType: string | null
   isHeritage: boolean
   isLegendary: boolean
-  productivityRating: number
+  productivityOrOffspringRating: number
   hardinessRating: number
   temperamentRating: number
   foragingRating: number
@@ -351,6 +399,13 @@ interface CardData {
   isQuiet: boolean
   beginnerFriendly: boolean
   childFriendly: boolean
+  // Sex-specific
+  isMale: boolean
+  offspringCount: number
+  isProlificSire: boolean
+  isLineageFounder: boolean
+  isVerifiedSire: boolean
+  broodyQueen: boolean
 }
 
 function generateSvgCard(data: CardData): Response {
@@ -358,14 +413,22 @@ function generateSvgCard(data: CardData): Response {
     birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
     totalEggs, age, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
     originFlag, originRegion, strainType, isHeritage, isLegendary,
-    productivityRating, hardinessRating, temperamentRating, foragingRating,
-    heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly
+    productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
+    heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
+    isMale, offspringCount, isProlificSire, isLineageFounder, isVerifiedSire, broodyQueen
   } = data
 
-  // Collect badges
+  // Collect badges - sex-specific
   const badges: string[] = []
+  // Male badges
+  if (isProlificSire) badges.push('👑 Prolific')
+  if (isLineageFounder && !isProlificSire) badges.push('🌳 Founder')
+  if (isVerifiedSire && !isLineageFounder) badges.push('🦚 Stud')
+  // Female badges
   if (isCenturyClub) badges.push('🏆 Century')
   if (isTopProducer) badges.push('🔥 Top Producer')
+  if (broodyQueen) badges.push('🪺 Broody')
+  // Universal badges
   if (heatChamp) badges.push('☀️ Heat')
   if (frostWarrior) badges.push('❄️ Frost')
   if (isQuiet) badges.push('🔇 Quiet')
@@ -453,11 +516,11 @@ function generateSvgCard(data: CardData): Response {
   <rect x="460" y="40" width="530" height="150" rx="16" ry="16" fill="url(#statsBg)" stroke="rgba(100,116,139,0.3)" stroke-width="1"/>
   <text x="490" y="70" font-size="12" font-weight="bold" fill="#22d3ee" font-family="system-ui">🎯 STATS</text>
   
-  <!-- Productivity Bar -->
-  <text x="490" y="95" font-size="10" fill="#94a3b8" font-family="system-ui">⚡ Productivity</text>
-  <text x="710" y="95" font-size="10" font-weight="bold" fill="white" text-anchor="end" font-family="system-ui">${Math.round(productivityRating)}</text>
+  <!-- First Stat Bar (Productivity/Offspring) -->
+  <text x="490" y="95" font-size="10" fill="#94a3b8" font-family="system-ui">${isMale ? '🧬 Offspring' : '⚡ Productivity'}</text>
+  <text x="710" y="95" font-size="10" font-weight="bold" fill="white" text-anchor="end" font-family="system-ui">${Math.round(productivityOrOffspringRating)}</text>
   <rect x="490" y="100" width="220" height="8" rx="4" fill="#475569"/>
-  <rect x="490" y="100" width="${Math.round(productivityRating * 2.2)}" height="8" rx="4" fill="#fbbf24"/>
+  <rect x="490" y="100" width="${Math.round(productivityOrOffspringRating * 2.2)}" height="8" rx="4" fill="${isMale ? '#38bdf8' : '#fbbf24'}"/>
   
   <!-- Hardiness Bar -->
   <text x="490" y="125" font-size="10" fill="#94a3b8" font-family="system-ui">🛡️ Hardiness</text>
@@ -477,7 +540,25 @@ function generateSvgCard(data: CardData): Response {
   <rect x="730" y="130" width="220" height="8" rx="4" fill="#475569"/>
   <rect x="730" y="130" width="${Math.round(foragingRating * 2.2)}" height="8" rx="4" fill="#4ade80"/>
   
-  <!-- Egg Production Section -->
+  <!-- Production/Breeding Section - Different for male vs female -->
+  ${isMale ? `
+  <!-- Male: Breeding Stats -->
+  <rect x="460" y="200" width="530" height="100" rx="16" ry="16" fill="rgba(56,189,248,0.1)" stroke="rgba(56,189,248,0.3)" stroke-width="1"/>
+  <text x="490" y="230" font-size="12" font-weight="bold" fill="#38bdf8" font-family="system-ui">🧬 BREEDING STATS</text>
+  
+  <!-- DNA icon and count -->
+  <circle cx="510" cy="265" r="25" fill="rgba(56,189,248,0.2)" stroke="rgba(56,189,248,0.5)" stroke-width="2"/>
+  <text x="510" y="272" font-size="20" text-anchor="middle">🧬</text>
+  <text x="550" y="260" font-size="28" font-weight="bold" fill="white" font-family="system-ui">${offspringCount}</text>
+  <text x="550" y="280" font-size="11" fill="#94a3b8" font-family="system-ui">Offspring Sired</text>
+  
+  <!-- Stud level -->
+  <text x="950" y="235" font-size="11" fill="#94a3b8" text-anchor="end" font-family="system-ui">Stud Level</text>
+  <text x="950" y="265" font-size="22" font-weight="bold" fill="#38bdf8" text-anchor="end" font-family="system-ui">${offspringCount >= 10 ? 'ELITE' : offspringCount >= 5 ? 'PROVEN' : offspringCount > 0 ? 'ACTIVE' : 'NEW'}</text>
+  <rect x="820" y="275" width="130" height="10" rx="5" fill="#475569"/>
+  <rect x="820" y="275" width="${Math.min(130, Math.round(offspringCount * 13))}" height="10" rx="5" fill="#38bdf8"/>
+  ` : `
+  <!-- Female: Egg Production -->
   <rect x="460" y="200" width="530" height="100" rx="16" ry="16" fill="url(#eggBg)" stroke="rgba(245,158,11,0.3)" stroke-width="1"/>
   <text x="490" y="230" font-size="12" font-weight="bold" fill="#fbbf24" font-family="system-ui">⚡ EGG PRODUCTION</text>
   
@@ -491,6 +572,7 @@ function generateSvgCard(data: CardData): Response {
   <text x="950" y="265" font-size="22" font-weight="bold" fill="#fbbf24" text-anchor="end" font-family="system-ui">${eggPower.label}</text>
   <rect x="820" y="275" width="130" height="10" rx="5" fill="#475569"/>
   <rect x="820" y="275" width="${Math.round(eggPower.level * 1.3)}" height="10" rx="5" fill="#f59e0b"/>
+  `}
   
   <!-- Attributes row -->
   <rect x="460" y="310" width="168" height="80" rx="12" ry="12" fill="${hasPedigree ? '#059669' : '#475569'}"/>
