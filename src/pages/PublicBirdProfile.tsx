@@ -449,16 +449,6 @@ export default function PublicBirdProfile() {
               </div>
             )}
 
-            {/* Origin Flag - Top Left (below band) */}
-            {originRegion && (
-              <div className="absolute top-3 left-20 z-20">
-                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-800/80 backdrop-blur-sm border border-white/10">
-                  <span className="text-sm">{originFlag}</span>
-                  <span className="text-[10px] text-white/60 max-w-[60px] truncate">{originRegion}</span>
-                </div>
-              </div>
-            )}
-
             {/* Rarity Badge - Top Right */}
             <div className="absolute top-3 right-3 z-20">
               <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full ${rarityInfo.bgColor} ${rarityInfo.glow}`}>
@@ -823,7 +813,13 @@ export default function PublicBirdProfile() {
                 {bird.current_weight_kg && (
                   <div className="flex items-center gap-2 text-white/70">
                     <Scale className="h-4 w-4 text-white/40" />
-                    <span className="text-sm">{bird.current_weight_kg} kg</span>
+                    <span className="text-sm">{(bird.current_weight_kg * 2.205).toFixed(1)} lbs</span>
+                  </div>
+                )}
+                {originRegion && (
+                  <div className="flex items-center gap-2 text-white/70 col-span-2">
+                    <span className="text-base">{originFlag}</span>
+                    <span className="text-sm">{originRegion}</span>
                   </div>
                 )}
               </div>
