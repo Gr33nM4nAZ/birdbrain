@@ -29,6 +29,7 @@ interface PublicBird {
   last_health_check_date: string | null;
   pedigree_dam_bird_id: string | null;
   pedigree_sire_bird_id: string | null;
+  offspring_count?: number; // For male birds - count of offspring sired
   farm_breeds?: {
     local_name: string | null;
     species_group: string | null;
@@ -305,7 +306,18 @@ export default function PublicBirdProfile() {
           return;
         }
 
-        setBird(data as PublicBird);
+        // For male birds, fetch offspring count
+        let offspringCount = 0;
+        const isMale = data.sex?.toLowerCase() === 'male' || data.sex?.toLowerCase() === 'm';
+        if (isMale) {
+          const { count } = await supabase
+            .from('farm_birds')
+            .select('*', { count: 'exact', head: true })
+            .eq('pedigree_sire_bird_id', data.id);
+          offspringCount = count || 0;
+        }
+
+        setBird({ ...data, offspring_count: offspringCount } as PublicBird);
         
         const displayName = data.display_name || data.leg_band_id || 'Bird Profile';
         document.title = `${displayName} | BirdBrain Farm Hub`;
@@ -355,8 +367,18 @@ export default function PublicBirdProfile() {
   const eggsPerYear = bird.farm_breeds?.global_breeds?.eggs_per_year_estimate || bird.farm_breeds?.eggs_per_year_estimate;
   const age = formatAge(bird.hatch_date);
   const sexInfo = getSexDisplay(bird.sex);
-  const isTopProducer = (bird.eggs_total_lifetime || 0) > 200;
-  const isCenturyClub = (bird.eggs_total_lifetime || 0) >= 100;
+  const isMale = bird.sex?.toLowerCase() === 'male' || bird.sex?.toLowerCase() === 'm';
+  const offspringCount = bird.offspring_count || 0;
+  
+  // Female-specific badges
+  const isTopProducer = !isMale && (bird.eggs_total_lifetime || 0) > 200;
+  const isCenturyClub = !isMale && (bird.eggs_total_lifetime || 0) >= 100;
+  
+  // Male-specific badges
+  const isProlificSire = isMale && offspringCount >= 10;
+  const isLineageFounder = isMale && offspringCount >= 5;
+  const isVerifiedSire = isMale && offspringCount > 0;
+  
   const bandColorClass = bird.band_color ? BAND_COLORS[bird.band_color.toLowerCase()] || 'bg-gray-400' : null;
   
   // Trading Card stats
@@ -374,10 +396,12 @@ export default function PublicBirdProfile() {
   const isHeritage = strainType?.toLowerCase() === 'heritage';
   const isOrnamental = strainType?.toLowerCase() === 'ornamental';
   
-  // Stat ratings (0-100)
-  const productivityRating = globalBreed?.avg_user_rating_productivity 
-    ? globalBreed.avg_user_rating_productivity * 20 
-    : (eggsPerYear ? Math.min(100, (eggsPerYear / 300) * 100) : 50);
+  // Stat ratings (0-100) - different for male vs female
+  const productivityOrOffspringRating = isMale
+    ? Math.min(100, offspringCount * 10) // 10 offspring = 100%
+    : globalBreed?.avg_user_rating_productivity 
+      ? globalBreed.avg_user_rating_productivity * 20 
+      : (eggsPerYear ? Math.min(100, (eggsPerYear / 300) * 100) : 50);
   const hardinessRating = globalBreed?.avg_user_rating_hardiness 
     ? globalBreed.avg_user_rating_hardiness * 20 
     : getRatingFromText(globalBreed?.general_hardiness);
@@ -391,7 +415,7 @@ export default function PublicBirdProfile() {
   const frostWarrior = globalBreed?.cold_tolerance?.toLowerCase() === 'high' || globalBreed?.cold_tolerance?.toLowerCase() === 'extreme';
   const isQuiet = globalBreed?.noise_level?.toLowerCase() === 'low';
   const freeSpirit = globalBreed?.flight_ability?.toLowerCase() === 'high';
-  const broodyQueen = globalBreed?.broodiness_tendency?.toLowerCase() === 'very high' || globalBreed?.broodiness_tendency?.toLowerCase() === 'high';
+  const broodyQueen = !isMale && (globalBreed?.broodiness_tendency?.toLowerCase() === 'very high' || globalBreed?.broodiness_tendency?.toLowerCase() === 'high');
 
   const RarityIcon = rarityInfo.icon;
 
@@ -515,10 +539,10 @@ export default function PublicBirdProfile() {
               
               <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                 <StatBar 
-                  label="Productivity" 
-                  value={Math.round(productivityRating)} 
-                  icon={Zap} 
-                  color="text-amber-400" 
+                  label={isMale ? "Offspring" : "Productivity"} 
+                  value={Math.round(productivityOrOffspringRating)} 
+                  icon={isMale ? Baby : Zap} 
+                  color={isMale ? "text-blue-400" : "text-amber-400"} 
                 />
                 <StatBar 
                   label="Hardiness" 
@@ -541,56 +565,99 @@ export default function PublicBirdProfile() {
               </div>
             </div>
 
-            {/* Egg Production Section */}
-            <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-b border-white/5 p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <Zap className="h-4 w-4 text-amber-400" />
-                <h3 className="text-sm font-bold text-white/90 uppercase tracking-wide">Egg Production</h3>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4">
-                {/* Egg Color & Count */}
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <EggIcon color={eggColor} size="lg" />
-                    <div className="absolute -bottom-1 -right-1 bg-slate-800 rounded-full px-1.5 py-0.5">
-                      <span className="text-[10px] font-bold text-amber-400">
-                        {bird.eggs_total_lifetime || 0}
-                      </span>
+            {/* Egg Production / Breeding Section - Different for male vs female */}
+            {isMale ? (
+              /* Male: Breeding Stats */
+              <div className="bg-gradient-to-r from-blue-500/10 via-cyan-500/10 to-blue-500/10 border-b border-white/5 p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Baby className="h-4 w-4 text-blue-400" />
+                  <h3 className="text-sm font-bold text-white/90 uppercase tracking-wide">Breeding Stats</h3>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Offspring Count */}
+                  <div className="flex items-center gap-3">
+                    <div className="relative w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/30">
+                      <span className="text-2xl">🧬</span>
+                    </div>
+                    <div>
+                      <p className="text-white font-bold text-lg">{offspringCount}</p>
+                      <p className="text-white/50 text-xs">Offspring Sired</p>
                     </div>
                   </div>
-                  <div>
-                    <p className="text-white font-bold text-lg">{bird.eggs_total_lifetime || 0}</p>
-                    <p className="text-white/50 text-xs">Total Eggs</p>
-                  </div>
-                </div>
 
-                {/* Egg Size Power Level */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs text-white/50">Power Level</span>
-                    <span className="text-xs font-bold text-amber-400">{eggPower.label}</span>
+                  {/* Stud Rating */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs text-white/50">Stud Level</span>
+                      <span className="text-xs font-bold text-blue-400">
+                        {offspringCount >= 10 ? 'ELITE' : offspringCount >= 5 ? 'PROVEN' : offspringCount > 0 ? 'ACTIVE' : 'NEW'}
+                      </span>
+                    </div>
+                    <div className="relative h-3 bg-slate-700 rounded-full overflow-hidden">
+                      <div 
+                        className="absolute inset-y-0 left-0 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full transition-all duration-500"
+                        style={{ width: `${Math.min(100, offspringCount * 10)}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-white/40 mt-1">
+                      {offspringCount >= 10 ? 'Top breeder!' : offspringCount >= 5 ? 'Proven genetics' : 'Building lineage'}
+                    </p>
                   </div>
-                  <div className="relative h-3 bg-slate-700 rounded-full overflow-hidden">
-                    <div 
-                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
-                      style={{ width: `${eggPower.level}%` }}
-                    />
-                  </div>
-                  {eggsPerYear && (
-                    <p className="text-[10px] text-white/40 mt-1">~{eggsPerYear} eggs/year potential</p>
-                  )}
                 </div>
               </div>
-
-              {/* Egg Color Display */}
-              {eggColor && (
-                <div className="mt-3 flex items-center gap-2">
-                  <EggIcon color={eggColor} size="sm" />
-                  <span className="text-xs text-white/60">Lays {eggColor} eggs</span>
+            ) : (
+              /* Female: Egg Production */
+              <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-b border-white/5 p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Zap className="h-4 w-4 text-amber-400" />
+                  <h3 className="text-sm font-bold text-white/90 uppercase tracking-wide">Egg Production</h3>
                 </div>
-              )}
-            </div>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Egg Color & Count */}
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <EggIcon color={eggColor} size="lg" />
+                      <div className="absolute -bottom-1 -right-1 bg-slate-800 rounded-full px-1.5 py-0.5">
+                        <span className="text-[10px] font-bold text-amber-400">
+                          {bird.eggs_total_lifetime || 0}
+                        </span>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-white font-bold text-lg">{bird.eggs_total_lifetime || 0}</p>
+                      <p className="text-white/50 text-xs">Total Eggs</p>
+                    </div>
+                  </div>
+
+                  {/* Egg Size Power Level */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs text-white/50">Power Level</span>
+                      <span className="text-xs font-bold text-amber-400">{eggPower.label}</span>
+                    </div>
+                    <div className="relative h-3 bg-slate-700 rounded-full overflow-hidden">
+                      <div 
+                        className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
+                        style={{ width: `${eggPower.level}%` }}
+                      />
+                    </div>
+                    {eggsPerYear && (
+                      <p className="text-[10px] text-white/40 mt-1">~{eggsPerYear} eggs/year potential</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Egg Color Display */}
+                {eggColor && (
+                  <div className="mt-3 flex items-center gap-2">
+                    <EggIcon color={eggColor} size="sm" />
+                    <span className="text-xs text-white/60">Lays {eggColor} eggs</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Attributes Grid */}
             <div className="grid grid-cols-3 gap-2 p-4 bg-slate-800/50">
@@ -624,29 +691,47 @@ export default function PublicBirdProfile() {
             <CardContent className="pt-3 pb-4 space-y-3">
               {/* Achievement Badges Row */}
               <div className="flex flex-wrap gap-2">
-                {/* Century Club */}
+                {/* Male-specific badges */}
+                {isProlificSire && (
+                  <Badge className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white gap-1 shadow-lg shadow-blue-500/30">
+                    👑 Prolific Sire
+                  </Badge>
+                )}
+                
+                {isLineageFounder && !isProlificSire && (
+                  <Badge className="bg-gradient-to-r from-cyan-500 to-teal-500 text-white gap-1 shadow-lg shadow-cyan-500/30">
+                    🌳 Lineage Founder
+                  </Badge>
+                )}
+
+                {isVerifiedSire && !isLineageFounder && (
+                  <Badge className="bg-gradient-to-r from-blue-600 to-blue-700 text-white gap-1 shadow-lg shadow-blue-500/20">
+                    🦚 Stud Status
+                  </Badge>
+                )}
+
+                {/* Female-specific badges */}
                 {isCenturyClub && (
                   <Badge className="bg-gradient-to-r from-yellow-500 to-amber-500 text-white gap-1 shadow-lg shadow-yellow-500/30">
                     <Trophy className="h-3 w-3" /> Century Club
                   </Badge>
                 )}
                 
-                {/* Top Producer */}
                 {isTopProducer && (
                   <Badge className="bg-gradient-to-r from-orange-500 to-red-500 text-white gap-1 shadow-lg shadow-orange-500/30">
                     <Flame className="h-3 w-3" /> Top Producer
                   </Badge>
                 )}
 
-                {/* 1 Year Healthy */}
+                {/* 1 Year Healthy - both sexes */}
                 {healthyOneYear && (
                   <Badge className="bg-gradient-to-r from-green-500 to-emerald-500 text-white gap-1 shadow-lg shadow-green-500/30">
                     <Heart className="h-3 w-3" /> 1 Year Healthy
                   </Badge>
                 )}
 
-                {/* First Egg - show if has laid any */}
-                {bird.eggs_total_lifetime && bird.eggs_total_lifetime > 0 && !isCenturyClub && (
+                {/* First Egg - female only */}
+                {!isMale && bird.eggs_total_lifetime && bird.eggs_total_lifetime > 0 && !isCenturyClub && (
                   <Badge className="bg-slate-700 text-white/80 gap-1 border border-slate-600">
                     🥚 First Egg
                   </Badge>
@@ -707,8 +792,8 @@ export default function PublicBirdProfile() {
                   </div>
                 )}
 
-                {/* Layer Badge */}
-                {bird.is_layer && (
+                {/* Layer Badge - female only */}
+                {!isMale && bird.is_layer && (
                   <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     🥚 Active Layer
                   </Badge>
