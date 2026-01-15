@@ -173,6 +173,7 @@ serve(async (req) => {
     const conservationStatus = globalBreed?.conservation_status
     const eggsPerYear = globalBreed?.eggs_per_year_estimate || farmBreed?.eggs_per_year_estimate || 0
     const age = formatAge(bird.hatch_date)
+    const weightLbs = bird.current_weight_kg ? `${(bird.current_weight_kg * 2.205).toFixed(1)} lbs` : null
     const sexInfo = getSexLabel(bird.sex)
     const isMale = isMaleBird(bird.sex)
     const rarityInfo = getRarityInfo(conservationStatus)
@@ -239,7 +240,7 @@ serve(async (req) => {
       console.log("No LOVABLE_API_KEY, returning SVG fallback")
       return generateSvgCard({
         birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
-        totalEggs, age, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
+        totalEggs, age, weightLbs, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
         photoUrl, originFlag, originRegion, strainType, isHeritage, isLegendary,
         productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
         heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
@@ -354,7 +355,7 @@ Ultra high resolution, professional trading card design, collectible feel.`
     // Fallback to SVG
     return generateSvgCard({
       birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
-      totalEggs, age, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
+      totalEggs, age, weightLbs, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
       photoUrl, originFlag, originRegion, strainType, isHeritage, isLegendary,
       productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
       heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
@@ -380,6 +381,7 @@ interface CardData {
   sexInfo: { symbol: string; label: string }
   totalEggs: number
   age: string
+  weightLbs: string | null
   hasPedigree: boolean
   isHealthy: boolean
   isTopProducer: boolean
@@ -411,7 +413,7 @@ interface CardData {
 function generateSvgCard(data: CardData): Response {
   const {
     birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
-    totalEggs, age, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
+    totalEggs, age, weightLbs, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
     originFlag, originRegion, strainType, isHeritage, isLegendary,
     productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
     heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
@@ -596,10 +598,10 @@ function generateSvgCard(data: CardData): Response {
   <text x="480" y="424" font-size="12" fill="#e2e8f0" font-family="system-ui">${badges.slice(0, 4).join('  •  ')}</text>
   ` : ''}
   
-  <!-- Age badge -->
-  ${age ? `
-  <rect x="460" y="445" width="auto" height="28" rx="14" fill="rgba(71,85,105,0.5)"/>
-  <text x="480" y="465" font-size="13" fill="#e2e8f0" font-family="system-ui">🎂 ${escapeXml(age)}</text>
+  <!-- Age & Weight badges -->
+  ${age || weightLbs ? `
+  <rect x="460" y="445" width="260" height="28" rx="14" fill="rgba(71,85,105,0.5)"/>
+  <text x="480" y="465" font-size="13" fill="#e2e8f0" font-family="system-ui">${age ? `🎂 ${escapeXml(age)}` : ''}${age && weightLbs ? '  •  ' : ''}${weightLbs ? `⚖️ ${weightLbs}` : ''}</text>
   ` : ''}
   
   <!-- Footer -->
