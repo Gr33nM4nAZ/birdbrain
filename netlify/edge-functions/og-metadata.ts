@@ -6,7 +6,7 @@ const SUPABASE_URL = 'https://lvhgdxqdnkwszphwtrvu.supabase.co';
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') || '';
 
 // Canonical domain for all share URLs - HARDCODED
-const CANONICAL_DOMAIN = 'https://birdbrain.cloud';
+const CANONICAL_DOMAIN = 'https://birdbrain.site';
 
 // Social media crawler user agents
 const CRAWLERS = [
