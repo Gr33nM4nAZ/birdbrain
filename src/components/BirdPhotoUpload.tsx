@@ -313,9 +313,14 @@ export function BirdPhotoUpload({
     setLightboxOpen(true);
   }, []);
 
-  const handleOpenPositionEditor = useCallback((photoId: string) => {
-    setEditingPhotoId(photoId);
-    setPositionEditorOpen(true);
+  const handleOpenPositionEditor = useCallback((e: React.MouseEvent, photoId: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    // Delay state updates to prevent race conditions with touch events
+    setTimeout(() => {
+      setEditingPhotoId(photoId);
+      setPositionEditorOpen(true);
+    }, 50);
   }, []);
 
   const handleSavePosition = useCallback((x: number, y: number) => {
@@ -415,7 +420,7 @@ export function BirdPhotoUpload({
                     size="icon"
                     variant="ghost"
                     className="h-8 w-8 text-white hover:text-blue-400 hover:bg-white/20"
-                    onClick={(e) => { e.stopPropagation(); handleOpenPositionEditor(photo.id); }}
+                    onClick={(e) => handleOpenPositionEditor(e, photo.id)}
                     title="Adjust position"
                   >
                     <Move className="h-4 w-4" />
@@ -457,17 +462,21 @@ export function BirdPhotoUpload({
         onNavigate={setLightboxIndex}
       />
 
-      {/* Position editor dialog */}
-      {editingPhoto && (
-        <ImagePositionEditor
-          imageUrl={editingPhoto.url}
-          initialX={editingPhoto.positionX ?? 50}
-          initialY={editingPhoto.positionY ?? 50}
-          open={positionEditorOpen}
-          onOpenChange={setPositionEditorOpen}
-          onSave={handleSavePosition}
-        />
-      )}
+      {/* Position editor dialog - always mounted to prevent race conditions */}
+      <ImagePositionEditor
+        imageUrl={editingPhoto?.url ?? ''}
+        initialX={editingPhoto?.positionX ?? 50}
+        initialY={editingPhoto?.positionY ?? 50}
+        open={positionEditorOpen && !!editingPhoto}
+        onOpenChange={(open) => {
+          setPositionEditorOpen(open);
+          if (!open) {
+            // Clear editing photo after dialog closes
+            setTimeout(() => setEditingPhotoId(null), 100);
+          }
+        }}
+        onSave={handleSavePosition}
+      />
     </div>
   );
 }
