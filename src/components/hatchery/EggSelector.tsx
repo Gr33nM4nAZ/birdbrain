@@ -215,7 +215,11 @@ export function EggSelector({ onSelectionChange, selectedEggs }: EggSelectorProp
                           )}
                           onClick={() => toggleEgg(egg)}
                         >
-                          <Checkbox checked={isSelected} />
+                          <Checkbox 
+                            checked={isSelected}
+                            onCheckedChange={() => toggleEgg(egg)}
+                            onClick={(e) => e.stopPropagation()}
+                          />
                           <EggIcon color={egg.shell_color} size="md" />
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-medium truncate">
