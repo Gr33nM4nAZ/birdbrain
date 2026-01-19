@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
+import html2canvas from 'html2canvas';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -278,6 +279,7 @@ export default function PublicBirdProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     async function fetchBird() {
@@ -442,11 +444,91 @@ export default function PublicBirdProfile() {
       ? 'border-2 border-amber-600/50' 
       : 'border-2 border-white/10';
 
+  // Download as PNG using html2canvas to capture the exact rendered card
+  async function handleDownloadPNG() {
+    if (!cardRef.current) return;
+    setIsDownloading(true);
+    
+    try {
+      const canvas = await html2canvas(cardRef.current, {
+        backgroundColor: '#1e293b',
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+      });
+      
+      const link = document.createElement('a');
+      const fileName = bird?.display_name || bird?.leg_band_id || 'bird';
+      link.download = `${fileName.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      
+      toast.success('Trading card downloaded!');
+    } catch (error) {
+      console.error('Download error:', error);
+      toast.error('Failed to download card. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
+  // Download as PDF using html2canvas capture
+  async function handleDownloadPDF() {
+    if (!cardRef.current) return;
+    setIsDownloading(true);
+    
+    try {
+      const canvas = await html2canvas(cardRef.current, {
+        backgroundColor: '#1e293b',
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+      });
+      
+      const base64 = canvas.toDataURL('image/png');
+      const birdName = bird?.display_name || bird?.leg_band_id || 'Bird';
+      
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>${birdName} - Trading Card</title>
+              <style>
+                body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f0f0f0; }
+                img { max-width: 100%; height: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+                @media print { body { background: white; } img { max-width: 4in; box-shadow: none; } }
+              </style>
+            </head>
+            <body>
+              <img src="${base64}" alt="${birdName} Trading Card" />
+              <script>
+                window.onload = function() { 
+                  setTimeout(function() { window.print(); }, 500);
+                };
+              </script>
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+      }
+      
+      toast.success('Print dialog opened - save as PDF!');
+    } catch (error) {
+      console.error('PDF error:', error);
+      toast.error('Failed to generate PDF. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 py-6 px-4">
       <div className="max-w-md mx-auto">
         {/* Trading Card */}
-        <div className="relative">
+        <div ref={cardRef} className="relative">
           {/* Card Glow Effect based on Rarity */}
           <div className={`absolute -inset-1 ${rarityInfo.bgColor} rounded-2xl blur-sm opacity-50 ${isLegendary ? 'animate-pulse' : ''}`} />
           
@@ -884,88 +966,4 @@ export default function PublicBirdProfile() {
       </div>
     </div>
   );
-
-  // Download as PNG image
-  async function handleDownloadPNG() {
-    if (!token) return;
-    setIsDownloading(true);
-    
-    try {
-      // Add cache-busting timestamp to force fresh generation
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}&t=${Date.now()}`;
-      const response = await fetch(cardUrl);
-      
-      if (!response.ok) throw new Error('Failed to generate card');
-      
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const fileName = bird?.display_name || bird?.leg_band_id || 'bird';
-      a.download = `${fileName.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      toast.success('Trading card downloaded!');
-    } catch (error) {
-      console.error('Download error:', error);
-      toast.error('Failed to download card. Please try again.');
-    } finally {
-      setIsDownloading(false);
-    }
-  }
-
-  // Download as PDF (opens print dialog to save as PDF)
-  async function handleDownloadPDF() {
-    if (!token) return;
-    setIsDownloading(true);
-    
-    try {
-      // Add cache-busting timestamp to force fresh generation
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}&t=${Date.now()}`;
-      const response = await fetch(cardUrl);
-      
-      if (!response.ok) throw new Error('Failed to generate card');
-      
-      const blob = await response.blob();
-      const base64 = await blobToBase64(blob);
-      
-      const birdName = bird?.display_name || bird?.leg_band_id || 'Bird';
-      
-      // Open print-friendly window for PDF export
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>${birdName} - Trading Card</title>
-              <style>
-                body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f0f0f0; }
-                img { max-width: 100%; height: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
-                @media print { body { background: white; } img { max-width: 4in; box-shadow: none; } }
-              </style>
-            </head>
-            <body>
-              <img src="${base64}" alt="${birdName} Trading Card" />
-              <script>
-                window.onload = function() { 
-                  setTimeout(function() { window.print(); }, 500);
-                };
-              </script>
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-      }
-      
-      toast.success('Print dialog opened - save as PDF!');
-    } catch (error) {
-      console.error('PDF error:', error);
-      toast.error('Failed to generate PDF. Please try again.');
-    } finally {
-      setIsDownloading(false);
-    }
-  }
 }
