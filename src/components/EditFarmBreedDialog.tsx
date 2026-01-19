@@ -49,6 +49,7 @@ interface EditFarmBreedDialogProps {
 const EGG_SIZES = ['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'];
 const EGG_COLORS = ['White', 'Brown', 'Light Brown', 'Dark Brown', 'Blue', 'Green', 'Cream', 'Speckled', 'Olive'];
 const TOLERANCE_LEVELS = ['Low', 'Moderate', 'High', 'Extreme'];
+const KG_TO_LBS = 2.205;
 
 export function EditFarmBreedDialog({ breed, open, onOpenChange, onSave }: EditFarmBreedDialogProps) {
   const [localName, setLocalName] = useState('');
@@ -71,8 +72,12 @@ export function EditFarmBreedDialog({ breed, open, onOpenChange, onSave }: EditF
       setEggShellColor(breed.egg_shell_color || '');
       setEggSize(breed.egg_size || '');
       setEggsPerYear(breed.eggs_per_year_estimate?.toString() || '');
-      setMaleWeight(breed.avg_male_weight_kg?.toString() || '');
-      setFemaleWeight(breed.avg_female_weight_kg?.toString() || '');
+      setMaleWeight(breed.avg_male_weight_kg 
+        ? (breed.avg_male_weight_kg * KG_TO_LBS).toFixed(1) 
+        : '');
+      setFemaleWeight(breed.avg_female_weight_kg 
+        ? (breed.avg_female_weight_kg * KG_TO_LBS).toFixed(1) 
+        : '');
       setTemperament(breed.temperament_summary || '');
       setHeatTolerance(breed.heat_tolerance || '');
       setColdTolerance(breed.cold_tolerance || '');
@@ -94,8 +99,8 @@ export function EditFarmBreedDialog({ breed, open, onOpenChange, onSave }: EditF
         updates.egg_shell_color = eggShellColor || null;
         updates.egg_size = eggSize || null;
         updates.eggs_per_year_estimate = eggsPerYear ? parseInt(eggsPerYear) : null;
-        updates.avg_male_weight_kg = maleWeight ? parseFloat(maleWeight) : null;
-        updates.avg_female_weight_kg = femaleWeight ? parseFloat(femaleWeight) : null;
+        updates.avg_male_weight_kg = maleWeight ? parseFloat(maleWeight) / KG_TO_LBS : null;
+        updates.avg_female_weight_kg = femaleWeight ? parseFloat(femaleWeight) / KG_TO_LBS : null;
         updates.temperament_summary = temperament || null;
         updates.heat_tolerance = heatTolerance || null;
         updates.cold_tolerance = coldTolerance || null;
@@ -204,24 +209,24 @@ export function EditFarmBreedDialog({ breed, open, onOpenChange, onSave }: EditF
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="maleWeight">Male Weight (kg)</Label>
+                    <Label htmlFor="maleWeight">Male Weight (lbs)</Label>
                     <Input
                       id="maleWeight"
                       type="number"
                       step="0.1"
-                      placeholder="e.g., 3.5"
+                      placeholder="e.g., 7.5"
                       value={maleWeight}
                       onChange={(e) => setMaleWeight(e.target.value)}
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="femaleWeight">Female Weight (kg)</Label>
+                    <Label htmlFor="femaleWeight">Female Weight (lbs)</Label>
                     <Input
                       id="femaleWeight"
                       type="number"
                       step="0.1"
-                      placeholder="e.g., 2.5"
+                      placeholder="e.g., 5.5"
                       value={femaleWeight}
                       onChange={(e) => setFemaleWeight(e.target.value)}
                     />
