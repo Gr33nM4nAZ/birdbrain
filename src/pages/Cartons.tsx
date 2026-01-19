@@ -191,7 +191,8 @@ export default function Cartons() {
                     <div className="bg-muted/50 rounded-lg p-3">
                       <div className="grid grid-cols-6 gap-1 mb-2">
                         {Array.from({ length: c.capacity_eggs }).map((_, i) => {
-                          const egg = cartonEggs[i];
+                          const slotNumber = i + 1;
+                          const egg = cartonEggs.find(e => e.carton_slot_number === slotNumber);
                           return (
                             <div 
                               key={i} 
