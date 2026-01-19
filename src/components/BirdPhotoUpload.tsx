@@ -3,8 +3,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { Upload, X, Star, Loader2, ImagePlus } from 'lucide-react';
+import { Upload, X, Star, Loader2, ImagePlus, Move } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ImageLightbox } from '@/components/ImageLightbox';
+import { ImagePositionEditor } from '@/components/ImagePositionEditor';
 
 // Image optimization settings
 const MAX_IMAGE_DIMENSION = 1920; // Max width or height
@@ -18,6 +20,8 @@ interface BirdPhoto {
   isPrimary: boolean;
   isUploading?: boolean;
   isAiGenerated?: boolean;
+  positionX?: number;
+  positionY?: number;
 }
 
 interface BirdPhotoUploadProps {
@@ -148,6 +152,10 @@ export function BirdPhotoUpload({
   disabled = false 
 }: BirdPhotoUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
+  const [positionEditorOpen, setPositionEditorOpen] = useState(false);
+  const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null);
   const { toast } = useToast();
 
   const uploadFile = async (file: File): Promise<string | null> => {
@@ -300,6 +308,31 @@ export function BirdPhotoUpload({
     });
   }, [photos, onPhotosChange, toast]);
 
+  const handleOpenLightbox = useCallback((index: number) => {
+    setLightboxIndex(index);
+    setLightboxOpen(true);
+  }, []);
+
+  const handleOpenPositionEditor = useCallback((photoId: string) => {
+    setEditingPhotoId(photoId);
+    setPositionEditorOpen(true);
+  }, []);
+
+  const handleSavePosition = useCallback((x: number, y: number) => {
+    if (!editingPhotoId) return;
+    onPhotosChange(photos.map(p => 
+      p.id === editingPhotoId 
+        ? { ...p, positionX: x, positionY: y }
+        : p
+    ));
+    toast({
+      title: "Position saved",
+      description: "Don't forget to save your changes!",
+    });
+  }, [editingPhotoId, photos, onPhotosChange, toast]);
+
+  const editingPhoto = editingPhotoId ? photos.find(p => p.id === editingPhotoId) : null;
+
   return (
     <div className="space-y-4">
       {/* Drop zone */}
@@ -345,18 +378,20 @@ export function BirdPhotoUpload({
       {/* Photo grid */}
       {photos.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
-          {photos.map((photo) => (
+          {photos.map((photo, index) => (
             <Card 
               key={photo.id} 
               className={cn(
-                "relative aspect-square overflow-hidden group",
+                "relative aspect-square overflow-hidden group cursor-pointer",
                 photo.isPrimary && "ring-2 ring-primary"
               )}
+              onClick={() => !photo.isUploading && handleOpenLightbox(index)}
             >
               <img 
                 src={photo.url} 
                 alt="Bird photo" 
                 className="w-full h-full object-cover"
+                style={{ objectPosition: `${photo.positionX ?? 50}% ${photo.positionY ?? 50}%` }}
               />
               
               {photo.isUploading && (
@@ -375,6 +410,15 @@ export function BirdPhotoUpload({
                     title="Set as primary"
                   >
                     <Star className={cn("h-4 w-4", photo.isPrimary && "fill-current")} />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-white hover:text-blue-400 hover:bg-white/20"
+                    onClick={(e) => { e.stopPropagation(); handleOpenPositionEditor(photo.id); }}
+                    title="Adjust position"
+                  >
+                    <Move className="h-4 w-4" />
                   </Button>
                   <Button
                     size="icon"
@@ -402,6 +446,27 @@ export function BirdPhotoUpload({
             </Card>
           ))}
         </div>
+      )}
+
+      {/* Lightbox for viewing full images */}
+      <ImageLightbox
+        images={photos.filter(p => !p.isUploading).map(p => ({ url: p.url, alt: 'Bird photo' }))}
+        currentIndex={lightboxIndex}
+        open={lightboxOpen}
+        onOpenChange={setLightboxOpen}
+        onNavigate={setLightboxIndex}
+      />
+
+      {/* Position editor dialog */}
+      {editingPhoto && (
+        <ImagePositionEditor
+          imageUrl={editingPhoto.url}
+          initialX={editingPhoto.positionX ?? 50}
+          initialY={editingPhoto.positionY ?? 50}
+          open={positionEditorOpen}
+          onOpenChange={setPositionEditorOpen}
+          onSave={handleSavePosition}
+        />
       )}
     </div>
   );

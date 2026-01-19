@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
 import { Progress } from '@/components/ui/progress';
+import { ImageLightbox } from '@/components/ImageLightbox';
 import { toast } from 'sonner';
 import { 
   Scale, Cake, Heart, Flame, Smile, Baby, Bird, 
@@ -66,6 +67,8 @@ interface PublicBird {
     id: string;
     storage_url: string;
     is_primary: boolean;
+    position_x?: number | null;
+    position_y?: number | null;
   }> | null;
   farms?: {
     farm_name: string;
@@ -279,6 +282,7 @@ export default function PublicBirdProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -309,7 +313,7 @@ export default function PublicBirdProfile() {
                 avg_user_rating_hardiness, avg_user_rating_productivity
               )
             ),
-            bird_profile_media (id, storage_url, is_primary),
+            bird_profile_media (id, storage_url, is_primary, position_x, position_y),
             farms (farm_name)
           `)
           .eq('share_token', token)
@@ -570,12 +574,18 @@ export default function PublicBirdProfile() {
             )}
 
             {/* Photo Section */}
-            <div className="relative aspect-[4/3] bg-muted">
+            <div 
+              className="relative aspect-[4/3] bg-muted cursor-pointer"
+              onClick={() => primaryPhoto && setLightboxOpen(true)}
+            >
               {primaryPhoto ? (
                 <img 
                   src={primaryPhoto.storage_url} 
                   alt={bird.display_name || bird.leg_band_id || 'Bird'}
                   className="w-full h-full object-cover"
+                  style={{ 
+                    objectPosition: `${primaryPhoto.position_x ?? 50}% ${primaryPhoto.position_y ?? 50}%` 
+                  }}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                     const fallback = e.currentTarget.nextElementSibling as HTMLElement;
@@ -591,7 +601,7 @@ export default function PublicBirdProfile() {
               </div>
               
               {/* Gradient overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/20 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/20 to-transparent pointer-events-none" />
               
               {/* Name overlay */}
               <div className="absolute bottom-3 left-4 right-4">
@@ -959,6 +969,19 @@ export default function PublicBirdProfile() {
           </Card>
         </div>
       </div>
+
+      {/* Lightbox for viewing full image */}
+      {bird.bird_profile_media && bird.bird_profile_media.length > 0 && (
+        <ImageLightbox
+          images={bird.bird_profile_media.map(m => ({ 
+            url: m.storage_url, 
+            alt: bird.display_name || bird.leg_band_id || 'Bird photo' 
+          }))}
+          currentIndex={0}
+          open={lightboxOpen}
+          onOpenChange={setLightboxOpen}
+        />
+      )}
     </div>
   );
 }

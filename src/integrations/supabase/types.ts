@@ -308,6 +308,8 @@ export type Database = {
           id: string
           is_primary: boolean
           media_type: string
+          position_x: number | null
+          position_y: number | null
           sort_order: number
           storage_url: string
           uploaded_by_user_id: string
@@ -319,6 +321,8 @@ export type Database = {
           id?: string
           is_primary?: boolean
           media_type?: string
+          position_x?: number | null
+          position_y?: number | null
           sort_order?: number
           storage_url: string
           uploaded_by_user_id: string
@@ -330,6 +334,8 @@ export type Database = {
           id?: string
           is_primary?: boolean
           media_type?: string
+          position_x?: number | null
+          position_y?: number | null
           sort_order?: number
           storage_url?: string
           uploaded_by_user_id?: string

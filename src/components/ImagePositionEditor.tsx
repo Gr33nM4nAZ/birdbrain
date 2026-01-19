@@ -1,0 +1,194 @@
+import { useState, useRef, useCallback } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Move, RotateCcw } from 'lucide-react';
+
+interface ImagePositionEditorProps {
+  imageUrl: string;
+  initialX?: number;
+  initialY?: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSave: (x: number, y: number) => void;
+}
+
+export function ImagePositionEditor({
+  imageUrl,
+  initialX = 50,
+  initialY = 50,
+  open,
+  onOpenChange,
+  onSave,
+}: ImagePositionEditorProps) {
+  const [positionX, setPositionX] = useState(initialX);
+  const [positionY, setPositionY] = useState(initialY);
+  const [isDragging, setIsDragging] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    if (!isDragging || !containerRef.current) return;
+    
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    
+    setPositionX(Math.round(x));
+    setPositionY(Math.round(y));
+  }, [isDragging]);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!isDragging || !containerRef.current) return;
+    
+    const touch = e.touches[0];
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((touch.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((touch.clientY - rect.top) / rect.height) * 100));
+    
+    setPositionX(Math.round(x));
+    setPositionY(Math.round(y));
+  }, [isDragging]);
+
+  const handleClick = useCallback((e: React.MouseEvent) => {
+    if (!containerRef.current) return;
+    
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    
+    setPositionX(Math.round(x));
+    setPositionY(Math.round(y));
+  }, []);
+
+  const handleReset = () => {
+    setPositionX(50);
+    setPositionY(50);
+  };
+
+  const handleSave = () => {
+    onSave(positionX, positionY);
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Move className="h-5 w-5" />
+            Adjust Image Position
+          </DialogTitle>
+          <DialogDescription>
+            Click or drag to set the focal point. This determines which part of the image stays visible when cropped.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* Main editor area */}
+          <div
+            ref={containerRef}
+            className="relative w-full aspect-video bg-muted rounded-lg overflow-hidden cursor-crosshair select-none"
+            onMouseDown={() => setIsDragging(true)}
+            onMouseUp={() => setIsDragging(false)}
+            onMouseLeave={() => setIsDragging(false)}
+            onMouseMove={handleMouseMove}
+            onTouchStart={() => setIsDragging(true)}
+            onTouchEnd={() => setIsDragging(false)}
+            onTouchMove={handleTouchMove}
+            onClick={handleClick}
+          >
+            <img
+              src={imageUrl}
+              alt="Position editor"
+              className="w-full h-full object-cover"
+              draggable={false}
+            />
+            
+            {/* Crosshair overlay */}
+            <div 
+              className="absolute w-px h-full bg-white/50"
+              style={{ left: `${positionX}%` }}
+            />
+            <div 
+              className="absolute h-px w-full bg-white/50"
+              style={{ top: `${positionY}%` }}
+            />
+            
+            {/* Focal point marker */}
+            <div
+              className="absolute w-8 h-8 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ left: `${positionX}%`, top: `${positionY}%` }}
+            >
+              <div className="w-full h-full rounded-full border-4 border-white shadow-lg bg-primary/50" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="w-2 h-2 bg-white rounded-full" />
+              </div>
+            </div>
+          </div>
+
+          {/* Preview strip showing different aspect ratios */}
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">Preview at different sizes:</p>
+            <div className="flex gap-3">
+              {/* Square preview */}
+              <div className="flex-1 space-y-1">
+                <div className="aspect-square w-full max-w-[100px] bg-muted rounded overflow-hidden mx-auto">
+                  <img
+                    src={imageUrl}
+                    alt="Square preview"
+                    className="w-full h-full object-cover"
+                    style={{ objectPosition: `${positionX}% ${positionY}%` }}
+                  />
+                </div>
+                <p className="text-xs text-center text-muted-foreground">Square</p>
+              </div>
+              
+              {/* Wide preview */}
+              <div className="flex-1 space-y-1">
+                <div className="aspect-video w-full max-w-[150px] bg-muted rounded overflow-hidden mx-auto">
+                  <img
+                    src={imageUrl}
+                    alt="Wide preview"
+                    className="w-full h-full object-cover"
+                    style={{ objectPosition: `${positionX}% ${positionY}%` }}
+                  />
+                </div>
+                <p className="text-xs text-center text-muted-foreground">Wide</p>
+              </div>
+              
+              {/* Tall preview */}
+              <div className="flex-1 space-y-1">
+                <div className="aspect-[3/4] w-full max-w-[80px] bg-muted rounded overflow-hidden mx-auto">
+                  <img
+                    src={imageUrl}
+                    alt="Tall preview"
+                    className="w-full h-full object-cover"
+                    style={{ objectPosition: `${positionX}% ${positionY}%` }}
+                  />
+                </div>
+                <p className="text-xs text-center text-muted-foreground">Tall</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Position readout */}
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <span>Position: {positionX}% horizontal, {positionY}% vertical</span>
+            <Button variant="ghost" size="sm" onClick={handleReset}>
+              <RotateCcw className="h-4 w-4 mr-1" />
+              Reset to Center
+            </Button>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave}>
+            Save Position
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
