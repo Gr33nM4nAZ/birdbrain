@@ -12,9 +12,11 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Box, ShoppingCart, Egg } from 'lucide-react';
-import { EggIcon } from '@/components/EggIcon';
+import { Plus, Box, ShoppingCart, Egg, PlusCircle } from 'lucide-react';
+import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
+import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
 
 // Generate the next carton number (CRT-001, CRT-002, etc.)
 const generateNextCartonNumber = (existingCartons: any[]) => {
@@ -48,6 +50,10 @@ export default function Cartons() {
     is_for_sale: false,
     is_for_incubation: false
   });
+  
+  // Egg collection dialog state
+  const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
+  const [selectedCartonForCollection, setSelectedCartonForCollection] = useState<any>(null);
 
   const fetchCartons = async () => {
     if (!currentFarm) return;
@@ -109,6 +115,16 @@ export default function Cartons() {
     } else {
       fetchCartons();
     }
+  };
+
+  const handleOpenCollectionDialog = (carton: any) => {
+    setSelectedCartonForCollection(carton);
+    setCollectionDialogOpen(true);
+  };
+
+  const handleCollectionSuccess = () => {
+    fetchCartons();
+    refetchEggs();
   };
 
   const getStatusVariant = (status: string, fillPercent: number) => {
@@ -201,16 +217,30 @@ export default function Cartons() {
                           const slotNumber = i + 1;
                           const egg = cartonEggs.find(e => e.carton_slot_number === slotNumber);
                           return (
-                            <div 
-                              key={i} 
-                              className="aspect-square flex items-center justify-center rounded bg-background/50"
-                            >
-                              {egg ? (
-                                <EggIcon color={egg.shell_color} size="sm" />
-                              ) : (
-                                <div className="w-3 h-4 rounded-full border border-dashed border-muted-foreground/30" />
+                            <Tooltip key={i}>
+                              <TooltipTrigger asChild>
+                                <div 
+                                  className="aspect-square flex items-center justify-center rounded bg-background/50"
+                                >
+                                  {egg ? (
+                                    <EggIcon 
+                                      color={egg.shell_color} 
+                                      size="sm" 
+                                      laidDate={egg.laid_date}
+                                      showAgeBorder={true}
+                                    />
+                                  ) : (
+                                    <div className="w-3 h-4 rounded-full border border-dashed border-muted-foreground/30" />
+                                  )}
+                                </div>
+                              </TooltipTrigger>
+                              {egg && (
+                                <TooltipContent side="top" className="text-xs">
+                                  <p>{egg.shell_color}</p>
+                                  <p className="text-muted-foreground">{getEggAgeLabel(egg.laid_date)} old</p>
+                                </TooltipContent>
                               )}
-                            </div>
+                            </Tooltip>
                           );
                         })}
                       </div>
@@ -235,12 +265,24 @@ export default function Cartons() {
                           }, {})
                         ).map(([color, count]) => (
                           <span key={color} className="inline-flex items-center gap-1 text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                            <EggIcon color={color} size="sm" />
+                            <EggIcon color={color} size="sm" showAgeBorder={false} />
                             {String(count)}
                           </span>
                         ))}
                       </div>
                     )}
+
+                    {/* Collect Eggs Button */}
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      className="w-full"
+                      onClick={() => handleOpenCollectionDialog(c)}
+                      disabled={fillPercent >= 100}
+                    >
+                      <PlusCircle className="h-4 w-4 mr-2" />
+                      {fillPercent >= 100 ? 'Carton Full' : 'Collect Eggs'}
+                    </Button>
 
                     {/* Toggle controls */}
                     <div className="flex items-center justify-between pt-2 border-t">
@@ -270,6 +312,15 @@ export default function Cartons() {
           </div>
         )}
       </div>
+      
+      {/* Carton Collection Dialog */}
+      <CartonCollectionDialog
+        open={collectionDialogOpen}
+        onOpenChange={setCollectionDialogOpen}
+        carton={selectedCartonForCollection}
+        farmId={currentFarm?.id || ''}
+        onSuccess={handleCollectionSuccess}
+      />
     </AppLayout>
   );
 }

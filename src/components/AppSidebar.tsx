@@ -6,8 +6,9 @@ import {
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
-  MessageSquareText
+  MessageSquareText, Moon, Sun
 } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
 import { supabase } from '@/integrations/supabase/client';
@@ -187,6 +188,31 @@ export function AppSidebar() {
     setOpenSections(prev => ({ ...prev, [title]: !prev[title] }));
   };
 
+  // Theme toggle button for sidebar
+  const ThemeToggleButton = () => {
+    const { theme, setTheme } = useTheme();
+    
+    const cycleTheme = () => {
+      if (theme === 'light') setTheme('dark');
+      else if (theme === 'dark') setTheme('system');
+      else setTheme('light');
+    };
+    
+    return (
+      <Button 
+        variant="ghost" 
+        size="icon"
+        onClick={cycleTheme}
+        className="text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
+        title={`Theme: ${theme}`}
+      >
+        <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+        <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+        <span className="sr-only">Toggle theme</span>
+      </Button>
+    );
+  };
+
   return (
     <Sidebar className="border-r border-sidebar-border">
       <SidebarHeader className="p-4 border-b border-sidebar-border">
@@ -329,12 +355,13 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-sidebar-foreground truncate">
               {user?.email}
             </p>
           </div>
+          <ThemeToggleButton />
           <Button 
             variant="ghost" 
             size="icon"

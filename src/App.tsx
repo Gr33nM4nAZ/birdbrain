@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@/hooks/useAuth";
 import { FarmProvider } from "@/hooks/useFarm";
 import { PermissionProvider } from "@/hooks/usePermissions";
@@ -41,51 +42,53 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <AuthProvider>
-        <FarmProvider>
-          <SubscriptionProvider>
-            <PermissionProvider>
-              <Toaster />
-              <Sonner />
-              <BrowserRouter>
-                <Routes>
-                  <Route path="/auth" element={<Auth />} />
-                  <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-                  <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
-                  <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
-                  <Route path="/birds/new" element={<ProtectedRoute><AddBird /></ProtectedRoute>} />
-                  <Route path="/birds/:id/edit" element={<ProtectedRoute><EditBird /></ProtectedRoute>} />
-                  <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
-                  <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
-                  <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
-                  <Route path="/nesting-boxes" element={<ProtectedRoute><NestingBoxes /></ProtectedRoute>} />
-                  <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
-                  <Route path="/incubators" element={<ProtectedRoute><Incubators /></ProtectedRoute>} />
-                  <Route path="/incubation-batches" element={<ProtectedRoute><IncubationBatches /></ProtectedRoute>} />
-                  <Route path="/brooders" element={<ProtectedRoute><Brooders /></ProtectedRoute>} />
-                  <Route path="/chick-nursery" element={<ProtectedRoute><ChickNursery /></ProtectedRoute>} />
-                  <Route path="/duties" element={<ProtectedRoute><Duties /></ProtectedRoute>} />
-                  <Route path="/duties/:id" element={<ProtectedRoute><DutyDetail /></ProtectedRoute>} />
-                  <Route path="/duty-calendar" element={<ProtectedRoute><DutyCalendar /></ProtectedRoute>} />
-                  <Route path="/duty-templates" element={<ProtectedRoute><DutyTemplates /></ProtectedRoute>} />
-                  <Route path="/expenses" element={<ProtectedRoute><Expenses /></ProtectedRoute>} />
-                  <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
-                  <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
-                  <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
-                  <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
-                  <Route path="/share-templates" element={<ProtectedRoute><ShareTemplates /></ProtectedRoute>} />
-                  <Route path="/invite/:token" element={<AcceptInvitation />} />
-                  <Route path="/share/bird/:token" element={<PublicBirdProfile />} />
-                  <Route path="/share/flock/:token" element={<PublicFlockProfile />} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </BrowserRouter>
-            </PermissionProvider>
-          </SubscriptionProvider>
-        </FarmProvider>
-      </AuthProvider>
-    </TooltipProvider>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <TooltipProvider>
+        <AuthProvider>
+          <FarmProvider>
+            <SubscriptionProvider>
+              <PermissionProvider>
+                <Toaster />
+                <Sonner />
+                <BrowserRouter>
+                  <Routes>
+                    <Route path="/auth" element={<Auth />} />
+                    <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                    <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
+                    <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
+                    <Route path="/birds/new" element={<ProtectedRoute><AddBird /></ProtectedRoute>} />
+                    <Route path="/birds/:id/edit" element={<ProtectedRoute><EditBird /></ProtectedRoute>} />
+                    <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
+                    <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
+                    <Route path="/housing" element={<ProtectedRoute><Housing /></ProtectedRoute>} />
+                    <Route path="/nesting-boxes" element={<ProtectedRoute><NestingBoxes /></ProtectedRoute>} />
+                    <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
+                    <Route path="/incubators" element={<ProtectedRoute><Incubators /></ProtectedRoute>} />
+                    <Route path="/incubation-batches" element={<ProtectedRoute><IncubationBatches /></ProtectedRoute>} />
+                    <Route path="/brooders" element={<ProtectedRoute><Brooders /></ProtectedRoute>} />
+                    <Route path="/chick-nursery" element={<ProtectedRoute><ChickNursery /></ProtectedRoute>} />
+                    <Route path="/duties" element={<ProtectedRoute><Duties /></ProtectedRoute>} />
+                    <Route path="/duties/:id" element={<ProtectedRoute><DutyDetail /></ProtectedRoute>} />
+                    <Route path="/duty-calendar" element={<ProtectedRoute><DutyCalendar /></ProtectedRoute>} />
+                    <Route path="/duty-templates" element={<ProtectedRoute><DutyTemplates /></ProtectedRoute>} />
+                    <Route path="/expenses" element={<ProtectedRoute><Expenses /></ProtectedRoute>} />
+                    <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
+                    <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
+                    <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
+                    <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+                    <Route path="/share-templates" element={<ProtectedRoute><ShareTemplates /></ProtectedRoute>} />
+                    <Route path="/invite/:token" element={<AcceptInvitation />} />
+                    <Route path="/share/bird/:token" element={<PublicBirdProfile />} />
+                    <Route path="/share/flock/:token" element={<PublicFlockProfile />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </BrowserRouter>
+              </PermissionProvider>
+            </SubscriptionProvider>
+          </FarmProvider>
+        </AuthProvider>
+      </TooltipProvider>
+    </ThemeProvider>
   </QueryClientProvider>
 );
 

@@ -51,10 +51,39 @@ export const getEggColorConfig = (color: string | null | undefined) => {
   return EGG_COLOR_MAP['Cream'];
 };
 
+// Get age-based border color
+// Green: 0-6 days, Yellow: 7-9 days, Orange: 10-13 days, Red: 14+ days
+export const getEggAgeBorderColor = (laidDate: string | Date | null | undefined): string => {
+  if (!laidDate) return '#22c55e'; // Default to green (fresh)
+  
+  const laid = new Date(laidDate);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - laid.getTime()) / (1000 * 60 * 60 * 24));
+  
+  if (diffDays <= 6) return '#22c55e';  // Green - fresh (0-6 days)
+  if (diffDays <= 9) return '#eab308';  // Yellow - aging (7-9 days)
+  if (diffDays <= 13) return '#f97316'; // Orange - old (10-13 days)
+  return '#ef4444';                      // Red - stale (14+ days)
+};
+
+export const getEggAgeLabel = (laidDate: string | Date | null | undefined): string => {
+  if (!laidDate) return 'Fresh';
+  
+  const laid = new Date(laidDate);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - laid.getTime()) / (1000 * 60 * 60 * 24));
+  
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return '1 day';
+  return `${diffDays} days`;
+};
+
 interface EggIconProps {
   color?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  laidDate?: string | Date | null; // For age-based border
+  showAgeBorder?: boolean; // Whether to show the age border
 }
 
 const SIZE_MAP = {
@@ -64,9 +93,13 @@ const SIZE_MAP = {
   lg: 32,
 };
 
-export function EggIcon({ color, size = 'md', className }: EggIconProps) {
+export function EggIcon({ color, size = 'md', className, laidDate, showAgeBorder = false }: EggIconProps) {
   const { fill, stroke, speckled } = getEggColorConfig(color);
   const pixels = SIZE_MAP[size];
+  const borderColor = showAgeBorder ? getEggAgeBorderColor(laidDate) : null;
+  
+  // Calculate stroke width based on size for visibility
+  const borderWidth = size === 'xs' ? 1.5 : size === 'sm' ? 2 : 2.5;
   
   return (
     <svg
@@ -77,6 +110,19 @@ export function EggIcon({ color, size = 'md', className }: EggIconProps) {
       xmlns="http://www.w3.org/2000/svg"
       className={cn('inline-block flex-shrink-0', className)}
     >
+      {/* Age-based outer border (drawn first so it's behind) */}
+      {borderColor && (
+        <ellipse
+          cx="12"
+          cy="13"
+          rx="8"
+          ry="10"
+          fill="none"
+          stroke={borderColor}
+          strokeWidth={borderWidth + 1.5}
+        />
+      )}
+      
       {/* Egg shape */}
       <ellipse
         cx="12"
@@ -84,8 +130,8 @@ export function EggIcon({ color, size = 'md', className }: EggIconProps) {
         rx="8"
         ry="10"
         fill={fill}
-        stroke={stroke}
-        strokeWidth="1.5"
+        stroke={borderColor || stroke}
+        strokeWidth={borderColor ? borderWidth : 1.5}
       />
       
       {/* Speckles for spotted eggs */}
@@ -119,16 +165,25 @@ interface EggRowProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
   maxDisplay?: number;
   className?: string;
+  laidDates?: (string | Date | null | undefined)[];
+  showAgeBorders?: boolean;
 }
 
-export function EggRow({ colors, size = 'sm', maxDisplay = 5, className }: EggRowProps) {
+export function EggRow({ colors, size = 'sm', maxDisplay = 5, className, laidDates, showAgeBorders = false }: EggRowProps) {
   const displayColors = colors.slice(0, maxDisplay);
   const remaining = colors.length - maxDisplay;
   
   return (
     <div className={cn('flex items-center gap-0.5', className)}>
       {displayColors.map((color, i) => (
-        <EggIcon key={i} color={color} size={size} className="-ml-1 first:ml-0" />
+        <EggIcon 
+          key={i} 
+          color={color} 
+          size={size} 
+          className="-ml-1 first:ml-0" 
+          laidDate={laidDates?.[i]}
+          showAgeBorder={showAgeBorders}
+        />
       ))}
       {remaining > 0 && (
         <span className="text-xs text-muted-foreground ml-1">+{remaining}</span>
