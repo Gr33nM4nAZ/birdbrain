@@ -6,7 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Edit, Link } from 'lucide-react';
+import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Edit, Link, Download, FileImage, FileText } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { MadLibShareEngine } from '@/components/MadLibShareEngine';
 
@@ -99,6 +99,9 @@ export function ShareProfileDialog({
   
   // Facebook Workstation state
   const [facebookCopied, setFacebookCopied] = useState(false);
+  
+  // Download state
+  const [isDownloading, setIsDownloading] = useState(false);
   
   // Clean Handoff modal state (for platforms like Facebook that block sharer URLs)
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -197,6 +200,95 @@ export function ShareProfileDialog({
   // Detect if on mobile device
   function isMobileDevice(): boolean {
     return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  }
+
+  // Helper to convert blob to base64
+  function blobToBase64(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // Download as PNG image
+  async function handleDownloadPNG() {
+    if (!shareToken) return;
+    setIsDownloading(true);
+    
+    try {
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}`;
+      const response = await fetch(cardUrl);
+      
+      if (!response.ok) throw new Error('Failed to generate card');
+      
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${name.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      toast.success('Trading card downloaded!');
+    } catch (error) {
+      console.error('Download error:', error);
+      toast.error('Failed to download card. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
+  // Download as PDF (opens print dialog to save as PDF)
+  async function handleDownloadPDF() {
+    if (!shareToken) return;
+    setIsDownloading(true);
+    
+    try {
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}`;
+      const response = await fetch(cardUrl);
+      
+      if (!response.ok) throw new Error('Failed to generate card');
+      
+      const blob = await response.blob();
+      const base64 = await blobToBase64(blob);
+      
+      // Open print-friendly window for PDF export
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>${name} - Trading Card</title>
+              <style>
+                body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f0f0f0; }
+                img { max-width: 100%; height: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+                @media print { body { background: white; } img { max-width: 4in; box-shadow: none; } }
+              </style>
+            </head>
+            <body>
+              <img src="${base64}" alt="${name} Trading Card" />
+              <script>
+                window.onload = function() { 
+                  setTimeout(function() { window.print(); }, 500);
+                };
+              </script>
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+      }
+      
+      toast.success('Print dialog opened - save as PDF!');
+    } catch (error) {
+      console.error('PDF error:', error);
+      toast.error('Failed to generate PDF. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
   }
 
   // Execute the share after composing - called from user gesture (button click)
@@ -375,6 +467,37 @@ export function ShareProfileDialog({
                   Share with Story
                 </Button>
               )}
+
+              {/* Download Trading Card Section */}
+              <div className="space-y-2 pt-2 border-t">
+                <Label className="text-sm font-medium flex items-center gap-2">
+                  <Download className="h-4 w-4" />
+                  Download Trading Card
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Download and attach to your social media post for best results
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button 
+                    variant="outline"
+                    className="h-11 gap-2"
+                    onClick={handleDownloadPNG}
+                    disabled={isDownloading}
+                  >
+                    <FileImage className="h-4 w-4 text-green-600" />
+                    {isDownloading ? 'Downloading...' : 'PNG Image'}
+                  </Button>
+                  <Button 
+                    variant="outline"
+                    className="h-11 gap-2"
+                    onClick={handleDownloadPDF}
+                    disabled={isDownloading}
+                  >
+                    <FileText className="h-4 w-4 text-red-500" />
+                    {isDownloading ? 'Generating...' : 'PDF Document'}
+                  </Button>
+                </div>
+              </div>
 
               {/* Social Platform Buttons */}
               <div className="space-y-2">
