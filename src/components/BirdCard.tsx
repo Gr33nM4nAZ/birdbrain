@@ -5,7 +5,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
 import { ShareProfileDialog } from '@/components/ShareProfileDialog';
-import { Pencil, Heart, Flame, Baby, Smile, Scale, Cake, Share2 } from 'lucide-react';
+import { Pencil, Heart, Flame, Baby, Smile, Scale, Cake, Share2, ExternalLink } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { differenceInMonths, differenceInYears, parseISO } from 'date-fns';
 
@@ -114,22 +115,51 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
     <Card className="shadow-warm hover:shadow-warm-lg transition-all duration-300 overflow-hidden group relative hover:-translate-y-1">
       {/* Action Buttons - Always visible on mobile, hover on desktop */}
       <div className={`absolute top-2 right-2 z-20 flex gap-1 transition-opacity ${isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-        <Button 
-          size="icon" 
-          variant="secondary" 
-          className="h-8 w-8 backdrop-blur-sm bg-background/80"
-          onClick={(e) => {
-            e.preventDefault();
-            setShareDialogOpen(true);
-          }}
-        >
-          <Share2 className="h-4 w-4" />
-        </Button>
-        <Link to={`/birds/${bird.id}/edit`}>
-          <Button size="icon" variant="secondary" className="h-8 w-8 backdrop-blur-sm bg-background/80">
-            <Pencil className="h-4 w-4" />
-          </Button>
-        </Link>
+        {/* View Public Profile - only if bird has share token and is public */}
+        {bird.share_token && bird.is_publicly_shareable && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link to={`/share/bird/${bird.share_token}`} target="_blank">
+                <Button size="icon" variant="secondary" className="h-8 w-8 backdrop-blur-sm bg-background/80">
+                  <ExternalLink className="h-4 w-4" />
+                </Button>
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>View Public Profile</p>
+            </TooltipContent>
+          </Tooltip>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button 
+              size="icon" 
+              variant="secondary" 
+              className="h-8 w-8 backdrop-blur-sm bg-background/80"
+              onClick={(e) => {
+                e.preventDefault();
+                setShareDialogOpen(true);
+              }}
+            >
+              <Share2 className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Share Settings</p>
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link to={`/birds/${bird.id}/edit`}>
+              <Button size="icon" variant="secondary" className="h-8 w-8 backdrop-blur-sm bg-background/80">
+                <Pencil className="h-4 w-4" />
+              </Button>
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Edit Bird</p>
+          </TooltipContent>
+        </Tooltip>
       </div>
 
       {/* Band Color Ribbon */}
