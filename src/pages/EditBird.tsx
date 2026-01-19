@@ -37,6 +37,7 @@ interface BirdPhoto {
   isAiGenerated?: boolean;
   positionX?: number;
   positionY?: number;
+  zoom?: number;
 }
 
 const SEX_OPTIONS = ['Male', 'Female', 'Unknown'];
@@ -161,7 +162,7 @@ export default function EditBird() {
       setColorDescription(bird.color_description || '');
       setBandColor(bird.band_color || '');
       setLegBandId(bird.leg_band_id || '');
-      setCurrentWeight(bird.current_weight_kg?.toString() || '');
+      setCurrentWeight(bird.current_weight_kg ? (bird.current_weight_kg * 2.205).toFixed(2) : '');
       setNotes(bird.notes || '');
       setSireId(bird.pedigree_sire_bird_id || '');
       setDamId(bird.pedigree_dam_bird_id || '');
@@ -173,6 +174,7 @@ export default function EditBird() {
         isPrimary: p.is_primary,
         positionX: p.position_x ?? 50,
         positionY: p.position_y ?? 50,
+        zoom: p.zoom ?? 100,
       }));
       setPhotos(existingPhotos);
 
@@ -315,7 +317,7 @@ export default function EditBird() {
           color_description: colorDescription || null,
           band_color: bandColor || null,
           leg_band_id: legBandId || null,
-          current_weight_kg: currentWeight ? parseFloat(currentWeight) : null,
+          current_weight_kg: currentWeight ? parseFloat(currentWeight) / 2.205 : null,
           notes: notes || null,
           pedigree_sire_bird_id: sireId || null,
           pedigree_dam_bird_id: damId || null,
@@ -338,6 +340,7 @@ export default function EditBird() {
           media_type: 'photo',
           position_x: photo.positionX ?? 50,
           position_y: photo.positionY ?? 50,
+          zoom: photo.zoom ?? 100,
         }));
 
         const { error: photoError } = await supabase
@@ -712,12 +715,12 @@ export default function EditBird() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="currentWeight">Current Weight (kg)</Label>
+                <Label htmlFor="currentWeight">Current Weight (lbs)</Label>
                 <Input
                   id="currentWeight"
                   type="number"
-                  step="0.01"
-                  placeholder="e.g., 2.5"
+                  step="0.1"
+                  placeholder="e.g., 5.5"
                   value={currentWeight}
                   onChange={(e) => setCurrentWeight(e.target.value)}
                 />

@@ -313,6 +313,7 @@ export type Database = {
           sort_order: number
           storage_url: string
           uploaded_by_user_id: string
+          zoom: number | null
         }
         Insert: {
           bird_id: string
@@ -326,6 +327,7 @@ export type Database = {
           sort_order?: number
           storage_url: string
           uploaded_by_user_id: string
+          zoom?: number | null
         }
         Update: {
           bird_id?: string
@@ -339,6 +341,7 @@ export type Database = {
           sort_order?: number
           storage_url?: string
           uploaded_by_user_id?: string
+          zoom?: number | null
         }
         Relationships: [
           {

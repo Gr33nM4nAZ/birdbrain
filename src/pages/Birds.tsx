@@ -23,7 +23,7 @@ export default function Birds() {
       .select(`
         *, 
         farm_breeds(local_name, global_breeds(common_name, egg_shell_color, beginner_friendly, child_friendly)),
-        bird_profile_media(id, storage_url, is_primary, position_x, position_y)
+        bird_profile_media(id, storage_url, is_primary, position_x, position_y, zoom)
       `)
       .eq('farm_id', currentFarm.id)
       .order('created_at', { ascending: false })

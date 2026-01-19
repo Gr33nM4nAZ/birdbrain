@@ -22,6 +22,7 @@ interface BirdPhoto {
   isAiGenerated?: boolean;
   positionX?: number;
   positionY?: number;
+  zoom?: number;
 }
 
 interface BirdPhotoUploadProps {
@@ -323,15 +324,15 @@ export function BirdPhotoUpload({
     }, 50);
   }, []);
 
-  const handleSavePosition = useCallback((x: number, y: number) => {
+  const handleSavePosition = useCallback((x: number, y: number, zoom: number) => {
     if (!editingPhotoId) return;
     onPhotosChange(photos.map(p => 
       p.id === editingPhotoId 
-        ? { ...p, positionX: x, positionY: y }
+        ? { ...p, positionX: x, positionY: y, zoom }
         : p
     ));
     toast({
-      title: "Position saved",
+      title: "Position & zoom saved",
       description: "Don't forget to save your changes!",
     });
   }, [editingPhotoId, photos, onPhotosChange, toast]);
@@ -467,6 +468,7 @@ export function BirdPhotoUpload({
         imageUrl={editingPhoto?.url ?? ''}
         initialX={editingPhoto?.positionX ?? 50}
         initialY={editingPhoto?.positionY ?? 50}
+        initialZoom={editingPhoto?.zoom ?? 100}
         open={positionEditorOpen && !!editingPhoto}
         onOpenChange={(open) => {
           setPositionEditorOpen(open);
