@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
 import { ShareProfileDialog } from '@/components/ShareProfileDialog';
+import { ImageLightbox } from '@/components/ImageLightbox';
 import { Pencil, Heart, Flame, Baby, Smile, Scale, Cake, Share2, ExternalLink } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -39,6 +40,8 @@ interface BirdCardProps {
       id: string;
       storage_url: string;
       is_primary: boolean;
+      position_x?: number | null;
+      position_y?: number | null;
     }> | null;
   };
   onShareUpdate?: () => void;
@@ -100,6 +103,7 @@ const BAND_COLORS: Record<string, string> = {
 export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [isPublic, setIsPublic] = useState(bird.is_publicly_shareable ?? false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const isMobile = useIsMobile();
   
   const primaryPhoto = bird.bird_profile_media?.find((m) => m.is_primary) || bird.bird_profile_media?.[0];
@@ -109,6 +113,12 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   const isTopProducer = (bird.eggs_total_lifetime || 0) > 200;
   const bandColorClass = bird.band_color ? BAND_COLORS[bird.band_color.toLowerCase()] || 'bg-gray-400' : null;
   const displayName = bird.display_name || bird.leg_band_id || 'Unnamed Bird';
+  
+  // Prepare lightbox images
+  const lightboxImages = bird.bird_profile_media?.map(m => ({ 
+    url: m.storage_url, 
+    alt: bird.display_name || bird.leg_band_id || 'Bird photo' 
+  })) || [];
   
   return (
     <>
@@ -171,12 +181,18 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
       )}
 
       {/* Photo Section with Gradient Overlay */}
-      <div className="relative aspect-square bg-muted">
+      <div 
+        className="relative aspect-square bg-muted cursor-pointer"
+        onClick={() => primaryPhoto && setLightboxOpen(true)}
+      >
         {primaryPhoto ? (
           <img 
             src={primaryPhoto.storage_url} 
             alt={bird.display_name || bird.leg_band_id || 'Bird'}
             className="w-full h-full object-cover"
+            style={{ 
+              objectPosition: `${primaryPhoto.position_x ?? 50}% ${primaryPhoto.position_y ?? 50}%` 
+            }}
             onError={(e) => {
               // Hide broken image and show fallback
               e.currentTarget.style.display = 'none';
@@ -316,6 +332,17 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
         onShareUpdate?.();
       }}
     />
+
+    {/* Lightbox for viewing full images */}
+    {lightboxImages.length > 0 && (
+      <ImageLightbox
+        images={lightboxImages}
+        currentIndex={0}
+        open={lightboxOpen}
+        onOpenChange={setLightboxOpen}
+        onNavigate={() => {}}
+      />
+    )}
     </>
   );
 }
