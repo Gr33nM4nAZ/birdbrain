@@ -2306,6 +2306,57 @@ export type Database = {
           },
         ]
       }
+      nesting_box_media: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          id: string
+          is_primary: boolean
+          media_type: string
+          nesting_box_id: string
+          sort_order: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          is_primary?: boolean
+          media_type?: string
+          nesting_box_id: string
+          sort_order?: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          is_primary?: boolean
+          media_type?: string
+          nesting_box_id?: string
+          sort_order?: number
+          storage_url?: string
+          uploaded_by_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nesting_box_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nesting_box_media_nesting_box_id_fkey"
+            columns: ["nesting_box_id"]
+            isOneToOne: false
+            referencedRelation: "nesting_boxes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nesting_boxes: {
         Row: {
           created_at: string | null
