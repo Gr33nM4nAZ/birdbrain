@@ -1,3 +1,5 @@
+// Edge function for generating trading card images
+// Version: 2.0 - Force redeploy for social sharing fix
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
