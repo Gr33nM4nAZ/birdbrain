@@ -21,8 +21,8 @@ interface ShareProfileDialogProps {
   onVisibilityChange?: (isPublic: boolean) => void;
 }
 
-// Netlify domain for social media sharing (has edge function for OG tags)
-const NETLIFY_DOMAIN = 'https://birdybrain.netlify.app';
+// Custom domain for social media sharing (Netlify edge function handles OG tags)
+const NETLIFY_DOMAIN = 'https://birdbrain.site';
 const SUPABASE_PROJECT_ID = 'lvhgdxqdnkwszphwtrvu';
 
 // Share URL uses Netlify domain so social crawlers hit the edge function
