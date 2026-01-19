@@ -23,6 +23,9 @@ interface BirdPhoto {
   isPrimary: boolean;
   isUploading?: boolean;
   isAiGenerated?: boolean;
+  positionX?: number;
+  positionY?: number;
+  zoom?: number;
 }
 
 const SEX_OPTIONS = ['Male', 'Female', 'Unknown'];
@@ -243,7 +246,7 @@ export default function AddBird() {
           color_description: colorDescription || null,
           band_color: bandColor || null,
           leg_band_id: legBandId || null,
-          current_weight_kg: currentWeight ? parseFloat(currentWeight) : null,
+          current_weight_kg: currentWeight ? parseFloat(currentWeight) / 2.205 : null,
           notes: notes || null,
           current_status: 'active',
           pedigree_sire_bird_id: sireId || null,
@@ -264,6 +267,9 @@ export default function AddBird() {
           is_primary: photo.isPrimary,
           sort_order: index,
           media_type: 'photo',
+          position_x: photo.positionX ?? 50,
+          position_y: photo.positionY ?? 50,
+          zoom: photo.zoom ?? 100,
         }));
 
         const { error: photoError } = await supabase
@@ -575,12 +581,12 @@ export default function AddBird() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="currentWeight">Current Weight (kg)</Label>
+                <Label htmlFor="currentWeight">Current Weight (lbs)</Label>
                 <Input
                   id="currentWeight"
                   type="number"
-                  step="0.01"
-                  placeholder="e.g., 2.5"
+                  step="0.1"
+                  placeholder="e.g., 5.5"
                   value={currentWeight}
                   onChange={(e) => setCurrentWeight(e.target.value)}
                 />

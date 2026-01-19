@@ -42,6 +42,7 @@ interface BirdCardProps {
       is_primary: boolean;
       position_x?: number | null;
       position_y?: number | null;
+      zoom?: number | null;
     }> | null;
   };
   onShareUpdate?: () => void;
@@ -191,7 +192,9 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
             alt={bird.display_name || bird.leg_band_id || 'Bird'}
             className="w-full h-full object-cover"
             style={{ 
-              objectPosition: `${primaryPhoto.position_x ?? 50}% ${primaryPhoto.position_y ?? 50}%` 
+              objectPosition: `${primaryPhoto.position_x ?? 50}% ${primaryPhoto.position_y ?? 50}%`,
+              transform: `scale(${(primaryPhoto.zoom ?? 100) / 100})`,
+              transformOrigin: `${primaryPhoto.position_x ?? 50}% ${primaryPhoto.position_y ?? 50}%`
             }}
             onError={(e) => {
               // Hide broken image and show fallback
