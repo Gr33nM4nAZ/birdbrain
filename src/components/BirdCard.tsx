@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -105,6 +107,7 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [isPublic, setIsPublic] = useState(bird.is_publicly_shareable ?? false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
   const isMobile = useIsMobile();
   
   const primaryPhoto = bird.bird_profile_media?.find((m) => m.is_primary) || bird.bird_profile_media?.[0];
@@ -115,11 +118,38 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   const bandColorClass = bird.band_color ? BAND_COLORS[bird.band_color.toLowerCase()] || 'bg-gray-400' : null;
   const displayName = bird.display_name || bird.leg_band_id || 'Unnamed Bird';
   
-  // Prepare lightbox images
+  // Prepare lightbox images with id and isPrimary for action buttons
   const lightboxImages = bird.bird_profile_media?.map(m => ({ 
     url: m.storage_url, 
-    alt: bird.display_name || bird.leg_band_id || 'Bird photo' 
+    alt: bird.display_name || bird.leg_band_id || 'Bird photo',
+    id: m.id,
+    isPrimary: m.is_primary
   })) || [];
+
+  // Handler for setting a photo as primary from lightbox
+  const handleSetPrimary = useCallback(async (photoId: string) => {
+    try {
+      // Update all photos to not primary
+      await supabase
+        .from('bird_profile_media')
+        .update({ is_primary: false })
+        .eq('bird_id', bird.id);
+      
+      // Set selected photo as primary
+      const { error } = await supabase
+        .from('bird_profile_media')
+        .update({ is_primary: true })
+        .eq('id', photoId);
+      
+      if (error) throw error;
+      
+      toast.success('Primary photo updated');
+      onShareUpdate?.();
+    } catch (err) {
+      console.error('Error setting primary photo:', err);
+      toast.error('Failed to update primary photo');
+    }
+  }, [bird.id, onShareUpdate]);
   
   return (
     <>
@@ -340,10 +370,15 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
     {lightboxImages.length > 0 && (
       <ImageLightbox
         images={lightboxImages}
-        currentIndex={0}
+        currentIndex={lightboxIndex}
         open={lightboxOpen}
-        onOpenChange={setLightboxOpen}
-        onNavigate={() => {}}
+        onOpenChange={(open) => {
+          setLightboxOpen(open);
+          if (!open) setLightboxIndex(0);
+        }}
+        onNavigate={setLightboxIndex}
+        showActions={true}
+        onSetPrimary={handleSetPrimary}
       />
     )}
     </>
