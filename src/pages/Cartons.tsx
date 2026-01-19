@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useCartonEggs } from '@/hooks/useCartonEggs';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,8 +35,11 @@ export default function Cartons() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  
+  // Single source of truth for eggs
+  const { getCartonEggs, refetch: refetchEggs } = useCartonEggs(currentFarm?.id);
+  
   const [cartons, setCartons] = useState<any[]>([]);
-  const [eggs, setEggs] = useState<any[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({ 
     carton_number: '', 
@@ -45,17 +49,19 @@ export default function Cartons() {
     is_for_incubation: false
   });
 
-  const fetchData = async () => {
+  const fetchCartons = async () => {
     if (!currentFarm) return;
-    const [cartonRes, eggsRes] = await Promise.all([
-      supabase.from('cartons').select('*').eq('farm_id', currentFarm.id).order('carton_number'),
-      supabase.from('eggs').select('*').eq('farm_id', currentFarm.id).eq('status', 'in_carton')
-    ]);
-    setCartons(cartonRes.data || []);
-    setEggs(eggsRes.data || []);
+    const { data } = await supabase
+      .from('cartons')
+      .select('*')
+      .eq('farm_id', currentFarm.id)
+      .order('carton_number');
+    setCartons(data || []);
   };
 
-  useEffect(() => { fetchData(); }, [currentFarm]);
+  useEffect(() => { 
+    fetchCartons(); 
+  }, [currentFarm]);
 
   const handleOpenDialog = (open: boolean) => {
     setIsOpen(open);
@@ -83,8 +89,13 @@ export default function Cartons() {
       packed_by_user_id: user.id,
       farm_id: currentFarm.id 
     });
-    if (error) toast({ variant: 'destructive', title: 'Error', description: error.message });
-    else { toast({ title: 'Carton added' }); setIsOpen(false); fetchData(); }
+    if (error) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } else { 
+      toast({ title: 'Carton added' }); 
+      setIsOpen(false); 
+      fetchCartons(); 
+    }
   };
 
   const handleToggle = async (cartonId: string, field: 'is_for_sale' | 'is_for_incubation', value: boolean) => {
@@ -96,13 +107,8 @@ export default function Cartons() {
     if (error) {
       toast({ variant: 'destructive', title: 'Error', description: error.message });
     } else {
-      fetchData();
+      fetchCartons();
     }
-  };
-
-  // Get eggs for a specific carton
-  const getCartonEggs = (cartonId: string) => {
-    return eggs.filter(e => e.carton_id === cartonId);
   };
 
   const getStatusVariant = (status: string, fillPercent: number) => {
@@ -155,6 +161,7 @@ export default function Cartons() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {cartons.map((c) => {
+              // Use shared hook for eggs - single source of truth
               const cartonEggs = getCartonEggs(c.id);
               const fillPercent = (cartonEggs.length / c.capacity_eggs) * 100;
               
