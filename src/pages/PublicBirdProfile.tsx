@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import html2canvas from 'html2canvas';
+import { toPng } from 'html-to-image';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -444,24 +444,22 @@ export default function PublicBirdProfile() {
       ? 'border-2 border-amber-600/50' 
       : 'border-2 border-white/10';
 
-  // Download as PNG using html2canvas to capture the exact rendered card
+  // Download as PNG using html-to-image for pixel-perfect capture
   async function handleDownloadPNG() {
     if (!cardRef.current) return;
     setIsDownloading(true);
     
     try {
-      const canvas = await html2canvas(cardRef.current, {
+      const dataUrl = await toPng(cardRef.current, {
+        cacheBust: true,
+        pixelRatio: 2,
         backgroundColor: '#1e293b',
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
       });
       
       const link = document.createElement('a');
       const fileName = bird?.display_name || bird?.leg_band_id || 'bird';
       link.download = `${fileName.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
-      link.href = canvas.toDataURL('image/png');
+      link.href = dataUrl;
       link.click();
       
       toast.success('Trading card downloaded!');
@@ -473,21 +471,18 @@ export default function PublicBirdProfile() {
     }
   }
 
-  // Download as PDF using html2canvas capture
+  // Download as PDF using html-to-image capture
   async function handleDownloadPDF() {
     if (!cardRef.current) return;
     setIsDownloading(true);
     
     try {
-      const canvas = await html2canvas(cardRef.current, {
+      const dataUrl = await toPng(cardRef.current, {
+        cacheBust: true,
+        pixelRatio: 2,
         backgroundColor: '#1e293b',
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
       });
       
-      const base64 = canvas.toDataURL('image/png');
       const birdName = bird?.display_name || bird?.leg_band_id || 'Bird';
       
       const printWindow = window.open('', '_blank');
@@ -503,7 +498,7 @@ export default function PublicBirdProfile() {
               </style>
             </head>
             <body>
-              <img src="${base64}" alt="${birdName} Trading Card" />
+              <img src="${dataUrl}" alt="${birdName} Trading Card" />
               <script>
                 window.onload = function() { 
                   setTimeout(function() { window.print(); }, 500);
