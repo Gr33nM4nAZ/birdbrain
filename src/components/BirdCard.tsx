@@ -225,7 +225,7 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
         {bird.current_weight_kg && (
           <div className="flex items-center gap-1 text-center text-muted-foreground">
             <Scale className="h-3.5 w-3.5" />
-            <span className="text-sm font-medium">{bird.current_weight_kg}kg</span>
+            <span className="text-sm font-medium">{(bird.current_weight_kg * 2.205).toFixed(1)} lbs</span>
           </div>
         )}
         
