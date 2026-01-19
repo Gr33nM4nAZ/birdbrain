@@ -113,6 +113,7 @@ export function EggCollectionDialog({
       .from('eggs')
       .select('*')
       .eq('carton_id', cartonId)
+      .eq('status', 'in_carton')
       .order('carton_slot_number');
     setCartonEggs(data || []);
   }, [cartons]);
