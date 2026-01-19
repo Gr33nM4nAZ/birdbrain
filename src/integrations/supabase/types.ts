@@ -2250,6 +2250,57 @@ export type Database = {
           },
         ]
       }
+      incubator_media: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          id: string
+          incubator_id: string
+          is_primary: boolean
+          media_type: string
+          sort_order: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          incubator_id: string
+          is_primary?: boolean
+          media_type?: string
+          sort_order?: number
+          storage_url: string
+          uploaded_by_user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          incubator_id?: string
+          is_primary?: boolean
+          media_type?: string
+          sort_order?: number
+          storage_url?: string
+          uploaded_by_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incubator_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubator_media_incubator_id_fkey"
+            columns: ["incubator_id"]
+            isOneToOne: false
+            referencedRelation: "incubators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incubators: {
         Row: {
           avg_hatch_rate_percent: number | null

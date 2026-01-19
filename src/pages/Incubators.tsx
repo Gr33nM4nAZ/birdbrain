@@ -14,13 +14,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
-import { Thermometer, Plus, MapPin, Calendar, Egg, Trophy, Settings2 } from 'lucide-react';
+import { Thermometer, Plus, MapPin, Calendar, Egg, Trophy, Settings2, Camera, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
+
+interface IncubatorMedia {
+  id: string;
+  storage_url: string;
+}
 
 type Incubator = Tables<'incubators'> & {
   active_batch_count?: number;
   eggs_incubating?: number;
+  photo?: IncubatorMedia | null;
 };
 
 export default function Incubators() {
@@ -30,6 +36,7 @@ export default function Incubators() {
   const [incubators, setIncubators] = useState<Incubator[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [uploadingIncubatorId, setUploadingIncubatorId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     model: '',
@@ -37,6 +44,94 @@ export default function Incubators() {
     location_description: '',
     notes: '',
   });
+
+  const MAX_IMAGE_DIMENSION = 1200;
+  const MAX_FILE_SIZE = 2 * 1024 * 1024;
+
+  const optimizeImage = async (file: File): Promise<File> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let { width, height } = img;
+
+        if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+          if (width > height) {
+            height = (height / width) * MAX_IMAGE_DIMENSION;
+            width = MAX_IMAGE_DIMENSION;
+          } else {
+            width = (width / height) * MAX_IMAGE_DIMENSION;
+            height = MAX_IMAGE_DIMENSION;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const tryCompress = (quality: number) => {
+          canvas.toBlob(
+            (blob) => {
+              if (blob && (blob.size <= MAX_FILE_SIZE || quality <= 0.5)) {
+                resolve(new File([blob], file.name, { type: 'image/jpeg' }));
+              } else {
+                tryCompress(quality - 0.1);
+              }
+            },
+            'image/jpeg',
+            quality
+          );
+        };
+        tryCompress(0.85);
+      };
+      img.src = URL.createObjectURL(file);
+    });
+  };
+
+  const handleCardPhotoUpload = async (incubatorId: string, file: File) => {
+    if (!currentFarm || !user) return;
+    setUploadingIncubatorId(incubatorId);
+    
+    try {
+      const optimizedFile = await optimizeImage(file);
+      const fileName = `incubator/${currentFarm.id}/${crypto.randomUUID()}.jpg`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from('asset-photos')
+        .upload(fileName, optimizedFile, { contentType: 'image/jpeg' });
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('asset-photos')
+        .getPublicUrl(fileName);
+
+      // Delete existing photo record if any
+      const existingIncubator = incubators.find(i => i.id === incubatorId);
+      if (existingIncubator?.photo) {
+        await supabase.from('incubator_media').delete().eq('id', existingIncubator.photo.id);
+      }
+
+      // Insert new photo record
+      const { error: insertError } = await supabase.from('incubator_media').insert({
+        incubator_id: incubatorId,
+        farm_id: currentFarm.id,
+        uploaded_by_user_id: user.id,
+        storage_url: publicUrl,
+        is_primary: true,
+      });
+
+      if (insertError) throw insertError;
+
+      toast({ title: 'Photo uploaded!' });
+      fetchIncubators();
+    } catch (error: any) {
+      toast({ title: 'Upload failed', description: error.message, variant: 'destructive' });
+    } finally {
+      setUploadingIncubatorId(null);
+    }
+  };
 
   const fetchIncubators = async () => {
     if (!currentFarm) return;
@@ -66,10 +161,23 @@ export default function Incubators() {
       return acc;
     }, {} as Record<string, { count: number; eggs: number }>);
 
+    // Fetch photos for incubators
+    const { data: mediaData } = await supabase
+      .from('incubator_media')
+      .select('id, incubator_id, storage_url')
+      .eq('farm_id', currentFarm.id)
+      .eq('is_primary', true);
+
+    const mediaByIncubator = mediaData?.reduce((acc, m) => {
+      acc[m.incubator_id] = { id: m.id, storage_url: m.storage_url };
+      return acc;
+    }, {} as Record<string, IncubatorMedia>) || {};
+
     const enrichedIncubators = incubatorData?.map(inc => ({
       ...inc,
       active_batch_count: batchCounts?.[inc.id]?.count || 0,
       eggs_incubating: batchCounts?.[inc.id]?.eggs || 0,
+      photo: mediaByIncubator[inc.id] || null,
     })) || [];
 
     setIncubators(enrichedIncubators);
@@ -253,10 +361,66 @@ export default function Incubators() {
               return (
                 <Card 
                   key={incubator.id} 
-                  className={`shadow-warm hover:shadow-warm-lg transition-all ${
+                  className={`shadow-warm hover:shadow-warm-lg transition-all overflow-hidden ${
                     !incubator.is_active ? 'opacity-60' : ''
                   }`}
                 >
+                  {/* Clickable Photo Area */}
+                  {incubator.photo ? (
+                    <label 
+                      htmlFor={`incubator-photo-${incubator.id}`}
+                      className="aspect-video w-full overflow-hidden bg-muted relative group cursor-pointer block"
+                    >
+                      <input
+                        id={`incubator-photo-${incubator.id}`}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) {
+                            handleCardPhotoUpload(incubator.id, e.target.files[0]);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                      <img 
+                        src={incubator.photo.storage_url} 
+                        alt={incubator.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Camera className="h-6 w-6 text-white" />
+                      </div>
+                      {uploadingIncubatorId === incubator.id && (
+                        <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
+                          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        </div>
+                      )}
+                    </label>
+                  ) : (
+                    <label 
+                      htmlFor={`incubator-photo-${incubator.id}`}
+                      className="aspect-video w-full bg-muted flex items-center justify-center cursor-pointer hover:bg-muted/80 transition-colors"
+                    >
+                      <input
+                        id={`incubator-photo-${incubator.id}`}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) {
+                            handleCardPhotoUpload(incubator.id, e.target.files[0]);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                      {uploadingIncubatorId === incubator.id ? (
+                        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                      ) : (
+                        <Camera className="h-8 w-8 text-muted-foreground/50" />
+                      )}
+                    </label>
+                  )}
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between">
                       <div>
