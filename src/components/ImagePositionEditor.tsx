@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { Move, RotateCcw, ZoomIn } from 'lucide-react';
+import { Move, RotateCcw, ZoomIn, ArrowLeftRight, ArrowUpDown } from 'lucide-react';
 
 interface ImagePositionEditorProps {
   imageUrl: string;
@@ -94,12 +94,9 @@ export function ImagePositionEditor({
     }
   }, [isReady]);
 
-  const handleReset = () => {
+  const handleResetAll = () => {
     setPositionX(50);
     setPositionY(50);
-  };
-
-  const handleResetZoom = () => {
     setZoom(100);
   };
 
@@ -117,14 +114,14 @@ export function ImagePositionEditor({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Move className="h-5 w-5" />
             Adjust Image Position & Zoom
           </DialogTitle>
           <DialogDescription>
-            Click or drag to set the focal point. Use the slider to zoom in.
+            Click or drag to set the focal point. Use the sliders for precise adjustments.
           </DialogDescription>
         </DialogHeader>
 
@@ -232,13 +229,46 @@ export function ImagePositionEditor({
             </div>
           </div>
 
-          {/* Position readout */}
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>Position: {positionX}% horizontal, {positionY}% vertical</span>
-            <Button variant="ghost" size="sm" onClick={handleReset}>
-              <RotateCcw className="h-4 w-4 mr-1" />
-              Reset Position
-            </Button>
+          {/* Horizontal position slider */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <ArrowLeftRight className="h-4 w-4" />
+                <span>Horizontal: {positionX}%</span>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setPositionX(50)}>
+                Center
+              </Button>
+            </div>
+            <Slider
+              value={[positionX]}
+              onValueChange={([val]) => setPositionX(val)}
+              min={0}
+              max={100}
+              step={1}
+              className="w-full"
+            />
+          </div>
+
+          {/* Vertical position slider */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <ArrowUpDown className="h-4 w-4" />
+                <span>Vertical: {positionY}%</span>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setPositionY(50)}>
+                Center
+              </Button>
+            </div>
+            <Slider
+              value={[positionY]}
+              onValueChange={([val]) => setPositionY(val)}
+              min={0}
+              max={100}
+              step={1}
+              className="w-full"
+            />
           </div>
 
           {/* Zoom slider */}
@@ -248,9 +278,8 @@ export function ImagePositionEditor({
                 <ZoomIn className="h-4 w-4" />
                 <span>Zoom: {zoom}%</span>
               </div>
-              <Button variant="ghost" size="sm" onClick={handleResetZoom}>
-                <RotateCcw className="h-4 w-4 mr-1" />
-                Reset Zoom
+              <Button variant="ghost" size="sm" onClick={() => setZoom(100)}>
+                Reset
               </Button>
             </div>
             <Slider
@@ -264,13 +293,19 @@ export function ImagePositionEditor({
           </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+        <DialogFooter className="flex-col sm:flex-row gap-2">
+          <Button variant="outline" onClick={handleResetAll} className="gap-2">
+            <RotateCcw className="h-4 w-4" />
+            Reset All
           </Button>
-          <Button onClick={handleSave}>
-            Save Settings
-          </Button>
+          <div className="flex gap-2 ml-auto">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSave}>
+              Save Settings
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
