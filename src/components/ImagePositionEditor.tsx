@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Move, RotateCcw } from 'lucide-react';
@@ -23,10 +23,28 @@ export function ImagePositionEditor({
   const [positionX, setPositionX] = useState(initialX);
   const [positionY, setPositionY] = useState(initialY);
   const [isDragging, setIsDragging] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Reset position and ready state when dialog opens
+  useEffect(() => {
+    if (open) {
+      setPositionX(initialX);
+      setPositionY(initialY);
+      setIsReady(false);
+      setIsDragging(false);
+      
+      // Brief delay to prevent accidental touches from triggering position changes
+      const timer = setTimeout(() => setIsReady(true), 150);
+      return () => clearTimeout(timer);
+    } else {
+      setIsReady(false);
+      setIsDragging(false);
+    }
+  }, [open, initialX, initialY]);
+
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!isDragging || !containerRef.current) return;
+    if (!isDragging || !containerRef.current || !isReady) return;
     
     const rect = containerRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
@@ -34,10 +52,11 @@ export function ImagePositionEditor({
     
     setPositionX(Math.round(x));
     setPositionY(Math.round(y));
-  }, [isDragging]);
+  }, [isDragging, isReady]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!isDragging || !containerRef.current) return;
+    if (!isDragging || !containerRef.current || !isReady) return;
+    e.preventDefault(); // Prevent scroll while dragging
     
     const touch = e.touches[0];
     const rect = containerRef.current.getBoundingClientRect();
@@ -46,10 +65,10 @@ export function ImagePositionEditor({
     
     setPositionX(Math.round(x));
     setPositionY(Math.round(y));
-  }, [isDragging]);
+  }, [isDragging, isReady]);
 
   const handleClick = useCallback((e: React.MouseEvent) => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !isReady) return;
     
     const rect = containerRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
@@ -57,7 +76,18 @@ export function ImagePositionEditor({
     
     setPositionX(Math.round(x));
     setPositionY(Math.round(y));
-  }, []);
+  }, [isReady]);
+
+  const handleMouseDown = useCallback(() => {
+    if (isReady) setIsDragging(true);
+  }, [isReady]);
+
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    if (isReady) {
+      e.preventDefault(); // Prevent ghost clicks
+      setIsDragging(true);
+    }
+  }, [isReady]);
 
   const handleReset = () => {
     setPositionX(50);
@@ -86,12 +116,12 @@ export function ImagePositionEditor({
           {/* Main editor area */}
           <div
             ref={containerRef}
-            className="relative w-full aspect-video bg-muted rounded-lg overflow-hidden cursor-crosshair select-none"
-            onMouseDown={() => setIsDragging(true)}
+            className="relative w-full aspect-video bg-muted rounded-lg overflow-hidden cursor-crosshair select-none touch-none"
+            onMouseDown={handleMouseDown}
             onMouseUp={() => setIsDragging(false)}
             onMouseLeave={() => setIsDragging(false)}
             onMouseMove={handleMouseMove}
-            onTouchStart={() => setIsDragging(true)}
+            onTouchStart={handleTouchStart}
             onTouchEnd={() => setIsDragging(false)}
             onTouchMove={handleTouchMove}
             onClick={handleClick}
@@ -99,17 +129,17 @@ export function ImagePositionEditor({
             <img
               src={imageUrl}
               alt="Position editor"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover pointer-events-none"
               draggable={false}
             />
             
             {/* Crosshair overlay */}
             <div 
-              className="absolute w-px h-full bg-white/50"
+              className="absolute w-px h-full bg-white/50 pointer-events-none"
               style={{ left: `${positionX}%` }}
             />
             <div 
-              className="absolute h-px w-full bg-white/50"
+              className="absolute h-px w-full bg-white/50 pointer-events-none"
               style={{ top: `${positionY}%` }}
             />
             
