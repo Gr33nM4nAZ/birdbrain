@@ -11,6 +11,9 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
 import { CustomBreedForm } from '@/components/CustomBreedForm';
+import { FarmBreedCard } from '@/components/FarmBreedCard';
+import { EditFarmBreedDialog } from '@/components/EditFarmBreedDialog';
+import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
 
 // Species-specific placeholder gradients
 const speciesPlaceholders: Record<string, string> = {
@@ -29,6 +32,8 @@ export default function Breeds() {
   const [farmBreeds, setFarmBreeds] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [editingBreed, setEditingBreed] = useState<any | null>(null);
+  const [deletingBreed, setDeletingBreed] = useState<any | null>(null);
 
   const fetchBreeds = () => {
     supabase.from('global_breeds').select('*').order('common_name').then(({ data }) => setGlobalBreeds(data || []));
@@ -59,6 +64,46 @@ export default function Breeds() {
   const handleCustomBreedSuccess = () => {
     setIsOpen(false);
     refreshFarmBreeds();
+  };
+
+  const handleEditSave = async (breedId: string, updates: any) => {
+    const { error } = await supabase
+      .from('farm_breeds')
+      .update(updates)
+      .eq('id', breedId)
+      .eq('farm_id', currentFarm?.id);
+
+    if (error) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } else {
+      toast({ title: 'Breed updated' });
+      refreshFarmBreeds();
+    }
+  };
+
+  const handleDelete = async (breedId: string) => {
+    if (!currentFarm) return;
+
+    // First, null out breed references on birds
+    await supabase
+      .from('farm_birds')
+      .update({ farm_breed_id: null })
+      .eq('farm_breed_id', breedId)
+      .eq('farm_id', currentFarm.id);
+
+    // Then delete the breed
+    const { error } = await supabase
+      .from('farm_breeds')
+      .delete()
+      .eq('id', breedId)
+      .eq('farm_id', currentFarm.id);
+
+    if (error) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } else {
+      toast({ title: 'Breed removed from farm' });
+      refreshFarmBreeds();
+    }
   };
 
   const filteredGlobal = globalBreeds.filter(b => {
@@ -106,17 +151,33 @@ export default function Breeds() {
         {farmBreeds.length > 0 && (
           <Card className="shadow-warm">
             <CardHeader><CardTitle className="font-heading">Your Farm Breeds</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {farmBreeds.map((b) => (
-                <Badge key={b.id} variant="secondary" className="text-sm py-1 px-3 flex items-center gap-1.5">
-                  {b.global_breeds?.egg_shell_color && <EggIcon color={b.global_breeds.egg_shell_color} size="sm" />}
-                  {b.local_name || b.global_breeds?.common_name}
-                  {b.is_custom && <span className="ml-1 text-xs">(custom)</span>}
-                </Badge>
+            <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {farmBreeds.map((breed) => (
+                <FarmBreedCard
+                  key={breed.id}
+                  breed={breed}
+                  onEdit={() => setEditingBreed(breed)}
+                  onDelete={() => setDeletingBreed(breed)}
+                />
               ))}
             </CardContent>
           </Card>
         )}
+
+        <EditFarmBreedDialog
+          breed={editingBreed}
+          open={!!editingBreed}
+          onOpenChange={(open) => !open && setEditingBreed(null)}
+          onSave={handleEditSave}
+        />
+
+        <RemoveFarmBreedDialog
+          breed={deletingBreed}
+          farmId={currentFarm?.id}
+          open={!!deletingBreed}
+          onOpenChange={(open) => !open && setDeletingBreed(null)}
+          onConfirm={handleDelete}
+        />
 
         <div className="relative max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
