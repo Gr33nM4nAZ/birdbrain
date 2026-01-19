@@ -28,14 +28,14 @@ export function ImagePositionEditor({
 
   // Reset position and ready state when dialog opens
   useEffect(() => {
-    if (open) {
+    if (open && imageUrl) {
       setPositionX(initialX);
       setPositionY(initialY);
       setIsReady(false);
       setIsDragging(false);
       
-      // Brief delay to prevent accidental touches from triggering position changes
-      const timer = setTimeout(() => setIsReady(true), 150);
+      // Longer delay to prevent accidental touches from triggering position changes
+      const timer = setTimeout(() => setIsReady(true), 300);
       return () => clearTimeout(timer);
     } else {
       setIsReady(false);
@@ -98,6 +98,11 @@ export function ImagePositionEditor({
     onSave(positionX, positionY);
     onOpenChange(false);
   };
+
+  // Don't render anything if no image URL
+  if (!imageUrl) {
+    return null;
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
