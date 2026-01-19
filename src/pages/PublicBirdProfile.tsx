@@ -3,13 +3,15 @@ import { useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { EggIcon } from '@/components/EggIcon';
 import { Progress } from '@/components/ui/progress';
+import { toast } from 'sonner';
 import { 
   Scale, Cake, Heart, Flame, Smile, Baby, Bird, 
   Crown, Shield, Sparkles, TreePine, Award, Zap,
   Volume2, VolumeX, Leaf, Snowflake, Sun, Globe, Star,
-  Feather, Trophy, Target
+  Feather, Trophy, Target, Download, FileImage, FileText
 } from 'lucide-react';
 import { differenceInMonths, differenceInYears, differenceInDays, parseISO, format } from 'date-fns';
 
@@ -258,11 +260,24 @@ function StatBar({
   );
 }
 
+const SUPABASE_PROJECT_ID = 'lvhgdxqdnkwszphwtrvu';
+
+// Helper to convert blob to base64
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 export default function PublicBirdProfile() {
   const { token } = useParams<{ token: string }>();
   const [bird, setBird] = useState<PublicBird | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   useEffect(() => {
     async function fetchBird() {
@@ -833,16 +848,35 @@ export default function PublicBirdProfile() {
               )}
             </CardContent>
 
-            {/* Footer */}
+            {/* Footer with Download Buttons */}
             <div className="bg-slate-900/80 border-t border-white/5 py-3 px-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <img src="/birdbrain-logo.png" alt="BirdBrain" className="h-5 opacity-60" />
                   <span className="text-[10px] text-white/40">BirdBrain Farm Hub</span>
                 </div>
-                <p className="text-[10px] text-white/30">
-                  {bird.farms?.farm_name || 'Unknown Farm'}
-                </p>
+                <div className="flex items-center gap-2">
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    className="h-7 px-2 text-[10px] text-white/60 hover:text-white hover:bg-white/10 gap-1"
+                    onClick={handleDownloadPNG}
+                    disabled={isDownloading}
+                  >
+                    <FileImage className="h-3 w-3" />
+                    {isDownloading ? '...' : 'PNG'}
+                  </Button>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    className="h-7 px-2 text-[10px] text-white/60 hover:text-white hover:bg-white/10 gap-1"
+                    onClick={handleDownloadPDF}
+                    disabled={isDownloading}
+                  >
+                    <FileText className="h-3 w-3" />
+                    PDF
+                  </Button>
+                </div>
               </div>
             </div>
           </Card>
@@ -850,4 +884,86 @@ export default function PublicBirdProfile() {
       </div>
     </div>
   );
+
+  // Download as PNG image
+  async function handleDownloadPNG() {
+    if (!token) return;
+    setIsDownloading(true);
+    
+    try {
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}`;
+      const response = await fetch(cardUrl);
+      
+      if (!response.ok) throw new Error('Failed to generate card');
+      
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const fileName = bird?.display_name || bird?.leg_band_id || 'bird';
+      a.download = `${fileName.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      toast.success('Trading card downloaded!');
+    } catch (error) {
+      console.error('Download error:', error);
+      toast.error('Failed to download card. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
+  // Download as PDF (opens print dialog to save as PDF)
+  async function handleDownloadPDF() {
+    if (!token) return;
+    setIsDownloading(true);
+    
+    try {
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}`;
+      const response = await fetch(cardUrl);
+      
+      if (!response.ok) throw new Error('Failed to generate card');
+      
+      const blob = await response.blob();
+      const base64 = await blobToBase64(blob);
+      
+      const birdName = bird?.display_name || bird?.leg_band_id || 'Bird';
+      
+      // Open print-friendly window for PDF export
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>${birdName} - Trading Card</title>
+              <style>
+                body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f0f0f0; }
+                img { max-width: 100%; height: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+                @media print { body { background: white; } img { max-width: 4in; box-shadow: none; } }
+              </style>
+            </head>
+            <body>
+              <img src="${base64}" alt="${birdName} Trading Card" />
+              <script>
+                window.onload = function() { 
+                  setTimeout(function() { window.print(); }, 500);
+                };
+              </script>
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+      }
+      
+      toast.success('Print dialog opened - save as PDF!');
+    } catch (error) {
+      console.error('PDF error:', error);
+      toast.error('Failed to generate PDF. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }
 }
