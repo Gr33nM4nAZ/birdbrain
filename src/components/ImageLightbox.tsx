@@ -1,45 +1,104 @@
+import { useState, useCallback } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Star, Move } from 'lucide-react';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 
 interface ImageLightboxProps {
-  images: Array<{ url: string; alt?: string }>;
+  images: Array<{ 
+    url: string; 
+    alt?: string;
+    id?: string;
+    isPrimary?: boolean;
+  }>;
   currentIndex: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNavigate?: (index: number) => void;
+  onSetPrimary?: (id: string) => void;
+  onEditPosition?: (id: string) => void;
+  showActions?: boolean;
 }
+
+const MIN_SWIPE_DISTANCE = 50;
 
 export function ImageLightbox({ 
   images, 
   currentIndex, 
   open, 
   onOpenChange,
-  onNavigate 
+  onNavigate,
+  onSetPrimary,
+  onEditPosition,
+  showActions = false,
 }: ImageLightboxProps) {
+  const [touchStart, setTouchStart] = useState<number | null>(null);
+  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+  
   const hasMultiple = images.length > 1;
   const currentImage = images[currentIndex];
 
-  const handlePrev = () => {
-    if (onNavigate) {
+  const handlePrev = useCallback(() => {
+    if (onNavigate && hasMultiple) {
       const newIndex = currentIndex === 0 ? images.length - 1 : currentIndex - 1;
       onNavigate(newIndex);
     }
-  };
+  }, [onNavigate, hasMultiple, currentIndex, images.length]);
 
-  const handleNext = () => {
-    if (onNavigate) {
+  const handleNext = useCallback(() => {
+    if (onNavigate && hasMultiple) {
       const newIndex = currentIndex === images.length - 1 ? 0 : currentIndex + 1;
       onNavigate(newIndex);
     }
-  };
+  }, [onNavigate, hasMultiple, currentIndex, images.length]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowLeft') handlePrev();
     if (e.key === 'ArrowRight') handleNext();
     if (e.key === 'Escape') onOpenChange(false);
   };
+
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    setTouchEnd(null);
+    setTouchStart(e.touches[0].clientX);
+  }, []);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    setTouchEnd(e.touches[0].clientX);
+  }, []);
+
+  const handleTouchEnd = useCallback(() => {
+    if (!touchStart || !touchEnd) return;
+    
+    const distance = touchStart - touchEnd;
+    const isLeftSwipe = distance > MIN_SWIPE_DISTANCE;
+    const isRightSwipe = distance < -MIN_SWIPE_DISTANCE;
+    
+    if (isLeftSwipe) {
+      handleNext();
+    } else if (isRightSwipe) {
+      handlePrev();
+    }
+    
+    setTouchStart(null);
+    setTouchEnd(null);
+  }, [touchStart, touchEnd, handleNext, handlePrev]);
+
+  const handleSetPrimaryClick = useCallback(() => {
+    if (currentImage?.id && onSetPrimary) {
+      onSetPrimary(currentImage.id);
+    }
+  }, [currentImage, onSetPrimary]);
+
+  const handleEditPositionClick = useCallback(() => {
+    if (currentImage?.id && onEditPosition) {
+      onOpenChange(false);
+      // Small delay to let lightbox close before opening editor
+      setTimeout(() => {
+        onEditPosition(currentImage.id);
+      }, 150);
+    }
+  }, [currentImage, onEditPosition, onOpenChange]);
 
   if (!currentImage) return null;
 
@@ -86,21 +145,54 @@ export function ImageLightbox({
           </>
         )}
 
-        {/* Image */}
-        <div className="flex items-center justify-center w-full h-full min-h-[60vh]">
+        {/* Image with swipe support */}
+        <div 
+          className="flex items-center justify-center w-full h-full min-h-[60vh]"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        >
           <img
             src={currentImage.url}
             alt={currentImage.alt || 'Full size image'}
-            className="max-w-full max-h-[90vh] object-contain"
+            className="max-w-full max-h-[90vh] object-contain select-none"
+            draggable={false}
           />
         </div>
 
-        {/* Image counter */}
-        {hasMultiple && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white/80 text-sm bg-black/50 px-3 py-1 rounded-full">
-            {currentIndex + 1} / {images.length}
-          </div>
-        )}
+        {/* Bottom action bar */}
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2">
+          {showActions && currentImage.id && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-white hover:bg-white/20 gap-1.5"
+                onClick={handleSetPrimaryClick}
+              >
+                <Star className={`h-4 w-4 ${currentImage.isPrimary ? 'fill-current text-yellow-400' : ''}`} />
+                <span className="hidden sm:inline">
+                  {currentImage.isPrimary ? 'Primary' : 'Set Primary'}
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-white hover:bg-white/20 gap-1.5"
+                onClick={handleEditPositionClick}
+              >
+                <Move className="h-4 w-4" />
+                <span className="hidden sm:inline">Adjust</span>
+              </Button>
+            </>
+          )}
+          
+          {hasMultiple && (
+            <div className="text-white/80 text-sm bg-black/50 px-3 py-1 rounded-full">
+              {currentIndex + 1} / {images.length}
+            </div>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

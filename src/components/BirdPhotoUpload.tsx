@@ -314,15 +314,19 @@ export function BirdPhotoUpload({
     setLightboxOpen(true);
   }, []);
 
-  const handleOpenPositionEditor = useCallback((e: React.MouseEvent, photoId: string) => {
-    e.stopPropagation();
-    e.preventDefault();
+  const handleOpenPositionEditor = useCallback((photoId: string) => {
     // Delay state updates to prevent race conditions with touch events
     setTimeout(() => {
       setEditingPhotoId(photoId);
       setPositionEditorOpen(true);
     }, 50);
   }, []);
+
+  const handleOpenPositionEditorFromButton = useCallback((e: React.MouseEvent, photoId: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    handleOpenPositionEditor(photoId);
+  }, [handleOpenPositionEditor]);
 
   const handleSavePosition = useCallback((x: number, y: number, zoom: number) => {
     if (!editingPhotoId) return;
@@ -421,7 +425,7 @@ export function BirdPhotoUpload({
                     size="icon"
                     variant="ghost"
                     className="h-8 w-8 text-white hover:text-blue-400 hover:bg-white/20"
-                    onClick={(e) => handleOpenPositionEditor(e, photo.id)}
+                    onClick={(e) => handleOpenPositionEditorFromButton(e, photo.id)}
                     title="Adjust position"
                   >
                     <Move className="h-4 w-4" />
@@ -454,13 +458,21 @@ export function BirdPhotoUpload({
         </div>
       )}
 
-      {/* Lightbox for viewing full images */}
+      {/* Lightbox for viewing full images with actions */}
       <ImageLightbox
-        images={photos.filter(p => !p.isUploading).map(p => ({ url: p.url, alt: 'Bird photo' }))}
+        images={photos.filter(p => !p.isUploading).map(p => ({ 
+          url: p.url, 
+          alt: 'Bird photo',
+          id: p.id,
+          isPrimary: p.isPrimary 
+        }))}
         currentIndex={lightboxIndex}
         open={lightboxOpen}
         onOpenChange={setLightboxOpen}
         onNavigate={setLightboxIndex}
+        onSetPrimary={handleSetPrimary}
+        onEditPosition={handleOpenPositionEditor}
+        showActions={true}
       />
 
       {/* Position editor dialog - always mounted to prevent race conditions */}
