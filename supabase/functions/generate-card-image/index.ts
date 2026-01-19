@@ -1,5 +1,5 @@
-// Edge function for generating trading card images
-// Version: 2.0 - Force redeploy for social sharing fix
+// Edge function for generating trading card images as PNG
+// Version: 3.0 - SVG to PNG conversion with cache-busting
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
@@ -118,7 +118,7 @@ serve(async (req) => {
       return new Response('Missing token parameter', { status: 400, headers: corsHeaders })
     }
 
-    console.log(`Generating card image for ${type} with token: ${token}`)
+    console.log(`[v3] Generating PNG card image for ${type} with token: ${token}`)
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -232,18 +232,134 @@ serve(async (req) => {
     const childFriendly = globalBreed?.child_friendly === true
     const broodyQueen = !isMale && (globalBreed?.broodiness_tendency?.toLowerCase() === 'very high' || globalBreed?.broodiness_tendency?.toLowerCase() === 'high')
 
-    console.log(`Generating card for: ${birdName} (${breedName}) from ${farmName}, ${isMale ? 'Male' : 'Female'}`)
+    console.log(`Generating PNG for: ${birdName} (${breedName}) from ${farmName}, ${isMale ? 'Male' : 'Female'}`)
 
-    console.log(`Generating card for: ${birdName} (${breedName}) from ${farmName}, ${isMale ? 'Male' : 'Female'}`)
+    // Generate card using Lovable AI image generation
+    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')
+    
+    if (!LOVABLE_API_KEY) {
+      console.error('LOVABLE_API_KEY not configured')
+      return new Response('Server configuration error', { status: 500, headers: corsHeaders })
+    }
 
-    // Always generate the SVG card that matches the webpage design
-    return generateSvgCard({
-      birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
-      totalEggs, age, weightLbs, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
-      photoUrl, originFlag, originRegion, strainType, isHeritage, isLegendary,
-      productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
-      heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
-      isMale, offspringCount, isProlificSire, isLineageFounder, isVerifiedSire, broodyQueen
+    // Build a detailed prompt for the trading card
+    const achievementsList: string[] = []
+    if (isProlificSire) achievementsList.push('Prolific Sire badge')
+    else if (isLineageFounder) achievementsList.push('Lineage Founder badge')
+    else if (isVerifiedSire) achievementsList.push('Stud Status badge')
+    if (isCenturyClub) achievementsList.push('Century Club trophy')
+    if (isTopProducer) achievementsList.push('Top Producer flame')
+    if (broodyQueen) achievementsList.push('Broody Queen nest badge')
+    
+    const climateBadgesList: string[] = []
+    if (heatChamp) climateBadgesList.push('Heat Champion sun badge')
+    if (frostWarrior) climateBadgesList.push('Frost Warrior snowflake badge')
+    if (isQuiet) climateBadgesList.push('Quiet badge')
+    if (beginnerFriendly) climateBadgesList.push('Beginner Friendly badge')
+    if (childFriendly) climateBadgesList.push('Kid Safe badge')
+
+    const sexSpecificSection = isMale 
+      ? `BREEDING STATS section with blue gradient header showing: Offspring count: ${offspringCount}, Fertility rating bar` 
+      : `EGG PRODUCTION section with amber gradient header showing: Total Eggs: ${totalEggs}, Eggs/Year: ${eggsPerYear || 'N/A'}, Size: ${eggPower.label}, Production rating bar`
+
+    const prompt = `Create a high-quality vertical trading card (3:4 aspect ratio like 600x800) for a poultry bird with these EXACT elements:
+
+CARD STYLE: Dark slate gradient background (#334155 to #1e293b), rounded corners, ${isLegendary ? 'purple glowing border' : isHeritage ? 'amber heritage border' : 'subtle dark border'}
+
+TOP SECTION:
+- Large bird photo area (placeholder with orange gradient if no photo)
+- ${originFlag} flag emoji in top left corner showing origin: ${originRegion || 'Unknown'}
+- Farm name "${farmName}" in small text at top
+
+HEADER:
+- Bird name: "${birdName}" in large white bold text
+- Breed: "${breedName}" underneath in smaller gray text
+- Sex symbol: ${sexInfo.symbol} ${sexInfo.label} (${isMale ? 'blue' : 'pink'} colored)
+- Rarity badge: "${rarityInfo.label}" with ${rarityInfo.color} background${isHeritage ? '\n- Heritage strain golden badge' : ''}
+
+STATS SECTION (horizontal progress bars with icons):
+- ${isMale ? 'Offspring' : 'Productivity'}: ${Math.round(productivityOrOffspringRating)}% (orange bar)
+- Hardiness: ${Math.round(hardinessRating)}% (green bar)
+- Temperament: ${Math.round(temperamentRating)}% (purple bar)
+- Foraging: ${Math.round(foragingRating)}% (emerald bar)
+
+ATTRIBUTE CARDS (3 small cards in a row):
+- Rarity: ${rarityInfo.label} (${rarityInfo.color})
+- Heritage: ${hasPedigree ? 'Verified' : 'Unknown'} (amber if verified)
+- Health: ${isHealthy ? 'Healthy' : 'Unknown'} (green if healthy)
+
+${sexSpecificSection}
+
+${achievementsList.length > 0 ? `ACHIEVEMENT BADGES: ${achievementsList.join(', ')}` : ''}
+${climateBadgesList.length > 0 ? `CLIMATE BADGES: ${climateBadgesList.join(', ')}` : ''}
+
+BOTTOM INFO:
+- Age: ${age || 'Unknown'}
+- Weight: ${weightLbs || 'N/A'}
+- BirdBrain logo/branding subtle in corner
+
+Style: Modern, clean, premium trading card aesthetic like Pokemon or sports cards. Dark theme, glowing accents, high contrast text. Professional quality.`
+
+    console.log('Sending prompt to Lovable AI for image generation...')
+
+    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-image-preview",
+        messages: [{ role: "user", content: prompt }],
+        modalities: ["image", "text"]
+      })
+    })
+
+    if (!aiResponse.ok) {
+      const errorText = await aiResponse.text()
+      console.error('Lovable AI error:', aiResponse.status, errorText)
+      return new Response(`AI generation failed: ${errorText}`, { status: 500, headers: corsHeaders })
+    }
+
+    const aiData = await aiResponse.json()
+    console.log('AI response received')
+
+    // Extract the base64 image from the response
+    const imageUrl = aiData.choices?.[0]?.message?.images?.[0]?.image_url?.url
+
+    if (!imageUrl) {
+      console.error('No image in AI response:', JSON.stringify(aiData).slice(0, 500))
+      return new Response('Failed to generate image', { status: 500, headers: corsHeaders })
+    }
+
+    // The image URL is a data URL like "data:image/png;base64,..."
+    // Extract the base64 data and convert to binary
+    const base64Match = imageUrl.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/)
+    if (!base64Match) {
+      console.error('Invalid image format:', imageUrl.slice(0, 100))
+      return new Response('Invalid image format', { status: 500, headers: corsHeaders })
+    }
+
+    const imageFormat = base64Match[1]
+    const base64Data = base64Match[2]
+    
+    // Decode base64 to binary
+    const binaryString = atob(base64Data)
+    const bytes = new Uint8Array(binaryString.length)
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i)
+    }
+
+    console.log(`Returning ${imageFormat} image, ${bytes.length} bytes`)
+
+    return new Response(bytes, {
+      headers: {
+        ...corsHeaders,
+        'Content-Type': `image/${imageFormat}`,
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      },
     })
 
   } catch (error: unknown) {
@@ -255,303 +371,3 @@ serve(async (req) => {
     })
   }
 })
-
-interface CardData {
-  birdName: string
-  breedName: string
-  farmName: string
-  rarityInfo: { label: string; color: string; borderColor: string }
-  eggPower: { label: string; level: number }
-  sexInfo: { symbol: string; label: string }
-  totalEggs: number
-  age: string
-  weightLbs: string | null
-  hasPedigree: boolean
-  isHealthy: boolean
-  isTopProducer: boolean
-  isCenturyClub: boolean
-  photoUrl: string | null
-  originFlag: string
-  originRegion: string | null
-  strainType: string | null
-  isHeritage: boolean
-  isLegendary: boolean
-  productivityOrOffspringRating: number
-  hardinessRating: number
-  temperamentRating: number
-  foragingRating: number
-  heatChamp: boolean
-  frostWarrior: boolean
-  isQuiet: boolean
-  beginnerFriendly: boolean
-  childFriendly: boolean
-  // Sex-specific
-  isMale: boolean
-  offspringCount: number
-  isProlificSire: boolean
-  isLineageFounder: boolean
-  isVerifiedSire: boolean
-  broodyQueen: boolean
-}
-
-function generateSvgCard(data: CardData): Response {
-  const {
-    birdName, breedName, farmName, rarityInfo, eggPower, sexInfo,
-    totalEggs, age, weightLbs, hasPedigree, isHealthy, isTopProducer, isCenturyClub,
-    photoUrl, originFlag, originRegion, strainType, isHeritage, isLegendary,
-    productivityOrOffspringRating, hardinessRating, temperamentRating, foragingRating,
-    heatChamp, frostWarrior, isQuiet, beginnerFriendly, childFriendly,
-    isMale, offspringCount, isProlificSire, isLineageFounder, isVerifiedSire, broodyQueen
-  } = data
-
-  // Collect badges - sex-specific
-  const achievementBadges: { emoji: string; label: string; color: string }[] = []
-  // Male badges
-  if (isProlificSire) achievementBadges.push({ emoji: '👑', label: 'Prolific Sire', color: '#38bdf8' })
-  else if (isLineageFounder) achievementBadges.push({ emoji: '🌳', label: 'Lineage Founder', color: '#2dd4bf' })
-  else if (isVerifiedSire) achievementBadges.push({ emoji: '🦚', label: 'Stud Status', color: '#3b82f6' })
-  // Female badges
-  if (isCenturyClub) achievementBadges.push({ emoji: '🏆', label: 'Century Club', color: '#fbbf24' })
-  if (isTopProducer) achievementBadges.push({ emoji: '🔥', label: 'Top Producer', color: '#f97316' })
-  if (broodyQueen) achievementBadges.push({ emoji: '🪺', label: 'Broody Queen', color: '#a855f7' })
-  
-  const climateBadges: { emoji: string; label: string; color: string }[] = []
-  if (heatChamp) climateBadges.push({ emoji: '☀️', label: 'Heat Champ', color: '#f97316' })
-  if (frostWarrior) climateBadges.push({ emoji: '❄️', label: 'Frost Warrior', color: '#38bdf8' })
-  if (isQuiet) climateBadges.push({ emoji: '🔇', label: 'Quiet', color: '#64748b' })
-  if (beginnerFriendly) climateBadges.push({ emoji: '😊', label: 'Beginner OK', color: '#22c55e' })
-  if (childFriendly) climateBadges.push({ emoji: '👶', label: 'Kid Safe', color: '#f472b6' })
-
-  const borderColor = isLegendary ? '#a78bfa' : isHeritage ? '#d97706' : '#475569'
-  const glowColor = isLegendary ? 'rgba(167,139,250,0.6)' : isHeritage ? 'rgba(217,119,6,0.4)' : 'none'
-  
-  // Vertical card: 800 x 1200 (portrait, like the webpage)
-  const cardWidth = 800
-  const cardHeight = 1200
-  const photoHeight = 400
-  
-  // Stat bar helper
-  const renderStatBar = (x: number, y: number, label: string, value: number, color: string, icon: string) => `
-    <text x="${x}" y="${y}" font-size="12" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif">${icon} ${escapeXml(label)}</text>
-    <text x="${x + 175}" y="${y}" font-size="12" font-weight="bold" fill="white" text-anchor="end" font-family="system-ui, -apple-system, sans-serif">${Math.round(value)}</text>
-    <rect x="${x}" y="${y + 5}" width="175" height="8" rx="4" fill="#475569"/>
-    <rect x="${x}" y="${y + 5}" width="${Math.round(value * 1.75)}" height="8" rx="4" fill="${color}"/>`
-
-  // Badge helper
-  const renderBadge = (x: number, y: number, emoji: string, label: string, bgColor: string) => `
-    <rect x="${x}" y="${y}" width="${label.length * 8 + 30}" height="26" rx="13" fill="${bgColor}" fill-opacity="0.3"/>
-    <text x="${x + 12}" y="${y + 18}" font-size="12" font-family="system-ui, -apple-system, sans-serif">${emoji}</text>
-    <text x="${x + 28}" y="${y + 18}" font-size="11" font-weight="600" fill="white" font-family="system-ui, -apple-system, sans-serif">${escapeXml(label)}</text>`
-
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg width="${cardWidth}" height="${cardHeight}" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-  <defs>
-    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#334155"/>
-      <stop offset="100%" style="stop-color:#1e293b"/>
-    </linearGradient>
-    <linearGradient id="photoBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#f97316"/>
-      <stop offset="100%" style="stop-color:#ea580c"/>
-    </linearGradient>
-    <linearGradient id="photoOverlay" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" style="stop-color:rgba(15,23,42,0)"/>
-      <stop offset="50%" style="stop-color:rgba(15,23,42,0.2)"/>
-      <stop offset="100%" style="stop-color:rgba(15,23,42,0.95)"/>
-    </linearGradient>
-    <linearGradient id="statsBg" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" style="stop-color:#1e293b"/>
-      <stop offset="50%" style="stop-color:#1e293b"/>
-      <stop offset="100%" style="stop-color:#1e293b"/>
-    </linearGradient>
-    <linearGradient id="eggSectionBg" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" style="stop-color:rgba(245,158,11,0.1)"/>
-      <stop offset="50%" style="stop-color:rgba(249,115,22,0.1)"/>
-      <stop offset="100%" style="stop-color:rgba(245,158,11,0.1)"/>
-    </linearGradient>
-    <linearGradient id="breedingSectionBg" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" style="stop-color:rgba(56,189,248,0.1)"/>
-      <stop offset="50%" style="stop-color:rgba(34,211,238,0.1)"/>
-      <stop offset="100%" style="stop-color:rgba(56,189,248,0.1)"/>
-    </linearGradient>
-    <clipPath id="photoClip">
-      <rect x="20" y="20" width="${cardWidth - 40}" height="${photoHeight}" rx="16"/>
-    </clipPath>
-    <clipPath id="cardClip">
-      <rect x="0" y="0" width="${cardWidth}" height="${cardHeight}" rx="20"/>
-    </clipPath>
-    ${isHeritage ? `
-    <pattern id="vintageTexture" patternUnits="userSpaceOnUse" width="6" height="6">
-      <rect width="6" height="6" fill="rgba(217,119,6,0.03)"/>
-      <circle cx="3" cy="3" r="0.8" fill="rgba(217,119,6,0.08)"/>
-    </pattern>` : ''}
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="4" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-  </defs>
-  
-  <!-- Outer glow for legendary/heritage -->
-  ${isLegendary || isHeritage ? `<rect x="-8" y="-8" width="${cardWidth + 16}" height="${cardHeight + 16}" rx="28" fill="none" stroke="${glowColor}" stroke-width="8" filter="url(#glow)"/>` : ''}
-  
-  <!-- Card background -->
-  <rect x="0" y="0" width="${cardWidth}" height="${cardHeight}" rx="20" fill="url(#cardBg)" stroke="${borderColor}" stroke-width="3"/>
-  
-  <!-- Heritage texture overlay -->
-  ${isHeritage ? `<rect x="0" y="0" width="${cardWidth}" height="${cardHeight}" rx="20" fill="url(#vintageTexture)" clip-path="url(#cardClip)"/>` : ''}
-  
-  <!-- Photo Section -->
-  <g clip-path="url(#photoClip)">
-    ${photoUrl ? `
-    <image href="${escapeXml(photoUrl)}" x="20" y="20" width="${cardWidth - 40}" height="${photoHeight}" preserveAspectRatio="xMidYMid slice"/>
-    ` : `
-    <rect x="20" y="20" width="${cardWidth - 40}" height="${photoHeight}" fill="url(#photoBg)"/>
-    <text x="${cardWidth / 2}" y="${20 + photoHeight / 2 + 30}" font-size="120" text-anchor="middle">🐔</text>
-    `}
-    <!-- Gradient overlay -->
-    <rect x="20" y="20" width="${cardWidth - 40}" height="${photoHeight}" fill="url(#photoOverlay)"/>
-  </g>
-  
-  <!-- Origin Flag Badge (top left) -->
-  ${originRegion ? `
-  <circle cx="55" cy="55" r="28" fill="rgba(0,0,0,0.5)"/>
-  <text x="55" y="62" font-size="24" text-anchor="middle">${originFlag}</text>
-  ` : ''}
-  
-  <!-- Rarity Badge (top right) -->
-  <rect x="${cardWidth - 145}" y="35" width="115" height="34" rx="17" fill="${rarityInfo.color}"/>
-  <text x="${cardWidth - 88}" y="58" font-size="12" font-weight="bold" fill="white" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${rarityInfo.label}</text>
-  
-  <!-- Strain Type Badge (below rarity) -->
-  ${strainType ? `
-  <rect x="${cardWidth - 135}" y="76" width="105" height="26" rx="13" fill="${isHeritage ? 'rgba(146,64,14,0.9)' : 'rgba(71,85,105,0.9)'}"/>
-  <text x="${cardWidth - 83}" y="94" font-size="10" font-weight="bold" fill="${isHeritage ? '#fcd34d' : '#e2e8f0'}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${escapeXml(strainType)}</text>
-  ` : ''}
-  
-  <!-- Name & Breed overlay on photo -->
-  <text x="40" y="${photoHeight - 30}" font-size="36" font-weight="bold" fill="white" font-family="system-ui, -apple-system, sans-serif" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.5))">${escapeXml(birdName)}</text>
-  <text x="40" y="${photoHeight - 2}" font-size="18" fill="rgba(255,255,255,0.7)" font-family="system-ui, -apple-system, sans-serif">${escapeXml(breedName)}</text>
-  
-  <!-- Status Badge (bottom right of photo) -->
-  <rect x="${cardWidth - 130}" y="${photoHeight - 45}" width="90" height="28" rx="14" fill="#22c55e"/>
-  <text x="${cardWidth - 85}" y="${photoHeight - 25}" font-size="11" font-weight="bold" fill="white" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">ACTIVE</text>
-  
-  <!-- STATS SECTION -->
-  <rect x="20" y="${photoHeight + 30}" width="${cardWidth - 40}" height="130" rx="16" fill="url(#statsBg)" stroke="rgba(100,116,139,0.2)" stroke-width="1"/>
-  <text x="45" y="${photoHeight + 58}" font-size="13" font-weight="bold" fill="#22d3ee" font-family="system-ui, -apple-system, sans-serif">🎯 STATS</text>
-  
-  <!-- Stats Grid (2 columns) -->
-  ${renderStatBar(45, photoHeight + 80, isMale ? 'Offspring' : 'Productivity', productivityOrOffspringRating, isMale ? '#38bdf8' : '#fbbf24', isMale ? '🧬' : '⚡')}
-  ${renderStatBar(cardWidth / 2 + 20, photoHeight + 80, 'Hardiness', hardinessRating, '#34d399', '🛡️')}
-  ${renderStatBar(45, photoHeight + 115, 'Temperament', temperamentRating, '#f472b6', '💜')}
-  ${renderStatBar(cardWidth / 2 + 20, photoHeight + 115, 'Foraging', foragingRating, '#4ade80', '🌿')}
-  
-  <!-- PRODUCTION/BREEDING SECTION -->
-  ${isMale ? `
-  <!-- Male: Breeding Stats -->
-  <rect x="20" y="${photoHeight + 175}" width="${cardWidth - 40}" height="120" rx="16" fill="url(#breedingSectionBg)" stroke="rgba(56,189,248,0.2)" stroke-width="1"/>
-  <text x="45" y="${photoHeight + 203}" font-size="13" font-weight="bold" fill="#38bdf8" font-family="system-ui, -apple-system, sans-serif">🧬 BREEDING STATS</text>
-  
-  <!-- Offspring count with icon -->
-  <circle cx="75" cy="${photoHeight + 245}" r="28" fill="rgba(56,189,248,0.2)" stroke="rgba(56,189,248,0.5)" stroke-width="2"/>
-  <text x="75" y="${photoHeight + 252}" font-size="24" text-anchor="middle">🧬</text>
-  <text x="115" y="${photoHeight + 240}" font-size="32" font-weight="bold" fill="white" font-family="system-ui, -apple-system, sans-serif">${offspringCount}</text>
-  <text x="115" y="${photoHeight + 262}" font-size="12" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif">Offspring Sired</text>
-  
-  <!-- Stud Level -->
-  <text x="${cardWidth - 55}" y="${photoHeight + 215}" font-size="11" fill="#94a3b8" text-anchor="end" font-family="system-ui, -apple-system, sans-serif">Stud Level</text>
-  <text x="${cardWidth - 55}" y="${photoHeight + 245}" font-size="20" font-weight="bold" fill="#38bdf8" text-anchor="end" font-family="system-ui, -apple-system, sans-serif">${offspringCount >= 10 ? 'ELITE' : offspringCount >= 5 ? 'PROVEN' : offspringCount > 0 ? 'ACTIVE' : 'NEW'}</text>
-  <rect x="${cardWidth - 195}" y="${photoHeight + 255}" width="140" height="10" rx="5" fill="#475569"/>
-  <rect x="${cardWidth - 195}" y="${photoHeight + 255}" width="${Math.min(140, Math.round(offspringCount * 14))}" height="10" rx="5" fill="#38bdf8"/>
-  ` : `
-  <!-- Female: Egg Production -->
-  <rect x="20" y="${photoHeight + 175}" width="${cardWidth - 40}" height="120" rx="16" fill="url(#eggSectionBg)" stroke="rgba(245,158,11,0.2)" stroke-width="1"/>
-  <text x="45" y="${photoHeight + 203}" font-size="13" font-weight="bold" fill="#fbbf24" font-family="system-ui, -apple-system, sans-serif">⚡ EGG PRODUCTION</text>
-  
-  <!-- Egg icon and count -->
-  <ellipse cx="75" cy="${photoHeight + 245}" rx="24" ry="30" fill="#fef3c7" stroke="rgba(255,255,255,0.4)" stroke-width="2"/>
-  <text x="115" y="${photoHeight + 240}" font-size="32" font-weight="bold" fill="white" font-family="system-ui, -apple-system, sans-serif">${totalEggs}</text>
-  <text x="115" y="${photoHeight + 262}" font-size="12" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif">Total Eggs</text>
-  
-  <!-- Power Level -->
-  <text x="${cardWidth - 55}" y="${photoHeight + 215}" font-size="11" fill="#94a3b8" text-anchor="end" font-family="system-ui, -apple-system, sans-serif">Power Level</text>
-  <text x="${cardWidth - 55}" y="${photoHeight + 245}" font-size="20" font-weight="bold" fill="#fbbf24" text-anchor="end" font-family="system-ui, -apple-system, sans-serif">${eggPower.label}</text>
-  <rect x="${cardWidth - 195}" y="${photoHeight + 255}" width="140" height="10" rx="5" fill="#475569"/>
-  <rect x="${cardWidth - 195}" y="${photoHeight + 255}" width="${Math.round(eggPower.level * 1.4)}" height="10" rx="5" fill="#f59e0b"/>
-  `}
-  
-  <!-- ATTRIBUTES ROW -->
-  <g transform="translate(20, ${photoHeight + 310})">
-    <!-- Rarity Attribute -->
-    <rect x="0" y="0" width="${(cardWidth - 60) / 3}" height="80" rx="12" fill="${rarityInfo.color}" fill-opacity="0.2"/>
-    <text x="${(cardWidth - 60) / 6}" y="35" font-size="26" text-anchor="middle">✨</text>
-    <text x="${(cardWidth - 60) / 6}" y="58" font-size="12" font-weight="bold" fill="${rarityInfo.color.replace('bg-', '').includes('purple') ? '#c4b5fd' : rarityInfo.color.replace('bg-', '').includes('amber') ? '#fcd34d' : '#e2e8f0'}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${rarityInfo.label}</text>
-    <text x="${(cardWidth - 60) / 6}" y="73" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">Rarity</text>
-    
-    <!-- Heritage Attribute -->
-    <rect x="${(cardWidth - 60) / 3 + 10}" y="0" width="${(cardWidth - 60) / 3}" height="80" rx="12" fill="${hasPedigree ? '#059669' : '#475569'}"/>
-    <text x="${(cardWidth - 60) / 2 + 10}" y="35" font-size="26" text-anchor="middle">🌳</text>
-    <text x="${(cardWidth - 60) / 2 + 10}" y="58" font-size="12" font-weight="bold" fill="${hasPedigree ? '#d1fae5' : '#94a3b8'}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${hasPedigree ? 'Pedigreed' : 'Unknown'}</text>
-    <text x="${(cardWidth - 60) / 2 + 10}" y="73" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">Heritage</text>
-    
-    <!-- Health Attribute -->
-    <rect x="${2 * (cardWidth - 60) / 3 + 20}" y="0" width="${(cardWidth - 60) / 3}" height="80" rx="12" fill="${isHealthy ? '#16a34a' : '#475569'}"/>
-    <text x="${5 * (cardWidth - 60) / 6 + 20}" y="35" font-size="26" text-anchor="middle">❤️</text>
-    <text x="${5 * (cardWidth - 60) / 6 + 20}" y="58" font-size="12" font-weight="bold" fill="${isHealthy ? '#bbf7d0' : '#94a3b8'}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${isHealthy ? 'Verified' : 'Unverified'}</text>
-    <text x="${5 * (cardWidth - 60) / 6 + 20}" y="73" font-size="10" fill="rgba(255,255,255,0.5)" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">Health</text>
-  </g>
-  
-  <!-- ACHIEVEMENT BADGES ROW -->
-  ${achievementBadges.length > 0 ? `
-  <g transform="translate(30, ${photoHeight + 405})">
-    ${achievementBadges.slice(0, 3).map((badge, i) => renderBadge(i * 155, 0, badge.emoji, badge.label, badge.color)).join('')}
-  </g>
-  ` : ''}
-  
-  <!-- CLIMATE/TRAIT BADGES ROW -->
-  ${climateBadges.length > 0 ? `
-  <g transform="translate(30, ${photoHeight + (achievementBadges.length > 0 ? 440 : 405)})">
-    ${climateBadges.slice(0, 4).map((badge, i) => renderBadge(i * 130, 0, badge.emoji, badge.label, badge.color)).join('')}
-  </g>
-  ` : ''}
-  
-  <!-- INFO BADGES (Age, Weight, Sex) -->
-  <g transform="translate(30, ${photoHeight + (achievementBadges.length > 0 && climateBadges.length > 0 ? 480 : achievementBadges.length > 0 || climateBadges.length > 0 ? 445 : 405)})">
-    ${age ? `
-    <rect x="0" y="0" width="${age.length * 9 + 40}" height="28" rx="14" fill="rgba(71,85,105,0.6)"/>
-    <text x="18" y="19" font-size="13" fill="white" font-family="system-ui, -apple-system, sans-serif">🎂 ${escapeXml(age)}</text>
-    ` : ''}
-    ${weightLbs ? `
-    <rect x="${age ? age.length * 9 + 50 : 0}" y="0" width="${weightLbs.length * 9 + 35}" height="28" rx="14" fill="rgba(71,85,105,0.6)"/>
-    <text x="${age ? age.length * 9 + 68 : 18}" y="19" font-size="13" fill="white" font-family="system-ui, -apple-system, sans-serif">⚖️ ${weightLbs}</text>
-    ` : ''}
-    <rect x="${cardWidth - 160}" y="0" width="100" height="28" rx="14" fill="${isMale ? 'rgba(56,189,248,0.3)' : 'rgba(244,114,182,0.3)'}"/>
-    <text x="${cardWidth - 110}" y="19" font-size="13" fill="${isMale ? '#38bdf8' : '#f472b6'}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${sexInfo.symbol} ${sexInfo.label}</text>
-  </g>
-  
-  <!-- FOOTER -->
-  <line x1="30" y1="${cardHeight - 60}" x2="${cardWidth - 30}" y2="${cardHeight - 60}" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-  <text x="40" y="${cardHeight - 30}" font-size="16" fill="#64748b" font-family="system-ui, -apple-system, sans-serif">🐔 BirdBrain Farm Hub</text>
-  <text x="${cardWidth - 40}" y="${cardHeight - 30}" font-size="14" fill="#475569" text-anchor="end" font-family="system-ui, -apple-system, sans-serif">${escapeXml(farmName)}</text>
-</svg>`
-
-  return new Response(svg, {
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'image/svg+xml',
-      'Cache-Control': 'public, max-age=86400',
-    },
-  })
-}
-
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}

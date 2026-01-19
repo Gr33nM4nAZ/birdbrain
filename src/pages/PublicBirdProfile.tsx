@@ -891,7 +891,8 @@ export default function PublicBirdProfile() {
     setIsDownloading(true);
     
     try {
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}`;
+      // Add cache-busting timestamp to force fresh generation
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}&t=${Date.now()}`;
       const response = await fetch(cardUrl);
       
       if (!response.ok) throw new Error('Failed to generate card');
@@ -922,7 +923,8 @@ export default function PublicBirdProfile() {
     setIsDownloading(true);
     
     try {
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}`;
+      // Add cache-busting timestamp to force fresh generation
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=bird&token=${token}&t=${Date.now()}`;
       const response = await fetch(cardUrl);
       
       if (!response.ok) throw new Error('Failed to generate card');

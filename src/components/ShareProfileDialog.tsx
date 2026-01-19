@@ -218,7 +218,8 @@ export function ShareProfileDialog({
     setIsDownloading(true);
     
     try {
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}`;
+      // Add cache-busting timestamp to force fresh generation
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
       const response = await fetch(cardUrl);
       
       if (!response.ok) throw new Error('Failed to generate card');
@@ -248,7 +249,8 @@ export function ShareProfileDialog({
     setIsDownloading(true);
     
     try {
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}`;
+      // Add cache-busting timestamp to force fresh generation
+      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
       const response = await fetch(cardUrl);
       
       if (!response.ok) throw new Error('Failed to generate card');
