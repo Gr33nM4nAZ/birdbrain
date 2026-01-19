@@ -35,6 +35,8 @@ interface BirdPhoto {
   isPrimary: boolean;
   isUploading?: boolean;
   isAiGenerated?: boolean;
+  positionX?: number;
+  positionY?: number;
 }
 
 const SEX_OPTIONS = ['Male', 'Female', 'Unknown'];
@@ -164,11 +166,13 @@ export default function EditBird() {
       setSireId(bird.pedigree_sire_bird_id || '');
       setDamId(bird.pedigree_dam_bird_id || '');
 
-      // Map photos
+      // Map photos with position data
       const existingPhotos: BirdPhoto[] = (photosRes.data || []).map((p: any) => ({
         id: p.id,
         url: p.storage_url,
         isPrimary: p.is_primary,
+        positionX: p.position_x ?? 50,
+        positionY: p.position_y ?? 50,
       }));
       setPhotos(existingPhotos);
 
@@ -332,6 +336,8 @@ export default function EditBird() {
           is_primary: photo.isPrimary,
           sort_order: index,
           media_type: 'photo',
+          position_x: photo.positionX ?? 50,
+          position_y: photo.positionY ?? 50,
         }));
 
         const { error: photoError } = await supabase
