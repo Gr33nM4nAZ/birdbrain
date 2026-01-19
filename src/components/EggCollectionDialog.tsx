@@ -68,6 +68,7 @@ export function EggCollectionDialog({
   const [activeCartonId, setActiveCartonId] = useState<string>('');
   const [activeCarton, setActiveCarton] = useState<any>(null);
   const [cartonEggs, setCartonEggs] = useState<any[]>([]);
+  const [cartonEggCounts, setCartonEggCounts] = useState<Record<string, number>>({}); // Single source of truth for counts
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAllColors, setShowAllColors] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +79,25 @@ export function EggCollectionDialog({
   const [eggSize, setEggSize] = useState('Large');
   const [weightG, setWeightG] = useState('');
   const [markForIncubation, setMarkForIncubation] = useState(false);
+
+  // Fetch egg counts for ALL cartons - single source of truth
+  const fetchAllCartonCounts = useCallback(async () => {
+    if (cartons.length === 0) return;
+    
+    const cartonIds = cartons.map(c => c.id);
+    const { data } = await supabase
+      .from('eggs')
+      .select('carton_id')
+      .in('carton_id', cartonIds)
+      .eq('status', 'in_carton');
+    
+    const counts: Record<string, number> = {};
+    cartonIds.forEach(id => { counts[id] = 0; }); // Initialize all to 0
+    (data || []).forEach(egg => {
+      counts[egg.carton_id] = (counts[egg.carton_id] || 0) + 1;
+    });
+    setCartonEggCounts(counts);
+  }, [cartons]);
 
   // Reset state when dialog opens/closes
   useEffect(() => {
@@ -91,14 +111,16 @@ export function EggCollectionDialog({
       setWeightG('');
       setMarkForIncubation(false);
       setLastEgg(null);
+      // Fetch counts for all cartons
+      fetchAllCartonCounts();
       // Auto-select first available carton
       if (cartons.length > 0 && !activeCartonId) {
         setActiveCartonId(cartons[0].id);
       }
     }
-  }, [open, cartons]);
+  }, [open, cartons, fetchAllCartonCounts]);
 
-  // Fetch eggs for selected carton
+  // Fetch eggs for selected carton and auto-assign missing slot numbers
   const fetchCartonEggs = useCallback(async (cartonId: string) => {
     if (!cartonId || cartonId === 'new') {
       setCartonEggs([]);
@@ -114,8 +136,42 @@ export function EggCollectionDialog({
       .select('*')
       .eq('carton_id', cartonId)
       .eq('status', 'in_carton')
-      .order('carton_slot_number');
-    setCartonEggs(data || []);
+      .order('carton_slot_number', { nullsFirst: false });
+    
+    if (!data) {
+      setCartonEggs([]);
+      return;
+    }
+    
+    // Auto-assign slot numbers to eggs that don't have them
+    const usedSlots = new Set(data.filter(e => e.carton_slot_number).map(e => e.carton_slot_number));
+    let nextSlot = 1;
+    const capacity = carton?.capacity_eggs || 12;
+    
+    const updatedEggs = await Promise.all(data.map(async (egg) => {
+      if (egg.carton_slot_number) return egg;
+      
+      // Find next available slot
+      while (usedSlots.has(nextSlot) && nextSlot <= capacity) nextSlot++;
+      if (nextSlot > capacity) return egg; // No slots available
+      
+      usedSlots.add(nextSlot);
+      
+      // Update in database
+      await supabase.from('eggs')
+        .update({ carton_slot_number: nextSlot })
+        .eq('id', egg.id);
+      
+      return { ...egg, carton_slot_number: nextSlot };
+    }));
+    
+    setCartonEggs(updatedEggs);
+    
+    // Update count for this carton
+    setCartonEggCounts(prev => ({
+      ...prev,
+      [cartonId]: updatedEggs.length
+    }));
   }, [cartons]);
 
   // Fetch carton eggs when selection changes
@@ -237,6 +293,12 @@ export function EggCollectionDialog({
       setLastEgg(data);
       setSelectedSlot(null);
       
+      // Update carton counts
+      setCartonEggCounts(prev => ({
+        ...prev,
+        [activeCartonId]: (prev[activeCartonId] || 0) + 1
+      }));
+      
       // Check if carton is now full
       const newCount = cartonEggs.length + 1;
       if (newCount >= activeCarton.capacity_eggs) {
@@ -260,6 +322,13 @@ export function EggCollectionDialog({
       setCartonEggs(prev => prev.filter(e => e.id !== eggId));
       setSessionEggs(prev => prev.filter(e => e.id !== eggId));
       if (lastEgg?.id === eggId) setLastEgg(null);
+      
+      // Update carton counts
+      setCartonEggCounts(prev => ({
+        ...prev,
+        [activeCartonId]: Math.max(0, (prev[activeCartonId] || 0) - 1)
+      }));
+      
       toast({ title: `Egg removed from slot ${slotNumber}` });
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Error', description: error.message });
@@ -374,7 +443,10 @@ export function EggCollectionDialog({
                 </SelectTrigger>
                 <SelectContent>
                   {cartons.map(c => {
-                    const count = c.id === activeCarton?.id ? eggCount : 0;
+                    // Use live count for selected carton, cached count for others
+                    const count = c.id === activeCartonId 
+                      ? cartonEggs.length 
+                      : (cartonEggCounts[c.id] || 0);
                     return (
                       <SelectItem key={c.id} value={c.id}>
                         <div className="flex items-center gap-2">
