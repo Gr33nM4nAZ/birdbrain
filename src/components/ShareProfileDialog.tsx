@@ -9,6 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Edit, Link, Download, FileImage, FileText } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { MadLibShareEngine } from '@/components/MadLibShareEngine';
+import html2canvas from 'html2canvas';
 
 interface ShareProfileDialogProps {
   open: boolean;
@@ -19,6 +20,7 @@ interface ShareProfileDialogProps {
   shareToken: string | null;
   isPubliclyShareable: boolean;
   onVisibilityChange?: (isPublic: boolean) => void;
+  cardRef?: React.RefObject<HTMLDivElement>; // Optional ref to the card element for capture
 }
 
 // Custom domain for social media sharing (Netlify edge function handles OG tags)
@@ -86,6 +88,7 @@ export function ShareProfileDialog({
   shareToken,
   isPubliclyShareable,
   onVisibilityChange,
+  cardRef,
 }: ShareProfileDialogProps) {
   const [isPublic, setIsPublic] = useState(isPubliclyShareable);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -212,29 +215,47 @@ export function ShareProfileDialog({
     });
   }
 
-  // Download as PNG image
+  // Download as PNG image using html2canvas if cardRef is provided, fallback to edge function
   async function handleDownloadPNG() {
     if (!shareToken) return;
     setIsDownloading(true);
     
     try {
-      // Add cache-busting timestamp to force fresh generation
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
-      const response = await fetch(cardUrl);
-      
-      if (!response.ok) throw new Error('Failed to generate card');
-      
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${name.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      toast.success('Trading card downloaded!');
+      // If we have a cardRef, use html2canvas for exact capture
+      if (cardRef?.current) {
+        const canvas = await html2canvas(cardRef.current, {
+          backgroundColor: '#1e293b',
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+        });
+        
+        const link = document.createElement('a');
+        link.download = `${name.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        
+        toast.success('Trading card downloaded!');
+      } else {
+        // Fallback to edge function if no cardRef
+        const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
+        const response = await fetch(cardUrl);
+        
+        if (!response.ok) throw new Error('Failed to generate card');
+        
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${name.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        toast.success('Trading card downloaded!');
+      }
     } catch (error) {
       console.error('Download error:', error);
       toast.error('Failed to download card. Please try again.');
@@ -243,20 +264,34 @@ export function ShareProfileDialog({
     }
   }
 
-  // Download as PDF (opens print dialog to save as PDF)
+  // Download as PDF using html2canvas if cardRef provided, fallback to edge function
   async function handleDownloadPDF() {
     if (!shareToken) return;
     setIsDownloading(true);
     
     try {
-      // Add cache-busting timestamp to force fresh generation
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
-      const response = await fetch(cardUrl);
+      let base64: string;
       
-      if (!response.ok) throw new Error('Failed to generate card');
-      
-      const blob = await response.blob();
-      const base64 = await blobToBase64(blob);
+      // If we have a cardRef, use html2canvas for exact capture
+      if (cardRef?.current) {
+        const canvas = await html2canvas(cardRef.current, {
+          backgroundColor: '#1e293b',
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+        });
+        base64 = canvas.toDataURL('image/png');
+      } else {
+        // Fallback to edge function if no cardRef
+        const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
+        const response = await fetch(cardUrl);
+        
+        if (!response.ok) throw new Error('Failed to generate card');
+        
+        const blob = await response.blob();
+        base64 = await blobToBase64(blob);
+      }
       
       // Open print-friendly window for PDF export
       const printWindow = window.open('', '_blank');
