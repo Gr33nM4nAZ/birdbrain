@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useCartonEggs } from '@/hooks/useCartonEggs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -61,14 +62,15 @@ export function EggCollectionDialog({
   const { user } = useAuth();
   const { toast } = useToast();
   
+  // Single source of truth for all egg data
+  const { getCartonEggs, getCartonCount, refetch: refetchEggs } = useCartonEggs(farmId);
+  
   // State for bulk collection
   const [sessionEggs, setSessionEggs] = useState<any[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null); // Sticky color mode
   const [activeCartonId, setActiveCartonId] = useState<string>('');
   const [activeCarton, setActiveCarton] = useState<any>(null);
-  const [cartonEggs, setCartonEggs] = useState<any[]>([]);
-  const [cartonEggCounts, setCartonEggCounts] = useState<Record<string, number>>({}); // Single source of truth for counts
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAllColors, setShowAllColors] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -80,24 +82,8 @@ export function EggCollectionDialog({
   const [weightG, setWeightG] = useState('');
   const [markForIncubation, setMarkForIncubation] = useState(false);
 
-  // Fetch egg counts for ALL cartons - single source of truth
-  const fetchAllCartonCounts = useCallback(async () => {
-    if (cartons.length === 0) return;
-    
-    const cartonIds = cartons.map(c => c.id);
-    const { data } = await supabase
-      .from('eggs')
-      .select('carton_id')
-      .in('carton_id', cartonIds)
-      .eq('status', 'in_carton');
-    
-    const counts: Record<string, number> = {};
-    cartonIds.forEach(id => { counts[id] = 0; }); // Initialize all to 0
-    (data || []).forEach(egg => {
-      counts[egg.carton_id] = (counts[egg.carton_id] || 0) + 1;
-    });
-    setCartonEggCounts(counts);
-  }, [cartons]);
+  // Get eggs for the active carton from shared hook
+  const cartonEggs = activeCartonId ? getCartonEggs(activeCartonId) : [];
 
   // Reset state when dialog opens/closes
   useEffect(() => {
@@ -111,78 +97,25 @@ export function EggCollectionDialog({
       setWeightG('');
       setMarkForIncubation(false);
       setLastEgg(null);
-      // Fetch counts for all cartons
-      fetchAllCartonCounts();
+      // Refresh eggs data
+      refetchEggs();
       // Auto-select first available carton
       if (cartons.length > 0 && !activeCartonId) {
         setActiveCartonId(cartons[0].id);
+        setActiveCarton(cartons[0]);
       }
     }
-  }, [open, cartons, fetchAllCartonCounts]);
+  }, [open, cartons, refetchEggs]);
 
-  // Fetch eggs for selected carton and auto-assign missing slot numbers
-  const fetchCartonEggs = useCallback(async (cartonId: string) => {
-    if (!cartonId || cartonId === 'new') {
-      setCartonEggs([]);
-      setActiveCarton(null);
-      return;
-    }
-    
-    const carton = cartons.find(c => c.id === cartonId);
-    setActiveCarton(carton);
-    
-    const { data } = await supabase
-      .from('eggs')
-      .select('*')
-      .eq('carton_id', cartonId)
-      .eq('status', 'in_carton')
-      .order('carton_slot_number', { nullsFirst: false });
-    
-    if (!data) {
-      setCartonEggs([]);
-      return;
-    }
-    
-    // Auto-assign slot numbers to eggs that don't have them
-    const usedSlots = new Set(data.filter(e => e.carton_slot_number).map(e => e.carton_slot_number));
-    let nextSlot = 1;
-    const capacity = carton?.capacity_eggs || 12;
-    
-    const updatedEggs = await Promise.all(data.map(async (egg) => {
-      if (egg.carton_slot_number) return egg;
-      
-      // Find next available slot
-      while (usedSlots.has(nextSlot) && nextSlot <= capacity) nextSlot++;
-      if (nextSlot > capacity) return egg; // No slots available
-      
-      usedSlots.add(nextSlot);
-      
-      // Update in database
-      await supabase.from('eggs')
-        .update({ carton_slot_number: nextSlot })
-        .eq('id', egg.id);
-      
-      return { ...egg, carton_slot_number: nextSlot };
-    }));
-    
-    setCartonEggs(updatedEggs);
-    
-    // Update count for this carton
-    setCartonEggCounts(prev => ({
-      ...prev,
-      [cartonId]: updatedEggs.length
-    }));
-  }, [cartons]);
-
-  // Fetch carton eggs when selection changes
+  // Update active carton when selection changes
   useEffect(() => {
     if (activeCartonId && activeCartonId !== 'new') {
-      fetchCartonEggs(activeCartonId);
+      const carton = cartons.find(c => c.id === activeCartonId);
+      setActiveCarton(carton);
     } else {
-      setCartonEggs([]);
       setActiveCarton(null);
     }
-  }, [activeCartonId, fetchCartonEggs]);
+  }, [activeCartonId, cartons]);
 
   // Find next empty slot
   const findNextEmptySlot = useCallback((): number | null => {
@@ -287,17 +220,13 @@ export function EggCollectionDialog({
       setAnimatingSlot(targetSlot);
       setTimeout(() => setAnimatingSlot(null), 300);
 
-      // Update local state
-      setCartonEggs(prev => [...prev, data]);
+      // Update session eggs (local for this collection session)
       setSessionEggs(prev => [...prev, data]);
       setLastEgg(data);
       setSelectedSlot(null);
       
-      // Update carton counts
-      setCartonEggCounts(prev => ({
-        ...prev,
-        [activeCartonId]: (prev[activeCartonId] || 0) + 1
-      }));
+      // Refresh shared egg data
+      await refetchEggs();
       
       // Check if carton is now full
       const newCount = cartonEggs.length + 1;
@@ -319,15 +248,11 @@ export function EggCollectionDialog({
       const { error } = await supabase.from('eggs').delete().eq('id', eggId);
       if (error) throw error;
 
-      setCartonEggs(prev => prev.filter(e => e.id !== eggId));
       setSessionEggs(prev => prev.filter(e => e.id !== eggId));
       if (lastEgg?.id === eggId) setLastEgg(null);
       
-      // Update carton counts
-      setCartonEggCounts(prev => ({
-        ...prev,
-        [activeCartonId]: Math.max(0, (prev[activeCartonId] || 0) - 1)
-      }));
+      // Refresh shared egg data
+      await refetchEggs();
       
       toast({ title: `Egg removed from slot ${slotNumber}` });
     } catch (error: any) {
@@ -443,10 +368,8 @@ export function EggCollectionDialog({
                 </SelectTrigger>
                 <SelectContent>
                   {cartons.map(c => {
-                    // Use live count for selected carton, cached count for others
-                    const count = c.id === activeCartonId 
-                      ? cartonEggs.length 
-                      : (cartonEggCounts[c.id] || 0);
+                    // Use shared hook for count - single source of truth
+                    const count = getCartonCount(c.id);
                     return (
                       <SelectItem key={c.id} value={c.id}>
                         <div className="flex items-center gap-2">
@@ -498,36 +421,26 @@ export function EggCollectionDialog({
                       disabled={isLoading}
                       onClick={() => handleSlotClick(egg, slotNumber)}
                       className={cn(
-                        "aspect-square rounded-lg border-2 flex items-center justify-center transition-all",
-                        "hover:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20",
+                        "aspect-square rounded-lg flex items-center justify-center transition-all duration-200",
+                        "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                         egg 
-                          ? "border-transparent bg-card group cursor-pointer" 
-                          : "border-dashed border-muted-foreground/30",
-                        isSelected && "ring-2 ring-primary border-primary bg-primary/5",
-                        selectedColor && !egg && "hover:bg-primary/10 border-primary/20",
-                        isLoading && "opacity-50 cursor-not-allowed",
-                        isAnimating && "animate-scale-in"
+                          ? "bg-background border hover:bg-destructive/10 hover:border-destructive/30"
+                          : isSelected
+                            ? "bg-primary/20 border-primary border-2"
+                            : selectedColor
+                              ? "bg-background/80 border border-dashed border-muted-foreground/40 hover:bg-primary/10 hover:border-primary/50"
+                              : "bg-background/50 border border-dashed border-muted-foreground/30 hover:bg-muted",
+                        isAnimating && "animate-bounce"
                       )}
-                      title={egg ? `Slot ${slotNumber}: ${egg.shell_color} - Click to remove` : selectedColor ? `Click to add ${selectedColor} egg` : `Slot ${slotNumber}`}
+                      title={egg ? `${egg.shell_color} egg - Click to remove` : `Slot ${slotNumber}`}
                     >
                       {egg ? (
-                        <div className="relative">
-                          <EggIcon color={egg.shell_color} size="lg" />
-                          <div className="absolute inset-0 bg-black/50 rounded-lg opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                            <X className="h-4 w-4 text-white" />
-                          </div>
-                        </div>
-                      ) : selectedColor ? (
-                        <div className="opacity-25 hover:opacity-50 transition-opacity">
-                          <EggIcon color={selectedColor} size="md" />
+                        <div className="relative group">
+                          <EggIcon color={egg.shell_color} size="md" />
+                          <X className="absolute -top-1 -right-1 h-3 w-3 text-destructive opacity-0 group-hover:opacity-100 transition-opacity" />
                         </div>
                       ) : (
-                        <span className={cn(
-                          "text-xs",
-                          isSelected ? "text-primary font-medium" : "text-muted-foreground/50"
-                        )}>
-                          {slotNumber}
-                        </span>
+                        <span className="text-xs text-muted-foreground/50">{slotNumber}</span>
                       )}
                     </button>
                   );
@@ -536,109 +449,96 @@ export function EggCollectionDialog({
             </div>
           )}
 
-          {/* Quick color buttons */}
-          {activeCarton && (
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">
-                {selectedColor 
-                  ? <span className="text-primary font-medium">🎯 {selectedColor} selected - tap slots above</span>
-                  : selectedSlot 
-                    ? `Add to slot ${selectedSlot}:` 
-                    : 'Select a color:'}
-              </Label>
-              <div className="grid grid-cols-4 gap-2">
-                {SHELL_COLORS.slice(0, showAllColors ? undefined : 8).map(color => {
-                  const isActive = selectedColor === color;
-                  return (
-                    <Button
-                      key={color}
-                      variant="outline"
-                      size="sm"
-                      disabled={isLoading || eggCount >= capacity}
-                      className={cn(
-                        "h-14 flex flex-col items-center gap-1 transition-all",
-                        isActive 
-                          ? "ring-2 ring-primary bg-primary/10 border-primary shadow-md" 
-                          : "hover:bg-primary/5 hover:border-primary/30"
-                      )}
-                      onClick={() => handleColorClick(color)}
-                    >
-                      <div className="relative">
-                        <EggIcon color={color} size="md" />
-                        {isActive && (
-                          <div className="absolute -top-1 -right-1 bg-primary rounded-full p-0.5">
-                            <Check className="h-2 w-2 text-primary-foreground" />
-                          </div>
-                        )}
-                      </div>
-                      <span className={cn(
-                        "text-[10px] truncate w-full text-center",
-                        isActive && "font-medium text-primary"
-                      )}>{color}</span>
-                    </Button>
-                  );
-                })}
-              </div>
-              {SHELL_COLORS.length > 8 && (
+          {/* Color buttons */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs text-muted-foreground">Egg Color</Label>
+              {selectedColor && (
                 <Button 
                   variant="ghost" 
                   size="sm" 
-                  className="w-full text-xs"
-                  onClick={() => setShowAllColors(!showAllColors)}
+                  className="h-6 px-2 text-xs"
+                  onClick={() => setSelectedColor(null)}
                 >
-                  {showAllColors ? 'Show less' : `Show all ${SHELL_COLORS.length} colors`}
-                  <ChevronDown className={cn("h-3 w-3 ml-1 transition-transform", showAllColors && "rotate-180")} />
+                  Clear selection
                 </Button>
               )}
             </div>
-          )}
+            <div className="flex flex-wrap gap-2">
+              {(showAllColors ? SHELL_COLORS : SHELL_COLORS.slice(0, 6)).map(color => (
+                <button
+                  key={color}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleColorClick(color)}
+                  className={cn(
+                    "flex items-center gap-1.5 px-2 py-1.5 rounded-full text-xs transition-all",
+                    "border focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    selectedColor === color
+                      ? "bg-primary/20 border-primary text-primary font-medium ring-2 ring-primary/30"
+                      : "bg-background hover:bg-muted border-muted-foreground/20"
+                  )}
+                >
+                  <EggIcon color={color} size="sm" />
+                  <span>{color}</span>
+                  {selectedColor === color && <Check className="h-3 w-3" />}
+                </button>
+              ))}
+            </div>
+            {!showAllColors && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs text-muted-foreground"
+                onClick={() => setShowAllColors(true)}
+              >
+                Show all colors...
+              </Button>
+            )}
+          </div>
 
           {/* Advanced options */}
           <Collapsible open={showAdvanced} onOpenChange={setShowAdvanced}>
             <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground">
-                {showAdvanced ? <ChevronDown className="h-4 w-4 mr-2" /> : <ChevronRight className="h-4 w-4 mr-2" />}
-                Advanced Options
+              <Button variant="ghost" size="sm" className="w-full justify-between text-xs text-muted-foreground">
+                Advanced options
+                {showAdvanced ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-3 pt-2">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="text-xs">Egg Size</Label>
-                  <Select value={eggSize} onValueChange={setEggSize}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {EGG_SIZES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label className="text-xs">Weight (g)</Label>
-                  <Input 
-                    type="number"
-                    step="0.1"
-                    value={weightG}
-                    onChange={(e) => setWeightG(e.target.value)}
-                    placeholder="Optional"
-                    className="h-9"
-                  />
-                </div>
+              <div>
+                <Label className="text-xs">Size</Label>
+                <Select value={eggSize} onValueChange={setEggSize}>
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EGG_SIZES.map(size => (
+                      <SelectItem key={size} value={size}>{size}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Weight (g)</Label>
+                <Input 
+                  type="number" 
+                  value={weightG} 
+                  onChange={(e) => setWeightG(e.target.value)}
+                  placeholder="Optional"
+                  className="h-8 text-sm"
+                />
               </div>
               <div className="flex items-center justify-between">
                 <Label className="text-xs">Mark for Incubation</Label>
-                <Switch 
-                  checked={markForIncubation} 
-                  onCheckedChange={setMarkForIncubation}
-                />
+                <Switch checked={markForIncubation} onCheckedChange={setMarkForIncubation} />
               </div>
             </CollapsibleContent>
           </Collapsible>
 
           {/* Done button */}
-          <Button className="w-full" onClick={handleClose}>
-            Done
+          <Button onClick={handleClose} className="w-full">
+            Done {sessionEggs.length > 0 && `(${sessionEggs.length} collected)`}
           </Button>
         </div>
       </DialogContent>
