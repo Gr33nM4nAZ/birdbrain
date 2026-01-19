@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Egg, Camera } from 'lucide-react';
+import { Plus, Egg, Camera, Loader2 } from 'lucide-react';
 import { EggRow } from '@/components/EggIcon';
 import { EggCollectionDialog } from '@/components/EggCollectionDialog';
 import { AssetPhotoUpload, AssetPhoto } from '@/components/AssetPhotoUpload';
@@ -37,6 +37,83 @@ export default function NestingBoxes() {
   const [selectedBox, setSelectedBox] = useState<any>(null);
   const [form, setForm] = useState({ name_or_number: '', housing_id: '', location_description: '' });
   const [pendingPhoto, setPendingPhoto] = useState<AssetPhoto | null>(null);
+  const [uploadingBoxId, setUploadingBoxId] = useState<string | null>(null);
+
+  const MAX_IMAGE_DIMENSION = 1200;
+  const MAX_FILE_SIZE = 2 * 1024 * 1024;
+
+  const optimizeImage = async (file: File): Promise<File> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+          if (width > height) {
+            height = (height / width) * MAX_IMAGE_DIMENSION;
+            width = MAX_IMAGE_DIMENSION;
+          } else {
+            width = (width / height) * MAX_IMAGE_DIMENSION;
+            height = MAX_IMAGE_DIMENSION;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0, width, height);
+        
+        let quality = 0.85;
+        const tryCompress = () => {
+          canvas.toBlob((blob) => {
+            if (blob && (blob.size <= MAX_FILE_SIZE || quality <= 0.3)) {
+              resolve(new File([blob], 'photo.jpg', { type: 'image/jpeg' }));
+            } else {
+              quality -= 0.1;
+              tryCompress();
+            }
+          }, 'image/jpeg', quality);
+        };
+        tryCompress();
+      };
+      img.src = URL.createObjectURL(file);
+    });
+  };
+
+  const handleCardPhotoUpload = async (boxId: string, file: File) => {
+    if (!currentFarm || !user) return;
+    setUploadingBoxId(boxId);
+    
+    try {
+      const optimizedFile = await optimizeImage(file);
+      const fileName = `nesting_box/${currentFarm.id}/${crypto.randomUUID()}.jpg`;
+      
+      const { error: uploadError } = await supabase.storage.from('asset-photos').upload(fileName, optimizedFile);
+      if (uploadError) throw uploadError;
+      
+      const { data: { publicUrl } } = supabase.storage.from('asset-photos').getPublicUrl(fileName);
+      
+      // Check if box already has a photo, if so delete the old one first
+      const existingBox = boxes.find(b => b.id === boxId);
+      if (existingBox?.photo) {
+        await supabase.from('nesting_box_media').delete().eq('id', existingBox.photo.id);
+      }
+      
+      await supabase.from('nesting_box_media').insert({
+        nesting_box_id: boxId,
+        farm_id: currentFarm.id,
+        uploaded_by_user_id: user.id,
+        storage_url: publicUrl,
+        is_primary: true
+      });
+      
+      toast({ title: 'Photo uploaded' });
+      fetchData();
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Upload failed', description: error.message });
+    } finally {
+      setUploadingBoxId(null);
+    }
+  };
 
   const fetchData = async () => {
     if (!currentFarm) return;
@@ -194,19 +271,61 @@ export default function NestingBoxes() {
               
               return (
                 <Card key={b.id} className="shadow-warm hover:shadow-warm-lg transition-shadow overflow-hidden">
-                  {/* Photo section */}
+                  {/* Photo section - clickable to upload/change */}
                   {b.photo ? (
-                    <div className="aspect-video w-full overflow-hidden bg-muted">
+                    <label 
+                      htmlFor={`box-photo-${b.id}`}
+                      className="aspect-video w-full overflow-hidden bg-muted relative group cursor-pointer block"
+                    >
+                      <input
+                        id={`box-photo-${b.id}`}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) {
+                            handleCardPhotoUpload(b.id, e.target.files[0]);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
                       <img 
                         src={b.photo.storage_url} 
                         alt={b.name_or_number}
                         className="w-full h-full object-cover"
                       />
-                    </div>
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Camera className="h-6 w-6 text-white" />
+                      </div>
+                      {uploadingBoxId === b.id && (
+                        <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
+                          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        </div>
+                      )}
+                    </label>
                   ) : (
-                    <div className="aspect-video w-full bg-muted flex items-center justify-center">
-                      <Camera className="h-8 w-8 text-muted-foreground/50" />
-                    </div>
+                    <label 
+                      htmlFor={`box-photo-${b.id}`}
+                      className="aspect-video w-full bg-muted flex items-center justify-center cursor-pointer hover:bg-muted/80 transition-colors"
+                    >
+                      <input
+                        id={`box-photo-${b.id}`}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) {
+                            handleCardPhotoUpload(b.id, e.target.files[0]);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                      {uploadingBoxId === b.id ? (
+                        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                      ) : (
+                        <Camera className="h-8 w-8 text-muted-foreground/50" />
+                      )}
+                    </label>
                   )}
                   
                   <CardContent className="pt-4 space-y-3">
