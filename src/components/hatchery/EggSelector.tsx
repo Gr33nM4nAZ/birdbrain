@@ -4,7 +4,7 @@ import { useFarm } from '@/hooks/useFarm';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
+
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EggIcon } from '@/components/EggIcon';
 import { Package, FlameKindling, Egg, Check } from 'lucide-react';
@@ -215,11 +215,14 @@ export function EggSelector({ onSelectionChange, selectedEggs }: EggSelectorProp
                           )}
                           onClick={() => toggleEgg(egg)}
                         >
-                          <Checkbox 
-                            checked={isSelected}
-                            onCheckedChange={() => toggleEgg(egg)}
-                            onClick={(e) => e.stopPropagation()}
-                          />
+                          <div className={cn(
+                            "h-4 w-4 rounded-sm border flex items-center justify-center shrink-0",
+                            isSelected 
+                              ? "bg-primary border-primary text-primary-foreground" 
+                              : "border-muted-foreground/50"
+                          )}>
+                            {isSelected && <Check className="h-3 w-3" />}
+                          </div>
                           <EggIcon color={egg.shell_color} size="md" />
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-medium truncate">
