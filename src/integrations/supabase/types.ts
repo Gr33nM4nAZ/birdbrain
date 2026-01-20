@@ -1857,6 +1857,7 @@ export type Database = {
           created_at: string | null
           default_tags: string | null
           diet_notes: string | null
+          display_order: number | null
           egg_production_category: string | null
           egg_shell_color: string | null
           egg_size: string | null
@@ -1876,6 +1877,7 @@ export type Database = {
           image_credit_notes: string | null
           image_url: string | null
           incubation_period_days: number | null
+          is_featured: boolean | null
           known_health_issues: string | null
           noise_level: string | null
           origin_region: string | null
@@ -1914,6 +1916,7 @@ export type Database = {
           created_at?: string | null
           default_tags?: string | null
           diet_notes?: string | null
+          display_order?: number | null
           egg_production_category?: string | null
           egg_shell_color?: string | null
           egg_size?: string | null
@@ -1933,6 +1936,7 @@ export type Database = {
           image_credit_notes?: string | null
           image_url?: string | null
           incubation_period_days?: number | null
+          is_featured?: boolean | null
           known_health_issues?: string | null
           noise_level?: string | null
           origin_region?: string | null
@@ -1971,6 +1975,7 @@ export type Database = {
           created_at?: string | null
           default_tags?: string | null
           diet_notes?: string | null
+          display_order?: number | null
           egg_production_category?: string | null
           egg_shell_color?: string | null
           egg_size?: string | null
@@ -1990,6 +1995,7 @@ export type Database = {
           image_credit_notes?: string | null
           image_url?: string | null
           incubation_period_days?: number | null
+          is_featured?: boolean | null
           known_health_issues?: string | null
           noise_level?: string | null
           origin_region?: string | null
