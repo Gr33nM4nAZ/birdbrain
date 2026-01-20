@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { AppLayout } from '@/components/AppLayout';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
@@ -78,16 +79,30 @@ export default function FarmTeam() {
     if (currentFarm) {
       fetchTeamData();
       checkUserRole();
+    } else {
+      // No farm selected - stop loading and reset state
+      setLoading(false);
+      setTeamMembers([]);
+      setPendingInvitations([]);
+      setIsOwner(false);
+      setIsAdmin(false);
     }
   }, [currentFarm, user]);
 
   const checkUserRole = async () => {
     if (!currentFarm || !user) return;
     
-    // Check if owner
-    setIsOwner(currentFarm.owner_user_id === user.id);
+    // Check if owner first
+    const ownerStatus = currentFarm.owner_user_id === user.id;
+    setIsOwner(ownerStatus);
     
-    // Check if admin
+    // If owner, they're automatically admin-level
+    if (ownerStatus) {
+      setIsAdmin(true);
+      return;
+    }
+    
+    // Otherwise check farm_users role
     const { data } = await supabase
       .from('farm_users')
       .select('role')
@@ -96,7 +111,7 @@ export default function FarmTeam() {
       .eq('is_active', true)
       .single();
     
-    setIsAdmin(data?.role === 'admin' || data?.role === 'owner');
+    setIsAdmin(data?.role === 'admin');
   };
 
   const fetchTeamData = async () => {
@@ -220,6 +235,34 @@ export default function FarmTeam() {
 
   const canManageTeam = isOwner || isAdmin;
 
+  // Handle no farm selected state
+  if (!currentFarm) {
+    return (
+      <AppLayout>
+        <div className="space-y-6">
+          <div className="flex items-center gap-3">
+            <Users className="h-8 w-8 text-primary" />
+            <div>
+              <h1 className="text-2xl font-bold">Team Management</h1>
+              <p className="text-muted-foreground text-sm">No farm selected</p>
+            </div>
+          </div>
+          <Card>
+            <CardContent className="py-12 text-center">
+              <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+              <p className="text-muted-foreground mb-4">
+                Please select a farm from the sidebar or create a new farm to manage your team.
+              </p>
+              <Button asChild>
+                <RouterLink to="/farms">Manage Farms</RouterLink>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -230,7 +273,7 @@ export default function FarmTeam() {
             <div>
               <h1 className="text-2xl font-bold">Team Management</h1>
               <p className="text-muted-foreground text-sm">
-                {currentFarm?.farm_name || 'No farm selected'}
+                {currentFarm.farm_name}
               </p>
             </div>
           </div>

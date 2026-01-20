@@ -47,11 +47,17 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       console.error('Error fetching farms:', error);
+      setFarms([]);
+      setCurrentFarm(null);
     } else {
       setFarms(data || []);
-      // Auto-select first farm if none selected
-      if (data && data.length > 0 && !currentFarm) {
-        setCurrentFarm(data[0]);
+      // Auto-select first farm if none selected or current farm is no longer in list
+      if (data && data.length > 0) {
+        if (!currentFarm || !data.some(f => f.id === currentFarm.id)) {
+          setCurrentFarm(data[0]);
+        }
+      } else {
+        setCurrentFarm(null);
       }
     }
     setLoading(false);
