@@ -4,11 +4,11 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } f
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Edit, Link, Download, FileImage, FileText } from 'lucide-react';
+import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Link } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { MadLibShareEngine } from '@/components/MadLibShareEngine';
 
 // Props for the share dialog component
 interface ShareProfileDialogProps {
@@ -22,22 +22,15 @@ interface ShareProfileDialogProps {
   onVisibilityChange?: (isPublic: boolean) => void;
 }
 
-// Custom domain for social media sharing (Netlify edge function handles OG tags)
+// Custom domain for social media sharing
 const NETLIFY_DOMAIN = 'https://birdbrain.site';
-const SUPABASE_PROJECT_ID = 'lvhgdxqdnkwszphwtrvu';
 
-// Share URL uses Netlify domain so social crawlers hit the edge function
+// Share URL uses Netlify domain
 function getShareUrl(type: 'bird' | 'flock', shareToken: string | null): string | null {
   if (!shareToken) return null;
   return `${NETLIFY_DOMAIN}/share/${type}/${shareToken}`;
 }
 
-// Card image URL from Supabase edge function (used by Netlify edge function)
-function getCardImageUrl(type: 'bird' | 'flock', shareToken: string): string {
-  return `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}`;
-}
-
-type ShareStep = 'options' | 'compose';
 type SharePlatform = 'facebook' | 'twitter' | 'whatsapp' | 'email' | 'native' | 'copy';
 
 /**
@@ -93,33 +86,22 @@ export function ShareProfileDialog({
   const [copied, setCopied] = useState(false);
   const isMobile = useIsMobile();
   
-  // Two-step share flow states
-  const [shareStep, setShareStep] = useState<ShareStep>('options');
-  const [selectedPlatform, setSelectedPlatform] = useState<SharePlatform | null>(null);
+  // Compose text state
   const [composedText, setComposedText] = useState<string>('');
+  const [selectedPlatform, setSelectedPlatform] = useState<SharePlatform | null>(null);
+  const [showComposeView, setShowComposeView] = useState(false);
   
   // Facebook Workstation state
   const [facebookCopied, setFacebookCopied] = useState(false);
   
-  // Download state
-  const [isDownloading, setIsDownloading] = useState(false);
-  
-  // Clean Handoff modal state (for platforms like Facebook that block sharer URLs)
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [successPlatform, setSuccessPlatform] = useState<'facebook' | 'twitter' | null>(null);
   const shareUrl = getShareUrl(type, shareToken);
-  
-  // Card image URL for social media (used by Twitter intent)
-  const cardImageUrl = shareToken ? getCardImageUrl(type, shareToken) : null;
 
   // Reset state when dialog closes
   const handleOpenChange = (newOpen: boolean) => {
     if (!newOpen) {
-      setShareStep('options');
+      setShowComposeView(false);
       setSelectedPlatform(null);
       setComposedText('');
-      setShowSuccessModal(false);
-      setSuccessPlatform(null);
       setFacebookCopied(false);
     }
     onOpenChange(newOpen);
@@ -146,15 +128,10 @@ export function ShareProfileDialog({
     setIsUpdating(false);
   }
 
-  // Callback from SocialShareEngine when text is ready
-  const handleTextReady = useCallback((text: string) => {
-    setComposedText(text);
-  }, []);
-
-  // Start compose flow for a specific platform - ALWAYS go through Mad-Lib first
+  // Start compose flow for a specific platform
   function startComposeFlow(platform: SharePlatform) {
     setSelectedPlatform(platform);
-    setShareStep('compose');
+    setShowComposeView(true);
   }
 
   // Quick copy - just the link (no story needed)
@@ -171,7 +148,7 @@ export function ShareProfileDialog({
     }
   }
 
-  // Build full share text (story + link) - use pretty shareUrl for users to see
+  // Build full share text (story + link)
   function getFullShareText(): string {
     const text = composedText.trim();
     if (text && shareUrl) {
@@ -180,7 +157,7 @@ export function ShareProfileDialog({
     return shareUrl || '';
   }
 
-  // Facebook Workstation: Copy handler - use pretty shareUrl for users
+  // Facebook Workstation: Copy handler
   async function handleCopyForFacebook() {
     if (!shareUrl) return;
     
@@ -198,123 +175,23 @@ export function ShareProfileDialog({
     }
   }
 
-  // Detect if on mobile device
-  function isMobileDevice(): boolean {
-    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-  }
-
-  // Helper to convert blob to base64
-  function blobToBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  // Download as PNG image using edge function
-  async function handleDownloadPNG() {
-    if (!shareToken) return;
-    setIsDownloading(true);
-    
-    try {
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
-      const response = await fetch(cardUrl);
-      
-      if (!response.ok) throw new Error('Failed to generate card');
-      
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${name.replace(/[^a-zA-Z0-9]/g, '-')}-trading-card.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      toast.success('Trading card downloaded!');
-    } catch (error) {
-      console.error('Download error:', error);
-      toast.error('Failed to download card. Please try again.');
-    } finally {
-      setIsDownloading(false);
-    }
-  }
-
-  // Download as PDF using edge function
-  async function handleDownloadPDF() {
-    if (!shareToken) return;
-    setIsDownloading(true);
-    
-    try {
-      const cardUrl = `https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/generate-card-image?type=${type}&token=${shareToken}&t=${Date.now()}`;
-      const response = await fetch(cardUrl);
-      
-      if (!response.ok) throw new Error('Failed to generate card');
-      
-      const blob = await response.blob();
-      const base64 = await blobToBase64(blob);
-      
-      // Open print-friendly window for PDF export
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>${name} - Trading Card</title>
-              <style>
-                body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f0f0f0; }
-                img { max-width: 100%; height: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
-                @media print { body { background: white; } img { max-width: 4in; box-shadow: none; } }
-              </style>
-            </head>
-            <body>
-              <img src="${base64}" alt="${name} Trading Card" />
-              <script>
-                window.onload = function() { 
-                  setTimeout(function() { window.print(); }, 500);
-                };
-              </script>
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-      }
-      
-      toast.success('Print dialog opened - save as PDF!');
-    } catch (error) {
-      console.error('PDF error:', error);
-      toast.error('Failed to generate PDF. Please try again.');
-    } finally {
-      setIsDownloading(false);
-    }
-  }
-
-  // Execute the share after composing - called from user gesture (button click)
-  // Use pretty shareUrl for users to see clean links
+  // Execute the share after composing
   async function executeShare() {
     if (!shareUrl || !selectedPlatform) return;
 
     const shareText = composedText.trim();
     const fullTextWithLink = shareText ? `${shareText}\n\n${shareUrl}` : shareUrl;
 
-    // Platform-specific share logic
     switch (selectedPlatform) {
       case 'facebook': {
-        // Clean Handoff: Copy first, then show success modal with plain link
         const copied = await copyToClipboardWithFallback(fullTextWithLink);
-        
         if (copied) {
-          // Show success modal instead of trying to use blocked sharer URL
-          setSuccessPlatform('facebook');
-          setShowSuccessModal(true);
-          // Don't close dialog - show success modal instead
+          toast.success('Story copied! Opening Facebook...', { duration: 3000 });
+          window.open('https://www.facebook.com', '_blank');
         } else {
           toast.error('Could not copy. Please try again.');
-          handleOpenChange(false);
         }
+        handleOpenChange(false);
         return;
       }
       
@@ -326,7 +203,6 @@ export function ShareProfileDialog({
         
         setTimeout(() => {
           const twitterText = shareText.length > 250 ? shareText.substring(0, 247) + '...' : shareText;
-          // Twitter will use the Netlify URL which has edge function for OG tags
           const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(twitterText)}`;
           window.open(twitterUrl, '_blank');
         }, 1000);
@@ -360,7 +236,6 @@ export function ShareProfileDialog({
             toast.success('Shared successfully!');
           } catch (err) {
             if ((err as Error).name !== 'AbortError') {
-              // Fallback to copy if share fails (not user cancel)
               const copied = await copyToClipboardWithFallback(fullTextWithLink);
               if (copied) {
                 toast.success('Story and link copied to clipboard!');
@@ -401,7 +276,7 @@ export function ShareProfileDialog({
 
   const content = (
     <div className="space-y-6">
-      {shareStep === 'options' && (
+      {!showComposeView && (
         <>
           {/* Public/Private Toggle */}
           <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border">
@@ -450,7 +325,7 @@ export function ShareProfileDialog({
                     className="h-auto py-3 flex flex-col items-center gap-1"
                     onClick={() => startComposeFlow('copy')}
                   >
-                    <Edit className="h-5 w-5" />
+                    <Share2 className="h-5 w-5" />
                     <span className="text-sm font-medium">Compose Story</span>
                     <span className="text-xs text-muted-foreground/80">Add your message</span>
                   </Button>
@@ -468,37 +343,6 @@ export function ShareProfileDialog({
                   Share with Story
                 </Button>
               )}
-
-              {/* Download Trading Card Section */}
-              <div className="space-y-2 pt-2 border-t">
-                <Label className="text-sm font-medium flex items-center gap-2">
-                  <Download className="h-4 w-4" />
-                  Download Trading Card
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Download and attach to your social media post for best results
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button 
-                    variant="outline"
-                    className="h-11 gap-2"
-                    onClick={handleDownloadPNG}
-                    disabled={isDownloading}
-                  >
-                    <FileImage className="h-4 w-4 text-green-600" />
-                    {isDownloading ? 'Downloading...' : 'PNG Image'}
-                  </Button>
-                  <Button 
-                    variant="outline"
-                    className="h-11 gap-2"
-                    onClick={handleDownloadPDF}
-                    disabled={isDownloading}
-                  >
-                    <FileText className="h-4 w-4 text-red-500" />
-                    {isDownloading ? 'Generating...' : 'PDF Document'}
-                  </Button>
-                </div>
-              </div>
 
               {/* Social Platform Buttons */}
               <div className="space-y-2">
@@ -548,8 +392,8 @@ export function ShareProfileDialog({
         </>
       )}
 
-      {/* Facebook Sharing Workstation - 3-step integrated flow */}
-      {shareStep === 'compose' && selectedPlatform === 'facebook' && (
+      {/* Facebook Sharing Workstation - integrated flow */}
+      {showComposeView && selectedPlatform === 'facebook' && (
         <div className="space-y-4">
           {/* Header with back button */}
           <div className="flex items-center gap-2">
@@ -557,7 +401,7 @@ export function ShareProfileDialog({
               variant="ghost" 
               size="sm" 
               onClick={() => {
-                setShareStep('options');
+                setShowComposeView(false);
                 setFacebookCopied(false);
               }}
               className="h-8 w-8 p-0"
@@ -566,25 +410,25 @@ export function ShareProfileDialog({
             </Button>
             <h3 className="font-medium flex items-center gap-2">
               <Facebook className="h-5 w-5 text-[#1877F2]" />
-              Facebook Sharing Workstation
+              Share to Facebook
             </h3>
           </div>
 
-          {/* Step 1: Mad-Lib Editor */}
+          {/* Step 1: Write Your Story */}
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">1</div>
-              <Label className="font-medium">Craft Your Story</Label>
+              <Label className="font-medium">Write Your Story</Label>
             </div>
-            <MadLibShareEngine
-              suggestedEventType="NEW_BIRD_SEXED_TAGGED"
-              contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
-              onTextReady={handleTextReady}
-              compact={true}
+            <Textarea
+              placeholder={`Write something about ${name}...`}
+              value={composedText}
+              onChange={(e) => setComposedText(e.target.value)}
+              className="min-h-[100px]"
             />
           </div>
 
-          {/* Step 2: Live Preview */}
+          {/* Step 2: Preview */}
           {composedText && (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
@@ -605,14 +449,12 @@ export function ShareProfileDialog({
               <Label className="font-medium">Copy & Share</Label>
             </div>
             
-            {/* Instruction text ABOVE buttons */}
             <p className={`text-sm text-center font-medium ${facebookCopied ? 'text-green-600' : 'text-muted-foreground'}`}>
               {facebookCopied 
                 ? '✓ Story copied! Just paste it into the Facebook window.' 
                 : 'First copy your story, then launch Facebook to paste it.'}
             </p>
             
-            {/* Two-button row */}
             <div className="grid grid-cols-2 gap-3">
               <Button 
                 variant="outline"
@@ -648,14 +490,14 @@ export function ShareProfileDialog({
       )}
 
       {/* Regular compose flow for other platforms */}
-      {shareStep === 'compose' && selectedPlatform !== 'facebook' && (
+      {showComposeView && selectedPlatform !== 'facebook' && (
         <div className="space-y-4">
           {/* Back button and header */}
           <div className="flex items-center gap-2">
             <Button 
               variant="ghost" 
               size="sm" 
-              onClick={() => setShareStep('options')}
+              onClick={() => setShowComposeView(false)}
               className="h-8 w-8 p-0"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -663,12 +505,12 @@ export function ShareProfileDialog({
             <h3 className="font-medium">Compose Your Story</h3>
           </div>
 
-          {/* Mad-Lib Editor - THIS IS THE CRITICAL STEP */}
-          <MadLibShareEngine
-            suggestedEventType="NEW_BIRD_SEXED_TAGGED"
-            contextData={{ birdId: type === 'bird' ? id : undefined, flockId: type === 'flock' ? id : undefined }}
-            onTextReady={handleTextReady}
-            compact={true}
+          {/* Simple text area for composing */}
+          <Textarea
+            placeholder={`Write something about ${name}...`}
+            value={composedText}
+            onChange={(e) => setComposedText(e.target.value)}
+            className="min-h-[100px]"
           />
 
           {/* Preview of final text */}
@@ -680,7 +522,7 @@ export function ShareProfileDialog({
             </div>
           )}
 
-          {/* Share button - user gesture triggers clipboard */}
+          {/* Share button */}
           <Button 
             className="w-full gap-2 h-12" 
             onClick={executeShare}

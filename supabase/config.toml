@@ -1,10 +1,1 @@
 project_id = "lvhgdxqdnkwszphwtrvu"
-
-[functions.generate-bird-avatar]
-verify_jwt = false
-
-[functions.generate-card-image]
-verify_jwt = false
-
-[functions.og-image]
-verify_jwt = false
