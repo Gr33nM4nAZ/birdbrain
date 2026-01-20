@@ -27,6 +27,12 @@ export function PublicNav() {
             Breed Encyclopedia
           </Link>
           <Link 
+            to="/tips" 
+            className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Tips & Help
+          </Link>
+          <Link 
             to="/auth" 
             className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
@@ -61,6 +67,13 @@ export function PublicNav() {
             onClick={() => setMobileOpen(false)}
           >
             Breed Encyclopedia
+          </Link>
+          <Link 
+            to="/tips" 
+            className="block text-sm font-medium text-muted-foreground hover:text-foreground"
+            onClick={() => setMobileOpen(false)}
+          >
+            Tips & Help
           </Link>
           <Link 
             to="/auth" 
