@@ -1,0 +1,171 @@
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '@/integrations/supabase/client';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { 
+  Shield, 
+  Users, 
+  Home, 
+  Share2, 
+  TrendingUp, 
+  ArrowRight,
+  Loader2
+} from 'lucide-react';
+
+interface Stats {
+  totalFarms: number;
+  totalUsers: number;
+  totalReferrals: number;
+  tier2Referrals: number;
+}
+
+export default function AdminPanel() {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        // Fetch farm count
+        const { count: farmCount } = await supabase
+          .from('farms')
+          .select('*', { count: 'exact', head: true });
+
+        // Fetch user count
+        const { count: userCount } = await supabase
+          .from('profiles')
+          .select('*', { count: 'exact', head: true });
+
+        // Fetch referral stats
+        const { data: referralData } = await supabase
+          .from('referral_rewards')
+          .select('tier');
+
+        const tier1Count = referralData?.filter(r => r.tier === 1).length || 0;
+        const tier2Count = referralData?.filter(r => r.tier === 2).length || 0;
+
+        setStats({
+          totalFarms: farmCount || 0,
+          totalUsers: userCount || 0,
+          totalReferrals: tier1Count + tier2Count,
+          tier2Referrals: tier2Count,
+        });
+      } catch (error) {
+        console.error('Error fetching admin stats:', error);
+      }
+      setLoading(false);
+    };
+
+    fetchStats();
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="border-b">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Shield className="h-8 w-8 text-primary" />
+              <div>
+                <h1 className="text-2xl font-bold">Admin Panel</h1>
+                <p className="text-sm text-muted-foreground">Super User Dashboard</p>
+              </div>
+            </div>
+            <Button variant="outline" asChild>
+              <Link to="/">
+                <Home className="h-4 w-4 mr-2" />
+                Back to App
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="container mx-auto px-4 py-8">
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : (
+          <div className="space-y-8">
+            {/* Stats Grid */}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Total Farms</CardTitle>
+                  <Home className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stats?.totalFarms}</div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Total Users</CardTitle>
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stats?.totalUsers}</div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Total Referrals</CardTitle>
+                  <Share2 className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stats?.totalReferrals}</div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Tier 2 Referrals</CardTitle>
+                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stats?.tier2Referrals}</div>
+                  <p className="text-xs text-muted-foreground">Influencer credit</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Quick Links */}
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card className="hover:bg-muted/50 transition-colors">
+                <Link to="/admin/referrals">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      Referral Program
+                      <ArrowRight className="h-5 w-5" />
+                    </CardTitle>
+                    <CardDescription>
+                      Configure reward amounts, enable/disable tier 2 tracking, view top referrers
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
+
+              <Card className="hover:bg-muted/50 transition-colors">
+                <Link to="/admin/users">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      User Management
+                      <ArrowRight className="h-5 w-5" />
+                    </CardTitle>
+                    <CardDescription>
+                      View all users, manage super admin access, view user details
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

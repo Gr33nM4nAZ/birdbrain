@@ -2635,32 +2635,84 @@ export type Database = {
         }
         Relationships: []
       }
-      referral_rewards: {
+      referral_program_config: {
         Row: {
           created_at: string | null
           id: string
-          referred_farm_id: string
-          referring_farm_id: string
-          reward_amount: number
-          reward_type: string
+          is_active: boolean | null
+          program_name: string
+          tier1_reward_amount: number
+          tier1_reward_type: string
+          tier2_enabled: boolean | null
+          tier2_reward_amount: number | null
+          tier2_reward_type: string | null
+          updated_at: string | null
         }
         Insert: {
           created_at?: string | null
           id?: string
-          referred_farm_id: string
-          referring_farm_id: string
-          reward_amount?: number
-          reward_type: string
+          is_active?: boolean | null
+          program_name?: string
+          tier1_reward_amount?: number
+          tier1_reward_type?: string
+          tier2_enabled?: boolean | null
+          tier2_reward_amount?: number | null
+          tier2_reward_type?: string | null
+          updated_at?: string | null
         }
         Update: {
           created_at?: string | null
           id?: string
+          is_active?: boolean | null
+          program_name?: string
+          tier1_reward_amount?: number
+          tier1_reward_type?: string
+          tier2_enabled?: boolean | null
+          tier2_reward_amount?: number | null
+          tier2_reward_type?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      referral_rewards: {
+        Row: {
+          created_at: string | null
+          id: string
+          original_referring_farm_id: string | null
+          referred_farm_id: string
+          referring_farm_id: string
+          reward_amount: number
+          reward_type: string
+          tier: number
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          original_referring_farm_id?: string | null
+          referred_farm_id: string
+          referring_farm_id: string
+          reward_amount?: number
+          reward_type: string
+          tier?: number
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          original_referring_farm_id?: string | null
           referred_farm_id?: string
           referring_farm_id?: string
           reward_amount?: number
           reward_type?: string
+          tier?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "referral_rewards_original_referring_farm_id_fkey"
+            columns: ["original_referring_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "referral_rewards_referred_farm_id_fkey"
             columns: ["referred_farm_id"]
@@ -2999,6 +3051,30 @@ export type Database = {
         }
         Relationships: []
       }
+      super_admins: {
+        Row: {
+          granted_at: string | null
+          granted_by: string | null
+          id: string
+          is_active: boolean | null
+          user_id: string
+        }
+        Insert: {
+          granted_at?: string | null
+          granted_by?: string | null
+          id?: string
+          is_active?: boolean | null
+          user_id: string
+        }
+        Update: {
+          granted_at?: string | null
+          granted_by?: string | null
+          id?: string
+          is_active?: boolean | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_credits: {
         Row: {
           amount: number
@@ -3176,6 +3252,7 @@ export type Database = {
           id: string
         }[]
       }
+      get_farm_referral_stats: { Args: { _farm_id: string }; Returns: Json }
       get_invitation_by_token: {
         Args: { _token: string }
         Returns: {
@@ -3191,6 +3268,11 @@ export type Database = {
       get_user_farm_role: {
         Args: { _farm_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
+      }
+      is_super_admin: { Args: { _user_id?: string }; Returns: boolean }
+      process_referral: {
+        Args: { _new_farm_id: string; _referral_code: string }
+        Returns: Json
       }
       user_has_any_farm_role: {
         Args: {

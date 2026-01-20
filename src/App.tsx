@@ -9,7 +9,9 @@ import { FarmProvider } from "@/hooks/useFarm";
 import { PermissionProvider } from "@/hooks/usePermissions";
 import { SubscriptionProvider } from "@/hooks/useSubscription";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { SuperAdminRoute } from "@/components/SuperAdminRoute";
 import Auth from "./pages/Auth";
+import Join from "./pages/Join";
 import Dashboard from "./pages/Dashboard";
 import Farms from "./pages/Farms";
 import FarmTeam from "./pages/FarmTeam";
@@ -37,6 +39,9 @@ import AccountSettings from "./pages/AccountSettings";
 import AcceptInvitation from "./pages/AcceptInvitation";
 import PublicBirdProfile from "./pages/PublicBirdProfile";
 import PublicFlockProfile from "./pages/PublicFlockProfile";
+import AdminPanel from "./pages/admin/AdminPanel";
+import AdminReferrals from "./pages/admin/AdminReferrals";
+import AdminUsers from "./pages/admin/AdminUsers";
 
 import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
@@ -54,6 +59,7 @@ const App = () => (
                 <BrowserRouter>
                   <Routes>
                     <Route path="/auth" element={<Auth />} />
+                    <Route path="/join" element={<Join />} />
                     <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                     <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
                     <Route path="/farm-team" element={<ProtectedRoute><FarmTeam /></ProtectedRoute>} />
@@ -78,6 +84,11 @@ const App = () => (
                     <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                     <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+                    
+                    {/* Admin Routes */}
+                    <Route path="/admin" element={<SuperAdminRoute><AdminPanel /></SuperAdminRoute>} />
+                    <Route path="/admin/referrals" element={<SuperAdminRoute><AdminReferrals /></SuperAdminRoute>} />
+                    <Route path="/admin/users" element={<SuperAdminRoute><AdminUsers /></SuperAdminRoute>} />
                     
                     <Route path="/invite/:token" element={<AcceptInvitation />} />
                     <Route path="/share/bird/:token" element={<PublicBirdProfile />} />
