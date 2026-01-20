@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -9,28 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, ArrowLeft } from 'lucide-react';
 import { z } from 'zod';
-import { supabase } from '@/integrations/supabase/client';
 
 const emailSchema = z.string().email('Please enter a valid email address');
 const passwordSchema = z.string().min(6, 'Password must be at least 6 characters');
-
-// Declare Turnstile on window
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (container: string | HTMLElement, options: {
-        sitekey: string;
-        callback: (token: string) => void;
-        'error-callback'?: () => void;
-        'expired-callback'?: () => void;
-        theme?: 'light' | 'dark' | 'auto';
-      }) => string;
-      reset: (widgetId: string) => void;
-      remove: (widgetId: string) => void;
-    };
-    onTurnstileLoad?: () => void;
-  }
-}
 
 export default function Auth() {
   const navigate = useNavigate();
@@ -39,7 +20,6 @@ export default function Auth() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [validating, setValidating] = useState(false);
   
   // Check if this is a password reset callback
   const mode = searchParams.get('mode');
@@ -53,79 +33,6 @@ export default function Auth() {
   const [errors, setErrors] = useState<{ email?: string; password?: string; confirmPassword?: string }>({});
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
-
-  // Turnstile state
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileReady, setTurnstileReady] = useState(false);
-  const turnstileWidgetId = useRef<string | null>(null);
-  const turnstileContainerRef = useRef<HTMLDivElement>(null);
-
-  // Load Turnstile script
-  useEffect(() => {
-    // Check if script is already loaded
-    if (window.turnstile) {
-      setTurnstileReady(true);
-      return;
-    }
-
-    // Set up callback for when Turnstile loads
-    window.onTurnstileLoad = () => {
-      setTurnstileReady(true);
-    };
-
-    const script = document.createElement('script');
-    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad';
-    script.async = true;
-    script.defer = true;
-    document.head.appendChild(script);
-
-    return () => {
-      // Cleanup
-      if (turnstileWidgetId.current && window.turnstile) {
-        window.turnstile.remove(turnstileWidgetId.current);
-      }
-      delete window.onTurnstileLoad;
-    };
-  }, []);
-
-  // Initialize Turnstile widget when ready and container is available
-  useEffect(() => {
-    const siteKey = '0x4AAAAAACNrCBhiK9gwrzxw';
-    
-    if (turnstileReady && turnstileContainerRef.current && window.turnstile && siteKey) {
-      // Clear any existing widget
-      if (turnstileWidgetId.current) {
-        window.turnstile.remove(turnstileWidgetId.current);
-      }
-
-      // Render new widget
-      turnstileWidgetId.current = window.turnstile.render(turnstileContainerRef.current, {
-        sitekey: siteKey,
-        callback: (token: string) => {
-          setTurnstileToken(token);
-        },
-        'error-callback': () => {
-          setTurnstileToken(null);
-          toast({
-            variant: 'destructive',
-            title: 'Security check failed',
-            description: 'Please refresh and try again.',
-          });
-        },
-        'expired-callback': () => {
-          setTurnstileToken(null);
-        },
-        theme: 'auto',
-      });
-    }
-  }, [turnstileReady, toast]);
-
-  const resetTurnstile = useCallback(() => {
-    if (turnstileWidgetId.current && window.turnstile) {
-      window.turnstile.reset(turnstileWidgetId.current);
-      setTurnstileToken(null);
-    }
-  }, []);
 
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
@@ -198,76 +105,29 @@ export default function Auth() {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
-
-    // Check for Turnstile token
-    if (!turnstileToken) {
-      toast({
-        variant: 'destructive',
-        title: 'Security verification required',
-        description: 'Please wait for the security check to complete.',
-      });
-      return;
-    }
     
-    setValidating(true);
-
-    try {
-      // Call validate-signup edge function
-      const { data, error: fnError } = await supabase.functions.invoke('validate-signup', {
-        body: { email, turnstileToken },
-      });
-
-      if (fnError) {
-        throw new Error(fnError.message || 'Validation failed');
-      }
-
-      if (!data.valid) {
+    setLoading(true);
+    const { error } = await signUp(email, password, fullName);
+    setLoading(false);
+    
+    if (error) {
+      if (error.message.includes('already registered')) {
         toast({
           variant: 'destructive',
-          title: 'Sign up blocked',
-          description: data.reason || 'Unable to create account. Please try again.',
+          title: 'Account exists',
+          description: 'This email is already registered. Please sign in instead.',
         });
-        resetTurnstile();
-        setValidating(false);
-        return;
-      }
-
-      // Validation passed, proceed with sign up
-      setValidating(false);
-      setLoading(true);
-
-      const { error } = await signUp(email, password, fullName);
-      setLoading(false);
-      
-      if (error) {
-        resetTurnstile();
-        if (error.message.includes('already registered')) {
-          toast({
-            variant: 'destructive',
-            title: 'Account exists',
-            description: 'This email is already registered. Please sign in instead.',
-          });
-        } else {
-          toast({
-            variant: 'destructive',
-            title: 'Sign up failed',
-            description: error.message,
-          });
-        }
       } else {
         toast({
-          title: 'Account created!',
-          description: 'Welcome to BirdBrain. Your account is ready.',
+          variant: 'destructive',
+          title: 'Sign up failed',
+          description: error.message,
         });
       }
-    } catch (err) {
-      setValidating(false);
-      setLoading(false);
-      resetTurnstile();
+    } else {
       toast({
-        variant: 'destructive',
-        title: 'Verification failed',
-        description: err instanceof Error ? err.message : 'Please try again.',
+        title: 'Account created!',
+        description: 'Welcome to BirdBrain. Your account is ready.',
       });
     }
   };
@@ -600,18 +460,15 @@ export default function Auth() {
                   {errors.password && <p className="text-sm text-destructive">{errors.password}</p>}
                 </div>
 
-                {/* Invisible Turnstile widget container */}
-                <div ref={turnstileContainerRef} className="flex justify-center" />
-
                 <Button 
                   type="submit" 
                   className="w-full" 
-                  disabled={loading || validating || !turnstileToken}
+                  disabled={loading}
                 >
-                  {(loading || validating) ? (
+                  {loading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                      {validating ? 'Verifying...' : 'Creating account...'}
+                      Creating account...
                     </>
                   ) : (
                     'Create Account'
