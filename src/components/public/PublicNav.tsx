@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Bird, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -12,9 +12,11 @@ export function PublicNav() {
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
         {/* Logo */}
         <Link to="/" className="flex items-center gap-2">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center">
-            <Bird className="h-6 w-6 text-white" />
-          </div>
+          <img 
+            src="/birdbrain-logo.png" 
+            alt="BirdBrain" 
+            className="w-10 h-10 rounded-full object-cover"
+          />
           <span className="font-heading text-xl font-bold text-foreground">BirdBrain</span>
         </Link>
 
