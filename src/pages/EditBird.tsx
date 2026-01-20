@@ -13,9 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { BirdPhotoUpload } from '@/components/BirdPhotoUpload';
-import { GenerateAvatarDialog } from '@/components/GenerateAvatarDialog';
 import { BirdHistoryAccordion } from '@/components/BirdHistoryAccordion';
-import { ArrowLeft, Save, Sparkles, Loader2, Plus, Trash2, History } from 'lucide-react';
+import { ArrowLeft, Save, Loader2, Plus, Trash2, History } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   AlertDialog,
@@ -57,7 +56,7 @@ export default function EditBird() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [showAvatarDialog, setShowAvatarDialog] = useState(false);
+  
 
   // Quick-add dialogs state
   const [showAddHousingDialog, setShowAddHousingDialog] = useState(false);
@@ -271,15 +270,6 @@ export default function EditBird() {
     }
   };
 
-  const handleAvatarGenerated = (url: string) => {
-    const newPhoto: BirdPhoto = {
-      id: crypto.randomUUID(),
-      url,
-      isPrimary: photos.length === 0,
-      isAiGenerated: true,
-    };
-    setPhotos(prev => [...prev, newPhoto]);
-  };
 
   const selectedBreed = breeds.find(b => b.id === farmBreedId);
   const speciesGroup = selectedBreed?.global_breeds?.species_group || 'Chicken';
@@ -731,21 +721,10 @@ export default function EditBird() {
           {/* Profile Photos */}
           <Card className="shadow-warm">
             <CardHeader>
-              <div className="flex items-center justify-between">
                 <div>
                   <CardTitle>Profile Photos</CardTitle>
                   <CardDescription>Upload up to 6 photos of your bird</CardDescription>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowAvatarDialog(true)}
-                  disabled={!farmBreedId || photos.length >= 6}
-                >
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Generate AI Avatar
-                </Button>
-              </div>
             </CardHeader>
             <CardContent>
               <BirdPhotoUpload
@@ -799,20 +778,6 @@ export default function EditBird() {
           </div>
         </form>
 
-        {/* AI Avatar Dialog */}
-        <GenerateAvatarDialog
-          open={showAvatarDialog}
-          onOpenChange={setShowAvatarDialog}
-          birdDetails={{
-            name: displayName,
-            breedName: selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name,
-            speciesGroup,
-            colorDescription,
-            sex,
-          }}
-          farmId={currentFarm.id}
-          onAvatarGenerated={handleAvatarGenerated}
-        />
 
         {/* Quick Add Housing Dialog */}
         <Dialog open={showAddHousingDialog} onOpenChange={setShowAddHousingDialog}>
