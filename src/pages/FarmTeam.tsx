@@ -312,7 +312,9 @@ export default function FarmTeam() {
                               {member.profile?.full_name || 'Unknown'}
                               {isSelf && <span className="text-muted-foreground ml-2">(You)</span>}
                             </p>
-                            <p className="text-sm text-muted-foreground">{member.profile?.email}</p>
+                            {member.profile?.email && (
+                              <p className="text-sm text-muted-foreground">{member.profile.email}</p>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell>
