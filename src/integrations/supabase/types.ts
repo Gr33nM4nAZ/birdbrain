@@ -1570,6 +1570,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "farm_users_user_id_profiles_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       farms: {
@@ -2008,6 +2015,13 @@ export type Database = {
             columns: ["verified_contributor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "global_breeds_verified_contributor_id_fkey"
+            columns: ["verified_contributor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
             referencedColumns: ["id"]
           },
         ]
@@ -3121,6 +3135,36 @@ export type Database = {
           },
         ]
       }
+      profiles_public: {
+        Row: {
+          avatar_url: string | null
+          created_at: string | null
+          duty_streak_best: number | null
+          duty_streak_current: number | null
+          full_name: string | null
+          id: string | null
+          total_duty_points: number | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string | null
+          duty_streak_best?: number | null
+          duty_streak_current?: number | null
+          full_name?: string | null
+          id?: string | null
+          total_duty_points?: number | null
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string | null
+          duty_streak_best?: number | null
+          duty_streak_current?: number | null
+          full_name?: string | null
+          id?: string | null
+          total_duty_points?: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       accept_farm_invitation: { Args: { _token: string }; Returns: Json }
@@ -3176,6 +3220,7 @@ export type Database = {
         Returns: boolean
       }
       user_owns_farm: { Args: { _farm_id: string }; Returns: boolean }
+      users_share_farm: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
       app_role:
