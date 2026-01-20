@@ -90,7 +90,7 @@ export default function Auth() {
 
   // Initialize Turnstile widget when ready and container is available
   useEffect(() => {
-    const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    const siteKey = '0x4AAAAAACNrCBhiK9gwrzxw';
     
     if (turnstileReady && turnstileContainerRef.current && window.turnstile && siteKey) {
       // Clear any existing widget
