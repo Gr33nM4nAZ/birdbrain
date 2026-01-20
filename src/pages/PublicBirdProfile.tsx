@@ -545,19 +545,9 @@ export default function PublicBirdProfile() {
               </div>
             )}
 
-            {/* Rarity Badge - Top Right */}
-            <div className="absolute top-3 right-3 z-20">
-              <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full ${rarityInfo.bgColor} ${rarityInfo.glow}`}>
-                <RarityIcon className={`h-3.5 w-3.5 ${rarityInfo.color}`} />
-                <span className={`text-xs font-bold uppercase tracking-wide ${rarityInfo.color}`}>
-                  {rarityInfo.label}
-                </span>
-              </div>
-            </div>
-
-            {/* Heritage/Ornamental Badge - Below Rarity */}
+            {/* Heritage/Ornamental Badge - Top Right */}
             {(isHeritage || isOrnamental) && (
-              <div className="absolute top-12 right-3 z-20">
+              <div className="absolute top-3 right-3 z-20">
                 <div className={`flex items-center gap-1 px-2 py-1 rounded-full ${
                   isHeritage ? 'bg-amber-900/80 border border-amber-600/50' : 'bg-pink-900/80 border border-pink-500/50'
                 }`}>
