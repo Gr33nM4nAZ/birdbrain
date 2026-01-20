@@ -60,6 +60,7 @@ const navSections: NavSection[] = [
     title: 'Overview',
     items: [
       { title: 'Dashboard', url: '/', icon: Home },
+      { title: 'Team', url: '/farm-team', icon: Users },
     ],
   },
   {

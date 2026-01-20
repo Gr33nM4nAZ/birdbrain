@@ -12,6 +12,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Farms from "./pages/Farms";
+import FarmTeam from "./pages/FarmTeam";
 import Birds from "./pages/Birds";
 import AddBird from "./pages/AddBird";
 import EditBird from "./pages/EditBird";
@@ -55,6 +56,7 @@ const App = () => (
                     <Route path="/auth" element={<Auth />} />
                     <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                     <Route path="/farms" element={<ProtectedRoute><Farms /></ProtectedRoute>} />
+                    <Route path="/farm-team" element={<ProtectedRoute><FarmTeam /></ProtectedRoute>} />
                     <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
                     <Route path="/birds/new" element={<ProtectedRoute><AddBird /></ProtectedRoute>} />
                     <Route path="/birds/:id/edit" element={<ProtectedRoute><EditBird /></ProtectedRoute>} />
