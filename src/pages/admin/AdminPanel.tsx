@@ -162,6 +162,34 @@ export default function AdminPanel() {
                   </CardHeader>
                 </Link>
               </Card>
+
+              <Card className="hover:bg-muted/50 transition-colors">
+                <Link to="/admin/breeds">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      Breed Encyclopedia
+                      <ArrowRight className="h-5 w-5" />
+                    </CardTitle>
+                    <CardDescription>
+                      Manage global breeds, feature breeds on landing, edit details
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
+
+              <Card className="hover:bg-muted/50 transition-colors">
+                <Link to="/admin/tips">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      Tips & Troubleshooting
+                      <ArrowRight className="h-5 w-5" />
+                    </CardTitle>
+                    <CardDescription>
+                      Create and manage help articles, common issues, and solutions
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
             </div>
           </div>
         )}

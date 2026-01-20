@@ -2517,6 +2517,66 @@ export type Database = {
         }
         Relationships: []
       }
+      poultry_tips: {
+        Row: {
+          category: string
+          content_markdown: string
+          created_at: string | null
+          created_by: string | null
+          display_order: number | null
+          featured_image_url: string | null
+          helpful_count: number | null
+          id: string
+          is_featured: boolean | null
+          is_published: boolean | null
+          slug: string
+          species_tags: string[] | null
+          summary: string
+          symptom_tags: string[] | null
+          title: string
+          updated_at: string | null
+          view_count: number | null
+        }
+        Insert: {
+          category: string
+          content_markdown: string
+          created_at?: string | null
+          created_by?: string | null
+          display_order?: number | null
+          featured_image_url?: string | null
+          helpful_count?: number | null
+          id?: string
+          is_featured?: boolean | null
+          is_published?: boolean | null
+          slug: string
+          species_tags?: string[] | null
+          summary: string
+          symptom_tags?: string[] | null
+          title: string
+          updated_at?: string | null
+          view_count?: number | null
+        }
+        Update: {
+          category?: string
+          content_markdown?: string
+          created_at?: string | null
+          created_by?: string | null
+          display_order?: number | null
+          featured_image_url?: string | null
+          helpful_count?: number | null
+          id?: string
+          is_featured?: boolean | null
+          is_published?: boolean | null
+          slug?: string
+          species_tags?: string[] | null
+          summary?: string
+          symptom_tags?: string[] | null
+          title?: string
+          updated_at?: string | null
+          view_count?: number | null
+        }
+        Relationships: []
+      }
       presale_inventory: {
         Row: {
           available_date: string | null

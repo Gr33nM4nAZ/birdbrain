@@ -59,7 +59,7 @@ const navSections: NavSection[] = [
   {
     title: 'Overview',
     items: [
-      { title: 'Dashboard', url: '/', icon: Home },
+      { title: 'Dashboard', url: '/dashboard', icon: Home },
       { title: 'Team', url: '/farm-team', icon: Users },
     ],
   },
@@ -177,7 +177,7 @@ export function AppSidebar() {
   }, [openSections, isLoaded, user?.id]);
 
   const isActive = (path: string) => {
-    if (path === '/') return location.pathname === '/';
+    if (path === '/dashboard') return location.pathname === '/dashboard' || location.pathname === '/';
     return location.pathname.startsWith(path);
   };
 
@@ -217,7 +217,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r border-sidebar-border">
       <SidebarHeader className="p-4 border-b border-sidebar-border">
-        <Link to="/" className="flex items-center gap-3">
+        <Link to="/dashboard" className="flex items-center gap-3">
           <img 
             src="/birdbrain-logo.png" 
             alt="BirdBrain" 
