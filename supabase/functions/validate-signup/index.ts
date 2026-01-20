@@ -72,36 +72,49 @@ serve(async (req) => {
       );
     }
 
-    // Step 2: Validate email using check-email.org API
-    const checkEmailApiKey = Deno.env.get('CHECK_EMAIL_API_KEY');
+    // Step 2: Validate email using RapidAPI Mailcheck
+    const rapidApiKey = Deno.env.get('CHECK_EMAIL_API_KEY');
     
-    if (checkEmailApiKey) {
+    if (rapidApiKey) {
       try {
+        // Extract domain from email
+        const emailDomain = email.split('@')[1];
+        
         const emailCheckResponse = await fetch(
-          `https://api.check-email.org/check-email?email=${encodeURIComponent(email)}`,
+          `https://mailcheck.p.rapidapi.com/?domain=${encodeURIComponent(emailDomain)}`,
           {
+            method: 'GET',
             headers: {
-              'Authorization': `Bearer ${checkEmailApiKey}`,
-              'Content-Type': 'application/json',
+              'x-rapidapi-host': 'mailcheck.p.rapidapi.com',
+              'x-rapidapi-key': rapidApiKey,
             },
           }
         );
 
         if (emailCheckResponse.ok) {
-          const emailResult: EmailCheckResponse = await emailCheckResponse.json();
+          const emailResult = await emailCheckResponse.json();
+          console.log('Email check result:', JSON.stringify(emailResult));
 
           // Block disposable emails
-          if (emailResult.disposable) {
+          if (emailResult.disposable === true) {
             return new Response(
               JSON.stringify({ valid: false, reason: 'Disposable email addresses are not allowed. Please use a permanent email.' }),
               { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             );
           }
 
-          // Block malicious emails
-          if (emailResult.malicious) {
+          // Block emails marked for blocking
+          if (emailResult.block === true) {
             return new Response(
               JSON.stringify({ valid: false, reason: 'This email address has been flagged. Please use a different email.' }),
+              { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          // Block if domain is not valid
+          if (emailResult.valid === false) {
+            return new Response(
+              JSON.stringify({ valid: false, reason: 'This email domain appears to be invalid. Please use a valid email address.' }),
               { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             );
           }
@@ -114,11 +127,9 @@ serve(async (req) => {
             );
           }
         } else {
-          // Log error but don't block sign-up if email API fails
           console.error('Email check API error:', emailCheckResponse.status);
         }
       } catch (emailError) {
-        // Log error but don't block sign-up if email API fails
         console.error('Email validation error:', emailError);
       }
     } else {
