@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowLeft } from 'lucide-react';
+import { Loader2, ArrowLeft, Users } from 'lucide-react';
 import { z } from 'zod';
 
 const emailSchema = z.string().email('Please enter a valid email address');
@@ -24,6 +24,10 @@ export default function Auth() {
   // Check if this is a password reset callback
   const mode = searchParams.get('mode');
   const isResetMode = mode === 'reset';
+  
+  // Check for referral code in localStorage
+  const storedReferralCode = localStorage.getItem('birdbrain_referral_code');
+  const defaultTab = searchParams.get('tab') || (storedReferralCode ? 'signup' : 'signin');
   
   // Form state
   const [email, setEmail] = useState('');
@@ -334,7 +338,16 @@ export default function Auth() {
           </div>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="signin" className="w-full">
+          {storedReferralCode && (
+            <div className="mb-4 p-3 rounded-lg bg-primary/10 border border-primary/20">
+              <div className="flex items-center gap-2 text-sm">
+                <Users className="h-4 w-4 text-primary" />
+                <span className="text-primary font-medium">Referral bonus applied!</span>
+              </div>
+            </div>
+          )}
+          
+          <Tabs defaultValue={defaultTab} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="signin">Sign In</TabsTrigger>
               <TabsTrigger value="signup">Sign Up</TabsTrigger>
