@@ -16,10 +16,10 @@ export function FeatureCard({ icon: Icon, title, description, className }: Featu
         className
       )}
     >
-      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-amber-500/10 to-orange-500/10 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-500" />
+      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/10 to-accent/10 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-500" />
       
       <div className="relative">
-        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center mb-4 shadow-md">
+        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-farm-green-light flex items-center justify-center mb-4 shadow-md">
           <Icon className="h-6 w-6 text-white" />
         </div>
         

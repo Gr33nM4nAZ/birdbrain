@@ -40,7 +40,7 @@ export function PublicNav() {
           >
             Log In
           </Link>
-          <Button asChild className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600">
+          <Button asChild className="bg-primary hover:bg-primary/90">
             <Link to="/auth">Get Started Free</Link>
           </Button>
         </div>
@@ -84,7 +84,7 @@ export function PublicNav() {
           >
             Log In
           </Link>
-          <Button asChild className="w-full bg-gradient-to-r from-amber-500 to-orange-500">
+          <Button asChild className="w-full bg-primary hover:bg-primary/90">
             <Link to="/auth" onClick={() => setMobileOpen(false)}>Get Started Free</Link>
           </Button>
         </div>
