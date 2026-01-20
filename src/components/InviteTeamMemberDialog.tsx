@@ -22,11 +22,12 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Mail, UserPlus, Copy, Check } from 'lucide-react';
 
-interface InviteTeamMemberDialogProps {
+export interface InviteTeamMemberDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   farmId: string;
   farmName: string;
+  onInviteSent?: () => void;
 }
 
 type AppRole = 'admin' | 'manager' | 'farm_hand' | 'contractor' | 'recruit' | 'sponsor' | 'customer';
@@ -46,6 +47,7 @@ export function InviteTeamMemberDialog({
   onOpenChange,
   farmId,
   farmName,
+  onInviteSent,
 }: InviteTeamMemberDialogProps) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<AppRole>('recruit');
@@ -125,6 +127,8 @@ export function InviteTeamMemberDialog({
         title: 'Invitation created',
         description: 'Share the link below with your team member.',
       });
+      
+      onInviteSent?.();
     } catch (error: any) {
       console.error('Error creating invitation:', error);
       toast({

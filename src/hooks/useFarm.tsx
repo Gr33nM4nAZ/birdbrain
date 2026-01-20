@@ -9,6 +9,8 @@ interface Farm {
   description: string | null;
   location: string | null;
   timezone: string | null;
+  referral_code: string | null;
+  referred_by_farm_id: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -1580,6 +1580,8 @@ export type Database = {
           id: string
           location: string | null
           owner_user_id: string
+          referral_code: string | null
+          referred_by_farm_id: string | null
           timezone: string | null
           updated_at: string | null
         }
@@ -1590,6 +1592,8 @@ export type Database = {
           id?: string
           location?: string | null
           owner_user_id: string
+          referral_code?: string | null
+          referred_by_farm_id?: string | null
           timezone?: string | null
           updated_at?: string | null
         }
@@ -1600,10 +1604,20 @@ export type Database = {
           id?: string
           location?: string | null
           owner_user_id?: string
+          referral_code?: string | null
+          referred_by_farm_id?: string | null
           timezone?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "farms_referred_by_farm_id_fkey"
+            columns: ["referred_by_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       feature_modules: {
         Row: {
@@ -2607,6 +2621,48 @@ export type Database = {
         }
         Relationships: []
       }
+      referral_rewards: {
+        Row: {
+          created_at: string | null
+          id: string
+          referred_farm_id: string
+          referring_farm_id: string
+          reward_amount: number
+          reward_type: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          referred_farm_id: string
+          referring_farm_id: string
+          reward_amount?: number
+          reward_type: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          referred_farm_id?: string
+          referring_farm_id?: string
+          reward_amount?: number
+          reward_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "referral_rewards_referred_farm_id_fkey"
+            columns: ["referred_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_rewards_referring_farm_id_fkey"
+            columns: ["referring_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       role_permissions: {
         Row: {
           created_at: string | null
@@ -2929,6 +2985,41 @@ export type Database = {
         }
         Relationships: []
       }
+      user_credits: {
+        Row: {
+          amount: number
+          created_at: string | null
+          farm_id: string | null
+          id: string
+          reason: string
+          user_id: string
+        }
+        Insert: {
+          amount?: number
+          created_at?: string | null
+          farm_id?: string | null
+          id?: string
+          reason: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string | null
+          farm_id?: string | null
+          id?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_credits_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_subscriptions: {
         Row: {
           created_at: string | null
@@ -3034,6 +3125,13 @@ export type Database = {
     Functions: {
       accept_farm_invitation: { Args: { _token: string }; Returns: Json }
       auto_transition_old_eggs: { Args: never; Returns: number }
+      get_farm_by_referral_code: {
+        Args: { _code: string }
+        Returns: {
+          farm_name: string
+          id: string
+        }[]
+      }
       get_invitation_by_token: {
         Args: { _token: string }
         Returns: {
