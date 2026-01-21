@@ -9,6 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { cn } from '@/lib/utils';
 
 interface GlobalTemplate {
@@ -72,6 +74,20 @@ export default function DutyTemplates() {
   const { user } = useAuth();
   const { hasPermission, loading: permissionsLoading } = usePermissions();
   const { toast } = useToast();
+  const { canUseDuties, isFreeTier } = useSubscription();
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseDuties) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Duty Templates"
+          featureDescription="Create and schedule duties from templates to keep your farm running smoothly. This feature is available on paid plans."
+          icon={<LayoutTemplate className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const [globalTemplates, setGlobalTemplates] = useState<GlobalTemplate[]>([]);
   const [farmDuties, setFarmDuties] = useState<FarmDuty[]>([]);

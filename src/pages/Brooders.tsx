@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -13,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
+import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { Warehouse, Plus, MapPin, Baby, Settings2, Thermometer, Droplets, AlertTriangle } from 'lucide-react';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -27,6 +29,7 @@ export default function Brooders() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canUseIncubation, isFreeTier } = useSubscription();
   const [brooders, setBrooders] = useState<Brooder[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -36,6 +39,19 @@ export default function Brooders() {
     location_description: '',
     notes: '',
   });
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseIncubation) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Brooders"
+          featureDescription="Manage your brooder units and track chick development from hatch to flock. This feature is available on paid plans."
+          icon={<Warehouse className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const fetchBrooders = async () => {
     if (!currentFarm) return;

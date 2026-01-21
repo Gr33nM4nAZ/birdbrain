@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -19,6 +20,7 @@ import { CountdownTimer } from '@/components/hatchery/CountdownTimer';
 import { UrgencyBadge, getUrgencyLevel } from '@/components/hatchery/UrgencyBadge';
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
 import { EggSelector } from '@/components/hatchery/EggSelector';
+import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package } from 'lucide-react';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
@@ -70,6 +72,7 @@ export default function IncubationBatches() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canUseIncubation, isFreeTier } = useSubscription();
   const [batches, setBatches] = useState<IncubationBatch[]>([]);
   const [incubators, setIncubators] = useState<Tables<'incubators'>[]>([]);
   const [farmBreeds, setFarmBreeds] = useState<Tables<'farm_breeds'>[]>([]);
@@ -87,6 +90,19 @@ export default function IncubationBatches() {
     start_date: format(new Date(), 'yyyy-MM-dd'),
     notes: '',
   });
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseIncubation) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Incubation Batches"
+          featureDescription="Track eggs from set to hatch with detailed milestone tracking and hatch rate analytics. This feature is available on paid plans."
+          icon={<FlameKindling className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const fetchData = async () => {
     if (!currentFarm) return;

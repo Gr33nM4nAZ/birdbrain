@@ -3,11 +3,12 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { 
   ArrowLeft, Clock, Trophy, CheckCircle2, User, 
-  Building2, Thermometer, Baby, MessageSquare, Camera
+  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { ChecklistProgress, ChecklistStep } from '@/components/duties/ChecklistP
 import { PointsEarned } from '@/components/duties/PointsEarned';
 import { AssignmentDialog } from '@/components/duties/AssignmentDialog';
 import { EggCollectionMode } from '@/components/duties/EggCollectionMode';
+import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { useToast } from '@/hooks/use-toast';
 import confetti from 'canvas-confetti';
 
@@ -55,6 +57,20 @@ export default function DutyDetail() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canUseDuties, isFreeTier } = useSubscription();
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseDuties) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Duties"
+          featureDescription="Complete farm tasks and earn points with the gamified duty system. This feature is available on paid plans."
+          icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const [duty, setDuty] = useState<DutyDetail | null>(null);
   const [loading, setLoading] = useState(true);
