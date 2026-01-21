@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { 
   Shield, 
   Users, 
@@ -10,7 +11,8 @@ import {
   Share2, 
   TrendingUp, 
   ArrowRight,
-  Loader2
+  Loader2,
+  ClipboardList
 } from 'lucide-react';
 
 interface Stats {
@@ -18,6 +20,7 @@ interface Stats {
   totalUsers: number;
   totalReferrals: number;
   tier2Referrals: number;
+  pendingApplications: number;
 }
 
 export default function AdminPanel() {
@@ -45,11 +48,18 @@ export default function AdminPanel() {
         const tier1Count = referralData?.filter(r => r.tier === 1).length || 0;
         const tier2Count = referralData?.filter(r => r.tier === 2).length || 0;
 
+        // Fetch pending applications count
+        const { count: pendingCount } = await supabase
+          .from('founding_member_applications')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'pending');
+
         setStats({
           totalFarms: farmCount || 0,
           totalUsers: userCount || 0,
           totalReferrals: tier1Count + tier2Count,
           tier2Referrals: tier2Count,
+          pendingApplications: pendingCount || 0,
         });
       } catch (error) {
         console.error('Error fetching admin stats:', error);
@@ -135,6 +145,28 @@ export default function AdminPanel() {
 
             {/* Quick Links */}
             <div className="grid gap-4 md:grid-cols-2">
+              <Card className="hover:bg-muted/50 transition-colors border-primary/50">
+                <Link to="/admin/applications">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      <span className="flex items-center gap-2">
+                        <ClipboardList className="h-5 w-5" />
+                        Founding Member Applications
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {stats?.pendingApplications ? (
+                          <Badge variant="destructive">{stats.pendingApplications} pending</Badge>
+                        ) : null}
+                        <ArrowRight className="h-5 w-5" />
+                      </span>
+                    </CardTitle>
+                    <CardDescription>
+                      Review applications, whitelist approved testers, manage early access
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
+
               <Card className="hover:bg-muted/50 transition-colors">
                 <Link to="/admin/referrals">
                   <CardHeader>

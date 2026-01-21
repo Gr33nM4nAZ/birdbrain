@@ -81,7 +81,7 @@ export default function Landing() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button size="lg" asChild className="bg-primary hover:bg-primary/90 text-lg px-8">
-                <Link to="/auth">Get Started Free <ArrowRight className="ml-2 h-5 w-5" /></Link>
+                <Link to="/apply">Apply for Early Access <ArrowRight className="ml-2 h-5 w-5" /></Link>
               </Button>
               <Button size="lg" variant="outline" asChild className="text-lg px-8">
                 <Link to="/encyclopedia">Browse Breeds</Link>
@@ -150,13 +150,13 @@ export default function Landing() {
         <div className="container mx-auto px-4">
           <div className="bg-gradient-to-r from-primary to-farm-green-light rounded-3xl p-8 md:p-12 text-center text-primary-foreground">
             <h2 className="font-heading text-3xl md:text-4xl font-bold mb-4">
-              Ready to Organize Your Farm?
+              Join Our Founding Members
             </h2>
             <p className="text-lg text-primary-foreground/90 mb-8 max-w-2xl mx-auto">
-              Join farmers who trust BirdBrain to manage their flocks. Start free, upgrade when you're ready.
+              We're handpicking our first 33 testers. Apply now for lifetime premium access and help shape the future of BirdBrain.
             </p>
             <Button size="lg" variant="secondary" asChild className="text-lg px-8">
-              <Link to="/auth">Create Free Account</Link>
+              <Link to="/apply">Apply for Early Access</Link>
             </Button>
           </div>
         </div>
