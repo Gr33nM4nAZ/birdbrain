@@ -1837,6 +1837,33 @@ export type Database = {
           },
         ]
       }
+      founding_member_slots: {
+        Row: {
+          claimed_count: number
+          created_at: string | null
+          id: string
+          is_open: boolean
+          total_slots: number
+          updated_at: string | null
+        }
+        Insert: {
+          claimed_count?: number
+          created_at?: string | null
+          id?: string
+          is_open?: boolean
+          total_slots?: number
+          updated_at?: string | null
+        }
+        Update: {
+          claimed_count?: number
+          created_at?: string | null
+          id?: string
+          is_open?: boolean
+          total_slots?: number
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       global_breeds: {
         Row: {
           age_at_first_lay_weeks: number | null
@@ -3082,9 +3109,12 @@ export type Database = {
           id: string
           is_active: boolean
           max_birds: number | null
+          max_breeds: number | null
           max_farms: number | null
           max_hosted_videos_per_bird: number | null
+          max_housing: number | null
           max_profile_media: number | null
+          max_team_members: number | null
           plan_name: string
           price_monthly: number
           updated_at: string | null
@@ -3095,9 +3125,12 @@ export type Database = {
           id?: string
           is_active?: boolean
           max_birds?: number | null
+          max_breeds?: number | null
           max_farms?: number | null
           max_hosted_videos_per_bird?: number | null
+          max_housing?: number | null
           max_profile_media?: number | null
+          max_team_members?: number | null
           plan_name: string
           price_monthly?: number
           updated_at?: string | null
@@ -3108,9 +3141,12 @@ export type Database = {
           id?: string
           is_active?: boolean
           max_birds?: number | null
+          max_breeds?: number | null
           max_farms?: number | null
           max_hosted_videos_per_bird?: number | null
+          max_housing?: number | null
           max_profile_media?: number | null
+          max_team_members?: number | null
           plan_name?: string
           price_monthly?: number
           updated_at?: string | null
