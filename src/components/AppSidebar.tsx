@@ -358,6 +358,22 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">
+        {/* Free Plan Badge with Upgrade CTA */}
+        {!isAlphaFoundingMember && !isFoundingMember && (
+          <div className="mb-3 px-1">
+            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-muted/50 border border-dashed">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-muted-foreground" />
+                <span className="text-xs font-medium text-muted-foreground">
+                  Free Plan
+                </span>
+              </div>
+              <Button asChild size="sm" variant="outline" className="h-6 text-xs">
+                <Link to="/apply">Upgrade</Link>
+              </Button>
+            </div>
+          </div>
+        )}
         {/* Founding Member Badge */}
         {(isAlphaFoundingMember || isFoundingMember) && (
           <div className="mb-3 px-1">

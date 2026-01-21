@@ -7,11 +7,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { CheckCircle, Star, Loader2, ArrowLeft } from "lucide-react";
 
 export default function Apply() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [slotsRemaining, setSlotsRemaining] = useState<number | null>(null);
@@ -21,6 +23,13 @@ export default function Apply() {
     reason: "",
     how_found: "",
   });
+
+  // Pre-fill email if user is logged in
+  useEffect(() => {
+    if (user?.email) {
+      setForm(prev => ({ ...prev, email: user.email || "" }));
+    }
+  }, [user]);
 
   useEffect(() => {
     const fetchSlots = async () => {
@@ -113,13 +122,16 @@ export default function Apply() {
           <div className="text-center mb-8">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary mb-4">
               <Star className="h-4 w-4" />
-              <span className="text-sm font-medium">Limited Early Access</span>
+              <span className="text-sm font-medium">Limited Founding Tester Spots</span>
             </div>
             <h1 className="font-heading text-3xl md:text-4xl font-bold mb-4">
-              Apply for Founding Member Status
+              {user ? "Request Founding Tester Status" : "Apply for Founding Tester Status"}
             </h1>
             <p className="text-lg text-muted-foreground">
-              Join our exclusive group of early testers and help shape the future of BirdBrain.
+              {user 
+                ? "Upgrade your account to unlock unlimited access and help shape the future of BirdBrain."
+                : "Join our exclusive group of early testers and help shape the future of BirdBrain."
+              }
             </p>
             {slotsRemaining !== null && (
               <p className="mt-2 text-sm font-medium text-primary">

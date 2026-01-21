@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useFarm } from '@/hooks/useFarm';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle } from 'lucide-react';
+import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle, Sparkles } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 import { differenceInDays } from 'date-fns';
 
@@ -42,6 +43,7 @@ interface QuickAction {
 
 export default function Dashboard() {
   const { currentFarm, farms } = useFarm();
+  const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
   const [stats, setStats] = useState<DashboardStats>({
     totalBirds: 0,
     totalFlocks: 0,
@@ -243,6 +245,28 @@ export default function Dashboard() {
             Overview of your farm operations
           </p>
         </div>
+
+        {/* Free Plan Upgrade Banner */}
+        {!isAlphaFoundingMember && !isFoundingMember && (
+          <Card className="bg-gradient-to-r from-primary/10 to-accent/10 border-primary/20">
+            <CardContent className="py-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Sparkles className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                  <div>
+                    <h3 className="font-medium">You're on the Free Plan</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Limited to 6 birds, 3 breeds, and 1 housing unit. Apply for Founding Tester status to unlock unlimited access.
+                    </p>
+                  </div>
+                </div>
+                <Button asChild className="shrink-0">
+                  <Link to="/apply">Apply to Upgrade</Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Getting Started Section */}
         {!isOnboardingComplete && (
