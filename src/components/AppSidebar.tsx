@@ -6,11 +6,12 @@ import {
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
-  MessageSquareText, Moon, Sun
+  MessageSquareText, Moon, Sun, Crown, Star
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Sidebar,
@@ -130,6 +131,7 @@ export function AppSidebar() {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
+  const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [isLoaded, setIsLoaded] = useState(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -356,6 +358,26 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">
+        {/* Founding Member Badge */}
+        {(isAlphaFoundingMember || isFoundingMember) && (
+          <div className="mb-3 px-1">
+            {isAlphaFoundingMember ? (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border border-amber-500/30">
+                <Crown className="h-4 w-4 text-amber-500" />
+                <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  Alpha Founding Member
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-primary/20 to-accent/20 border border-primary/30">
+                <Star className="h-4 w-4 text-primary" />
+                <span className="text-xs font-semibold text-primary">
+                  Founding Member
+                </span>
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-sidebar-foreground truncate">

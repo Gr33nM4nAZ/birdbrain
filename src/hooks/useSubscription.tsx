@@ -40,6 +40,7 @@ interface SubscriptionContextType {
   isPaid: boolean;
   isTrialing: boolean;
   isFoundingMember: boolean;
+  isAlphaFoundingMember: boolean;
   canAddMoreBirds: (currentCount: number) => boolean;
   canAddMoreFarms: (currentCount: number) => boolean;
   canAddMoreBreeds: (currentCount: number) => boolean;
@@ -128,9 +129,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   const plan = subscription?.plan || null;
 
-  const isFreeTier = plan?.plan_name === 'Free' || (plan?.price_monthly === 0 && plan?.plan_name !== 'Founding Member');
-  const isPaid = !isFreeTier && plan !== null && plan.plan_name !== 'Founding Member';
+  const isAlphaFoundingMember = plan?.plan_name === 'Alpha Founding Member';
   const isFoundingMember = plan?.plan_name === 'Founding Member';
+  const isFreeTier = plan?.plan_name === 'Free' || (plan?.price_monthly === 0 && !isFoundingMember && !isAlphaFoundingMember);
+  const isPaid = !isFreeTier && plan !== null && !isFoundingMember && !isAlphaFoundingMember;
   const isTrialing = subscription?.trial_ends_at 
     ? new Date(subscription.trial_ends_at) > new Date() 
     : false;
@@ -171,8 +173,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }, [plan]);
 
   // Convenience flags for commonly checked features
-  const canUseDuties = hasFeature('duties_enabled') || isFoundingMember;
-  const canUseIncubation = hasFeature('incubation_enabled') || isFoundingMember;
+  const canUseDuties = hasFeature('duties_enabled') || isFoundingMember || isAlphaFoundingMember;
+  const canUseIncubation = hasFeature('incubation_enabled') || isFoundingMember || isAlphaFoundingMember;
 
   return (
     <SubscriptionContext.Provider value={{
@@ -184,6 +186,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       isPaid,
       isTrialing,
       isFoundingMember,
+      isAlphaFoundingMember,
       canAddMoreBirds,
       canAddMoreFarms,
       canAddMoreBreeds,
