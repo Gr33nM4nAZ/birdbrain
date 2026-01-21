@@ -84,9 +84,14 @@ export default function Landing() {
                 <Link to="/apply">Apply for Early Access <ArrowRight className="ml-2 h-5 w-5" /></Link>
               </Button>
               <Button size="lg" variant="outline" asChild className="text-lg px-8">
-                <Link to="/encyclopedia">Browse Breeds</Link>
+                <Link to="/auth?tab=signup">Start Free</Link>
               </Button>
             </div>
+            <p className="text-sm text-muted-foreground mt-4 max-w-lg mx-auto">
+              Free accounts include basic bird tracking.{" "}
+              <Link to="/founding-testers" className="text-primary hover:underline">Founding Testers</Link>
+              {" "}get lifetime full access to all premium features.
+            </p>
           </div>
         </div>
       </section>
@@ -165,6 +170,11 @@ export default function Landing() {
       {/* Footer */}
       <footer className="py-8 border-t">
         <div className="container mx-auto px-4 text-center text-sm text-muted-foreground">
+          <div className="flex flex-wrap justify-center gap-4 mb-4">
+            <Link to="/terms" className="hover:text-foreground transition-colors">Terms of Service</Link>
+            <span>•</span>
+            <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
+          </div>
           <p>© {new Date().getFullYear()} BirdBrain. Built for farmers, by farmers.</p>
         </div>
       </footer>

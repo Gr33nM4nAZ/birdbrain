@@ -50,7 +50,11 @@ import AdminBreeds from "./pages/admin/AdminBreeds";
 import AdminTips from "./pages/admin/AdminTips";
 import AdminApplications from "./pages/admin/AdminApplications";
 import Apply from "./pages/Apply";
+import FoundingTesters from "./pages/FoundingTesters";
+import Terms from "./pages/Terms";
+import Privacy from "./pages/Privacy";
 import NotFound from "./pages/NotFound";
+import { CookieConsent } from "./components/CookieConsent";
 
 const queryClient = new QueryClient();
 
@@ -74,6 +78,9 @@ const App = () => (
                     <Route path="/auth" element={<Auth />} />
                     <Route path="/join" element={<Join />} />
                     <Route path="/apply" element={<Apply />} />
+                    <Route path="/founding-testers" element={<FoundingTesters />} />
+                    <Route path="/terms" element={<Terms />} />
+                    <Route path="/privacy" element={<Privacy />} />
                     
                     {/* Protected Routes */}
                     <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
@@ -114,6 +121,7 @@ const App = () => (
                     <Route path="/share/flock/:token" element={<PublicFlockProfile />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
+                  <CookieConsent />
                 </BrowserRouter>
               </PermissionProvider>
             </SubscriptionProvider>
