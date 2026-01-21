@@ -3,6 +3,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { AppLayout } from '@/components/AppLayout';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Users, UserPlus, Copy, Link, Check, Trash2, Clock, Mail } from 'lucide-react';
 import { format } from 'date-fns';
 import { InviteTeamMemberDialog } from '@/components/InviteTeamMemberDialog';
+import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import type { Database } from '@/integrations/supabase/types';
 
 type AppRole = Database['public']['Enums']['app_role'];
@@ -66,6 +68,7 @@ export default function FarmTeam() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canAddMoreTeamMembers, plan } = useSubscription();
   
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([]);
@@ -74,6 +77,8 @@ export default function FarmTeam() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
+
+  const canInvite = canAddMoreTeamMembers(teamMembers.length);
 
   useEffect(() => {
     if (currentFarm) {
@@ -267,7 +272,7 @@ export default function FarmTeam() {
     <AppLayout>
       <div className="space-y-6">
         {/* Page Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-3">
             <Users className="h-8 w-8 text-primary" />
             <div>
@@ -277,13 +282,36 @@ export default function FarmTeam() {
               </p>
             </div>
           </div>
-          {canManageTeam && (
-            <Button onClick={() => setInviteDialogOpen(true)}>
-              <UserPlus className="h-4 w-4 mr-2" />
-              Invite Member
-            </Button>
-          )}
+          <div className="flex items-center gap-4">
+            {plan?.max_team_members && (
+              <LimitIndicator 
+                current={teamMembers.length} 
+                max={plan.max_team_members} 
+                label="Members"
+                className="hidden sm:block min-w-[120px]"
+              />
+            )}
+            {canManageTeam && (
+              <Button 
+                onClick={() => setInviteDialogOpen(true)}
+                disabled={!canInvite}
+              >
+                <UserPlus className="h-4 w-4 mr-2" />
+                Invite Member
+              </Button>
+            )}
+          </div>
         </div>
+
+        {!canInvite && canManageTeam && (
+          <UpgradePrompt 
+            type="limit"
+            currentCount={teamMembers.length}
+            maxCount={plan?.max_team_members || 0}
+            title="Team Member Limit Reached"
+            description="Upgrade your plan to invite more team members."
+          />
+        )}
 
         {/* Referral Link Card */}
         {currentFarm?.referral_code && (
