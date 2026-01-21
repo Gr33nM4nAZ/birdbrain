@@ -48,6 +48,8 @@ import AdminReferrals from "./pages/admin/AdminReferrals";
 import AdminUsers from "./pages/admin/AdminUsers";
 import AdminBreeds from "./pages/admin/AdminBreeds";
 import AdminTips from "./pages/admin/AdminTips";
+import AdminApplications from "./pages/admin/AdminApplications";
+import Apply from "./pages/Apply";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -71,6 +73,7 @@ const App = () => (
                     <Route path="/tips/:slug" element={<TipDetail />} />
                     <Route path="/auth" element={<Auth />} />
                     <Route path="/join" element={<Join />} />
+                    <Route path="/apply" element={<Apply />} />
                     
                     {/* Protected Routes */}
                     <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
@@ -104,6 +107,7 @@ const App = () => (
                     <Route path="/admin/users" element={<SuperAdminRoute><AdminUsers /></SuperAdminRoute>} />
                     <Route path="/admin/breeds" element={<SuperAdminRoute><AdminBreeds /></SuperAdminRoute>} />
                     <Route path="/admin/tips" element={<SuperAdminRoute><AdminTips /></SuperAdminRoute>} />
+                    <Route path="/admin/applications" element={<SuperAdminRoute><AdminApplications /></SuperAdminRoute>} />
                     
                     <Route path="/invite/:token" element={<AcceptInvitation />} />
                     <Route path="/share/bird/:token" element={<PublicBirdProfile />} />

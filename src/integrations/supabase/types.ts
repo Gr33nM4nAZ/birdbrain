@@ -1837,6 +1837,66 @@ export type Database = {
           },
         ]
       }
+      founding_member_applications: {
+        Row: {
+          claimed_at: string | null
+          created_at: string | null
+          email: string
+          full_name: string | null
+          how_found: string | null
+          id: string
+          notes: string | null
+          reason: string | null
+          status: string
+          updated_at: string | null
+          user_id: string | null
+          whitelisted_at: string | null
+        }
+        Insert: {
+          claimed_at?: string | null
+          created_at?: string | null
+          email: string
+          full_name?: string | null
+          how_found?: string | null
+          id?: string
+          notes?: string | null
+          reason?: string | null
+          status?: string
+          updated_at?: string | null
+          user_id?: string | null
+          whitelisted_at?: string | null
+        }
+        Update: {
+          claimed_at?: string | null
+          created_at?: string | null
+          email?: string
+          full_name?: string | null
+          how_found?: string | null
+          id?: string
+          notes?: string | null
+          reason?: string | null
+          status?: string
+          updated_at?: string | null
+          user_id?: string | null
+          whitelisted_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "founding_member_applications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "founding_member_applications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       founding_member_slots: {
         Row: {
           claimed_count: number
