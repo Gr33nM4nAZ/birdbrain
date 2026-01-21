@@ -57,7 +57,7 @@ export default function Auth() {
   useEffect(() => {
     // Only redirect if user is logged in AND we're not in reset mode
     if (user && !isResetMode) {
-      navigate('/');
+      navigate('/dashboard');
     }
   }, [user, navigate, isResetMode]);
 

@@ -29,7 +29,7 @@ export default function Landing() {
   // Redirect logged-in users to dashboard
   useEffect(() => {
     if (!loading && user) {
-      navigate("/");
+      navigate("/dashboard");
     }
   }, [user, loading, navigate]);
 
@@ -81,7 +81,7 @@ export default function Landing() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button size="lg" asChild className="bg-primary hover:bg-primary/90 text-lg px-8">
-                <Link to="/apply">Apply for Early Access <ArrowRight className="ml-2 h-5 w-5" /></Link>
+                <Link to="/apply">Apply for Founding Testers <ArrowRight className="ml-2 h-5 w-5" /></Link>
               </Button>
               <Button size="lg" variant="outline" asChild className="text-lg px-8">
                 <Link to="/auth?tab=signup">Start Free</Link>
@@ -161,7 +161,7 @@ export default function Landing() {
               We're handpicking our first 33 testers. Apply now for lifetime premium access and help shape the future of BirdBrain.
             </p>
             <Button size="lg" variant="secondary" asChild className="text-lg px-8">
-              <Link to="/apply">Apply for Early Access</Link>
+              <Link to="/apply">Apply for Founding Testers</Link>
             </Button>
           </div>
         </div>
