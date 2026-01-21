@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useFarm } from '@/hooks/useFarm';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
+import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { Baby, GraduationCap, Calendar, HelpCircle, ArrowRight } from 'lucide-react';
 import { format, differenceInDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
@@ -33,8 +35,22 @@ const statusLabels: Record<string, { label: string; color: string }> = {
 export default function ChickNursery() {
   const { currentFarm } = useFarm();
   const { toast } = useToast();
+  const { canUseIncubation, isFreeTier } = useSubscription();
   const [chicks, setChicks] = useState<BrooderChick[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseIncubation) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Chick Nursery"
+          featureDescription="Track chicks from hatch until they join the flock. This feature is available on paid plans."
+          icon={<Baby className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const fetchChicks = async () => {
     if (!currentFarm) return;

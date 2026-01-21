@@ -8,6 +8,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import { StreakBadge } from '@/components/duties/StreakBadge';
 import { PointsDisplay } from '@/components/duties/PointsEarned';
 import { DutyCard, DutyInstance } from '@/components/duties/DutyCard';
 import { DutyFilters, DutyStatusFilter, DutyDateFilter } from '@/components/duties/DutyFilters';
+import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { useToast } from '@/hooks/use-toast';
 
 interface UserStats {
@@ -28,7 +30,21 @@ export default function Duties() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canUseDuties, isFreeTier } = useSubscription();
   const navigate = useNavigate();
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseDuties) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Duties & Gamification"
+          featureDescription="Track farm tasks, build streaks, and earn points with the gamified duty system. This feature is available on paid plans."
+          icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
   
   const [duties, setDuties] = useState<DutyInstance[]>([]);
   const [userStats, setUserStats] = useState<UserStats>({ 

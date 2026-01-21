@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { supabase } from '@/integrations/supabase/client';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -14,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
+import { LockedFeaturePage, UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
 import { Thermometer, Plus, MapPin, Calendar, Egg, Trophy, Settings2, Camera, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
@@ -33,6 +35,7 @@ export default function Incubators() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canUseIncubation, isFreeTier } = useSubscription();
   const [incubators, setIncubators] = useState<Incubator[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -44,6 +47,19 @@ export default function Incubators() {
     location_description: '',
     notes: '',
   });
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseIncubation) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Incubators"
+          featureDescription="Track your incubators, manage capacity, and monitor hatch rates. This feature is available on paid plans."
+          icon={<Thermometer className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const MAX_IMAGE_DIMENSION = 1200;
   const MAX_FILE_SIZE = 2 * 1024 * 1024;
