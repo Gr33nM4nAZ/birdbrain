@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -14,6 +15,7 @@ import { CustomBreedForm } from '@/components/CustomBreedForm';
 import { FarmBreedCard } from '@/components/FarmBreedCard';
 import { EditFarmBreedDialog } from '@/components/EditFarmBreedDialog';
 import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
+import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 
 // Species-specific placeholder gradients
 const speciesPlaceholders: Record<string, string> = {
@@ -28,12 +30,15 @@ const speciesPlaceholders: Record<string, string> = {
 export default function Breeds() {
   const { currentFarm } = useFarm();
   const { toast } = useToast();
+  const { canAddMoreBreeds, plan } = useSubscription();
   const [globalBreeds, setGlobalBreeds] = useState<any[]>([]);
   const [farmBreeds, setFarmBreeds] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [editingBreed, setEditingBreed] = useState<any | null>(null);
   const [deletingBreed, setDeletingBreed] = useState<any | null>(null);
+
+  const canAddBreed = canAddMoreBreeds(farmBreeds.length);
 
   const fetchBreeds = () => {
     supabase.from('global_breeds').select('*').order('common_name').then(({ data }) => setGlobalBreeds(data || []));
@@ -134,9 +139,21 @@ export default function Breeds() {
             <h1 className="text-3xl font-heading font-bold">Breeds</h1>
             <p className="text-muted-foreground">Browse catalog and manage your farm's breeds</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-4">
+            {plan?.max_breeds && (
+              <LimitIndicator 
+                current={farmBreeds.length} 
+                max={plan.max_breeds} 
+                label="Breeds"
+                className="hidden sm:block min-w-[120px]"
+              />
+            )}
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-              <DialogTrigger asChild><Button variant="outline"><Plus className="h-4 w-4 mr-2" />Custom Breed</Button></DialogTrigger>
+              <DialogTrigger asChild>
+                <Button variant="outline" disabled={!canAddBreed}>
+                  <Plus className="h-4 w-4 mr-2" />Custom Breed
+                </Button>
+              </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[90vh]">
                 <DialogHeader><DialogTitle>Create Custom Breed</DialogTitle></DialogHeader>
                 <CustomBreedForm 
@@ -147,6 +164,16 @@ export default function Breeds() {
             </Dialog>
           </div>
         </div>
+
+        {!canAddBreed && (
+          <UpgradePrompt 
+            type="limit"
+            currentCount={farmBreeds.length}
+            maxCount={plan?.max_breeds || 0}
+            title="Breed Limit Reached"
+            description="Upgrade your plan to add more breeds to your farm."
+          />
+        )}
 
         {farmBreeds.length > 0 && (
           <Card className="shadow-warm">
@@ -275,10 +302,14 @@ export default function Breeds() {
                   <Button 
                     size="sm" 
                     onClick={() => addBreedToFarm(breed.id)} 
-                    disabled={farmBreeds.some(fb => fb.global_breed_id === breed.id)}
+                    disabled={farmBreeds.some(fb => fb.global_breed_id === breed.id) || !canAddBreed}
                     className="w-full mt-2"
                   >
-                    {farmBreeds.some(fb => fb.global_breed_id === breed.id) ? 'Added' : 'Add to Farm'}
+                    {farmBreeds.some(fb => fb.global_breed_id === breed.id) 
+                      ? 'Added' 
+                      : !canAddBreed 
+                        ? 'Limit Reached' 
+                        : 'Add to Farm'}
                   </Button>
                 </CardContent>
               </Card>

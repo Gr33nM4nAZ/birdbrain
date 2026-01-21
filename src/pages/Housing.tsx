@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,15 +13,19 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Building2, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Building2, Trash2 } from 'lucide-react';
+import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 
 export default function Housing() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canAddMoreHousing, plan } = useSubscription();
   const [housing, setHousing] = useState<any[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({ name: '', type: 'coop', location_description: '', capacity_notes: '', notes: '' });
+
+  const canAddHousing = canAddMoreHousing(housing.length);
 
   const fetchHousing = async () => {
     if (!currentFarm) return;
@@ -47,27 +52,55 @@ export default function Housing() {
   return (
     <AppLayout>
       <div className="space-y-6 animate-fade-in">
-        <div className="flex items-center justify-between">
-          <div><h1 className="text-3xl font-heading font-bold">Housing</h1><p className="text-muted-foreground">Manage coops, pens, and enclosures</p></div>
-          <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Housing</Button></DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Add Housing</DialogTitle></DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} required /></div>
-                <div><Label>Type *</Label>
-                  <Select value={form.type} onValueChange={(v) => setForm({...form, type: v})}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="coop">Coop</SelectItem><SelectItem value="pen">Pen</SelectItem><SelectItem value="barn">Barn</SelectItem><SelectItem value="run">Run</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
-                  </Select>
-                </div>
-                <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
-                <div><Label>Capacity Notes</Label><Textarea value={form.capacity_notes} onChange={(e) => setForm({...form, capacity_notes: e.target.value})} /></div>
-                <Button type="submit" className="w-full">Add Housing</Button>
-              </form>
-            </DialogContent>
-          </Dialog>
+        <div className="flex items-center justify-between flex-wrap gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold">Housing</h1>
+            <p className="text-muted-foreground">Manage coops, pens, and enclosures</p>
+          </div>
+          <div className="flex items-center gap-4">
+            {plan?.max_housing && (
+              <LimitIndicator 
+                current={housing.length} 
+                max={plan.max_housing} 
+                label="Buildings"
+                className="hidden sm:block min-w-[120px]"
+              />
+            )}
+            <Dialog open={isOpen} onOpenChange={setIsOpen}>
+              <DialogTrigger asChild>
+                <Button disabled={!canAddHousing}>
+                  <Plus className="h-4 w-4 mr-2" />Add Housing
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Add Housing</DialogTitle></DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} required /></div>
+                  <div><Label>Type *</Label>
+                    <Select value={form.type} onValueChange={(v) => setForm({...form, type: v})}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="coop">Coop</SelectItem><SelectItem value="pen">Pen</SelectItem><SelectItem value="barn">Barn</SelectItem><SelectItem value="run">Run</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
+                    </Select>
+                  </div>
+                  <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
+                  <div><Label>Capacity Notes</Label><Textarea value={form.capacity_notes} onChange={(e) => setForm({...form, capacity_notes: e.target.value})} /></div>
+                  <Button type="submit" className="w-full">Add Housing</Button>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
+
+        {!canAddHousing && (
+          <UpgradePrompt 
+            type="limit"
+            currentCount={housing.length}
+            maxCount={plan?.max_housing || 0}
+            title="Housing Limit Reached"
+            description="Upgrade your plan to add more housing structures."
+          />
+        )}
+
         {housing.length === 0 ? (
           <Card><CardContent className="flex flex-col items-center py-12"><Building2 className="h-12 w-12 text-muted-foreground mb-4" /><p className="text-muted-foreground">No housing yet</p></CardContent></Card>
         ) : (

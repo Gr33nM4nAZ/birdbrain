@@ -7,6 +7,9 @@ interface SubscriptionPlan {
   plan_name: string;
   max_birds: number | null;
   max_farms: number | null;
+  max_breeds: number | null;
+  max_housing: number | null;
+  max_team_members: number | null;
   max_profile_media: number | null;
   max_hosted_videos_per_bird: number | null;
   price_monthly: number;
@@ -36,10 +39,16 @@ interface SubscriptionContextType {
   isFreeTier: boolean;
   isPaid: boolean;
   isTrialing: boolean;
+  isFoundingMember: boolean;
   canAddMoreBirds: (currentCount: number) => boolean;
   canAddMoreFarms: (currentCount: number) => boolean;
+  canAddMoreBreeds: (currentCount: number) => boolean;
+  canAddMoreHousing: (currentCount: number) => boolean;
+  canAddMoreTeamMembers: (currentCount: number) => boolean;
   canAddMoreMedia: (currentCount: number) => boolean;
   hasFeature: (featureKey: string) => boolean;
+  canUseDuties: boolean;
+  canUseIncubation: boolean;
   refetch: () => Promise<void>;
 }
 
@@ -119,8 +128,9 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   const plan = subscription?.plan || null;
 
-  const isFreeTier = plan?.plan_name === 'Free' || plan?.price_monthly === 0;
-  const isPaid = !isFreeTier && plan !== null;
+  const isFreeTier = plan?.plan_name === 'Free' || (plan?.price_monthly === 0 && plan?.plan_name !== 'Founding Member');
+  const isPaid = !isFreeTier && plan !== null && plan.plan_name !== 'Founding Member';
+  const isFoundingMember = plan?.plan_name === 'Founding Member';
   const isTrialing = subscription?.trial_ends_at 
     ? new Date(subscription.trial_ends_at) > new Date() 
     : false;
@@ -135,6 +145,21 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     return currentCount < plan.max_farms;
   }, [plan]);
 
+  const canAddMoreBreeds = useCallback((currentCount: number): boolean => {
+    if (!plan?.max_breeds) return true; // null = unlimited
+    return currentCount < plan.max_breeds;
+  }, [plan]);
+
+  const canAddMoreHousing = useCallback((currentCount: number): boolean => {
+    if (!plan?.max_housing) return true; // null = unlimited
+    return currentCount < plan.max_housing;
+  }, [plan]);
+
+  const canAddMoreTeamMembers = useCallback((currentCount: number): boolean => {
+    if (!plan?.max_team_members) return true; // null = unlimited
+    return currentCount < plan.max_team_members;
+  }, [plan]);
+
   const canAddMoreMedia = useCallback((currentCount: number): boolean => {
     if (!plan?.max_profile_media) return true; // null = unlimited
     return currentCount < plan.max_profile_media;
@@ -145,6 +170,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     return plan.features[featureKey] === true;
   }, [plan]);
 
+  // Convenience flags for commonly checked features
+  const canUseDuties = hasFeature('duties_enabled') || isFoundingMember;
+  const canUseIncubation = hasFeature('incubation_enabled') || isFoundingMember;
+
   return (
     <SubscriptionContext.Provider value={{
       subscription,
@@ -154,10 +183,16 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       isFreeTier,
       isPaid,
       isTrialing,
+      isFoundingMember,
       canAddMoreBirds,
       canAddMoreFarms,
+      canAddMoreBreeds,
+      canAddMoreHousing,
+      canAddMoreTeamMembers,
       canAddMoreMedia,
       hasFeature,
+      canUseDuties,
+      canUseIncubation,
       refetch: fetchSubscription,
     }}>
       {children}
