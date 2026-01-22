@@ -13,8 +13,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Building2, Trash2 } from 'lucide-react';
+import { Plus, Building2, Trash2, Lock } from 'lucide-react';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
+import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
 
 export default function Housing() {
   const { currentFarm } = useFarm();
@@ -23,6 +24,7 @@ export default function Housing() {
   const { canAddMoreHousing, plan } = useSubscription();
   const [housing, setHousing] = useState<any[]>([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
   const [form, setForm] = useState({ name: '', type: 'coop', location_description: '', capacity_notes: '', notes: '' });
 
   const canAddHousing = canAddMoreHousing(housing.length);
@@ -66,28 +68,34 @@ export default function Housing() {
                 className="hidden sm:block min-w-[120px]"
               />
             )}
-            <Dialog open={isOpen} onOpenChange={setIsOpen}>
-              <DialogTrigger asChild>
-                <Button disabled={!canAddHousing}>
-                  <Plus className="h-4 w-4 mr-2" />Add Housing
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Add Housing</DialogTitle></DialogHeader>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} required /></div>
-                  <div><Label>Type *</Label>
-                    <Select value={form.type} onValueChange={(v) => setForm({...form, type: v})}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="coop">Coop</SelectItem><SelectItem value="pen">Pen</SelectItem><SelectItem value="barn">Barn</SelectItem><SelectItem value="run">Run</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
-                    </Select>
-                  </div>
-                  <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
-                  <div><Label>Capacity Notes</Label><Textarea value={form.capacity_notes} onChange={(e) => setForm({...form, capacity_notes: e.target.value})} /></div>
-                  <Button type="submit" className="w-full">Add Housing</Button>
-                </form>
-              </DialogContent>
-            </Dialog>
+            {canAddHousing ? (
+              <Dialog open={isOpen} onOpenChange={setIsOpen}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <Plus className="h-4 w-4 mr-2" />Add Housing
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader><DialogTitle>Add Housing</DialogTitle></DialogHeader>
+                  <form onSubmit={handleSubmit} className="space-y-4">
+                    <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} required /></div>
+                    <div><Label>Type *</Label>
+                      <Select value={form.type} onValueChange={(v) => setForm({...form, type: v})}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectItem value="coop">Coop</SelectItem><SelectItem value="pen">Pen</SelectItem><SelectItem value="barn">Barn</SelectItem><SelectItem value="run">Run</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent>
+                      </Select>
+                    </div>
+                    <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
+                    <div><Label>Capacity Notes</Label><Textarea value={form.capacity_notes} onChange={(e) => setForm({...form, capacity_notes: e.target.value})} /></div>
+                    <Button type="submit" className="w-full">Add Housing</Button>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            ) : (
+              <Button variant="outline" onClick={() => setUpgradeDialogOpen(true)}>
+                <Lock className="h-4 w-4 mr-2" />Limit Reached
+              </Button>
+            )}
           </div>
         </div>
 
@@ -116,6 +124,12 @@ export default function Housing() {
             ))}
           </div>
         )}
+
+        <UpgradeComingSoonDialog
+          open={upgradeDialogOpen}
+          onOpenChange={setUpgradeDialogOpen}
+          featureName="More Housing"
+        />
       </div>
     </AppLayout>
   );
