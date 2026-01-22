@@ -9,14 +9,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart } from 'lucide-react';
+import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart, Lock } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
 import { CustomBreedForm } from '@/components/CustomBreedForm';
 import { FarmBreedCard } from '@/components/FarmBreedCard';
 import { EditFarmBreedDialog } from '@/components/EditFarmBreedDialog';
 import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
-
+import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
 // Species-specific placeholder gradients
 const speciesPlaceholders: Record<string, string> = {
   'Chicken': 'from-amber-100 to-orange-200',
@@ -37,6 +37,7 @@ export default function Breeds() {
   const [isOpen, setIsOpen] = useState(false);
   const [editingBreed, setEditingBreed] = useState<any | null>(null);
   const [deletingBreed, setDeletingBreed] = useState<any | null>(null);
+  const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
 
   const canAddBreed = canAddMoreBreeds(farmBreeds.length);
 
@@ -148,20 +149,26 @@ export default function Breeds() {
                 className="hidden sm:block min-w-[120px]"
               />
             )}
-            <Dialog open={isOpen} onOpenChange={setIsOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline" disabled={!canAddBreed}>
-                  <Plus className="h-4 w-4 mr-2" />Custom Breed
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-2xl max-h-[90vh]">
-                <DialogHeader><DialogTitle>Create Custom Breed</DialogTitle></DialogHeader>
-                <CustomBreedForm 
-                  onSuccess={handleCustomBreedSuccess} 
-                  onCancel={() => setIsOpen(false)} 
-                />
-              </DialogContent>
-            </Dialog>
+            {canAddBreed ? (
+              <Dialog open={isOpen} onOpenChange={setIsOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline">
+                    <Plus className="h-4 w-4 mr-2" />Custom Breed
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-2xl max-h-[90vh]">
+                  <DialogHeader><DialogTitle>Create Custom Breed</DialogTitle></DialogHeader>
+                  <CustomBreedForm 
+                    onSuccess={handleCustomBreedSuccess} 
+                    onCancel={() => setIsOpen(false)} 
+                  />
+                </DialogContent>
+              </Dialog>
+            ) : (
+              <Button variant="outline" onClick={() => setUpgradeDialogOpen(true)}>
+                <Lock className="h-4 w-4 mr-2" />Limit Reached
+              </Button>
+            )}
           </div>
         </div>
 
@@ -299,23 +306,33 @@ export default function Breeds() {
                     </p>
                   )}
 
-                  <Button 
-                    size="sm" 
-                    onClick={() => addBreedToFarm(breed.id)} 
-                    disabled={farmBreeds.some(fb => fb.global_breed_id === breed.id) || !canAddBreed}
-                    className="w-full mt-2"
-                  >
-                    {farmBreeds.some(fb => fb.global_breed_id === breed.id) 
-                      ? 'Added' 
-                      : !canAddBreed 
-                        ? 'Limit Reached' 
-                        : 'Add to Farm'}
-                  </Button>
+                  {farmBreeds.some(fb => fb.global_breed_id === breed.id) ? (
+                    <Button size="sm" disabled className="w-full mt-2">Added</Button>
+                  ) : !canAddBreed ? (
+                    <Button 
+                      size="sm" 
+                      variant="outline"
+                      onClick={() => setUpgradeDialogOpen(true)}
+                      className="w-full mt-2"
+                    >
+                      <Lock className="h-3.5 w-3.5 mr-1.5" />Limit Reached
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={() => addBreedToFarm(breed.id)} className="w-full mt-2">
+                      Add to Farm
+                    </Button>
+                  )}
                 </CardContent>
               </Card>
             ))}
           </div>
         )}
+
+        <UpgradeComingSoonDialog
+          open={upgradeDialogOpen}
+          onOpenChange={setUpgradeDialogOpen}
+          featureName="More Breeds"
+        />
       </div>
     </AppLayout>
   );
