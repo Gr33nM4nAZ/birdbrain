@@ -38,9 +38,14 @@ export function CookieConsent() {
           
           <div className="flex-1">
             <p className="text-sm text-foreground">
-              We use cookies to improve your experience and analyze site usage.{" "}
+              We use cookies to improve your experience, analyze site usage, and remember your preferences 
+              including public sharing settings.{" "}
               <Link to="/privacy" className="text-primary hover:underline">
-                Learn more
+                Privacy Policy
+              </Link>
+              {" • "}
+              <Link to="/terms" className="text-primary hover:underline">
+                Terms of Service
               </Link>
             </p>
           </div>

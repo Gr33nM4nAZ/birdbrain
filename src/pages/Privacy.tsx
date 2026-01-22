@@ -44,9 +44,9 @@ export default function Privacy() {
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">3. Data Storage and Security</h2>
             <p className="text-muted-foreground">
-              Your data is stored securely using industry-standard encryption. We use Supabase as our 
-              database provider, which employs row-level security and encryption at rest. We never 
-              store passwords in plain text.
+              Your data is stored securely using industry-standard encryption. We use secure cloud 
+              infrastructure with row-level security and encryption at rest. We never store passwords 
+              in plain text.
             </p>
           </section>
 
@@ -60,25 +60,55 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">5. Cookies and Tracking</h2>
+            <h2 className="text-2xl font-semibold text-foreground">5. Public Profiles & Research Data</h2>
             <p className="text-muted-foreground">
-              We use cookies to: keep you signed in, remember your preferences, and analyze usage. 
-              You can control cookie preferences through your browser settings. Some features may 
-              not work properly if cookies are disabled.
+              When you enable the "Make Discoverable" feature for your bird or flock profiles, you are 
+              opting into public data sharing for research purposes. This includes:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>
+                <strong className="text-foreground">Search Engine Indexing:</strong> Discoverable profiles are indexed by 
+                search engines like Google and Bing, making them findable by anyone searching the web.
+              </li>
+              <li>
+                <strong className="text-foreground">Research Directory Inclusion:</strong> Profiles appear in our public 
+                Research Bird Directory, accessible without authentication.
+              </li>
+              <li>
+                <strong className="text-foreground">AI & Research Access:</strong> Data from discoverable profiles may be 
+                accessed and analyzed by AI systems, researchers, breeders, and educational institutions.
+              </li>
+              <li>
+                <strong className="text-foreground">Data Retention:</strong> Even after disabling discoverability, cached 
+                versions may persist in search engine indexes, web archives, and third-party systems.
+              </li>
+            </ul>
+            <p className="text-muted-foreground">
+              You maintain full control over discoverability and can disable it at any time from your 
+              profile's share settings.
             </p>
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">6. Your Rights</h2>
+            <h2 className="text-2xl font-semibold text-foreground">6. Cookies and Tracking</h2>
+            <p className="text-muted-foreground">
+              We use cookies to: keep you signed in, remember your preferences (including cookie consent 
+              and discoverability settings), and analyze usage. You can control cookie preferences through 
+              your browser settings. Some features may not work properly if cookies are disabled.
+            </p>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">7. Your Rights</h2>
             <p className="text-muted-foreground">
               You have the right to: access your data, correct inaccurate data, delete your account 
-              and data, export your data, and opt out of marketing communications. Contact us to 
-              exercise any of these rights.
+              and data, export your data, opt out of marketing communications, and control the public 
+              visibility of your profiles. Contact us to exercise any of these rights.
             </p>
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">7. Children's Privacy</h2>
+            <h2 className="text-2xl font-semibold text-foreground">8. Children's Privacy</h2>
             <p className="text-muted-foreground">
               The Service is not intended for children under 13. We do not knowingly collect personal 
               information from children. If you believe we have collected information from a child, 
@@ -87,7 +117,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">8. International Users</h2>
+            <h2 className="text-2xl font-semibold text-foreground">9. International Users</h2>
             <p className="text-muted-foreground">
               If you are using the Service from outside the United States, please be aware that your 
               data may be transferred to and processed in the United States or other countries where 
@@ -96,7 +126,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">9. Changes to This Policy</h2>
+            <h2 className="text-2xl font-semibold text-foreground">10. Changes to This Policy</h2>
             <p className="text-muted-foreground">
               We may update this Privacy Policy from time to time. We will notify you of significant 
               changes via email or through the Service. Your continued use after changes constitutes 
@@ -105,7 +135,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">10. Contact Us</h2>
+            <h2 className="text-2xl font-semibold text-foreground">11. Contact Us</h2>
             <p className="text-muted-foreground">
               If you have questions about this Privacy Policy or our data practices, please contact 
               us through the application.

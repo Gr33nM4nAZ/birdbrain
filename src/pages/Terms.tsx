@@ -59,7 +59,45 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">5. Acceptable Use</h2>
+            <h2 className="text-2xl font-semibold text-foreground">5. Public Profiles & Research Data Sharing</h2>
+            <p className="text-muted-foreground">
+              BirdBrain offers optional features to make your bird and flock profiles publicly discoverable 
+              for research and educational purposes. When you enable the "Make Discoverable" option:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>
+                <strong className="text-foreground">Public Indexing:</strong> Your profile will be indexed by search engines 
+                (Google, Bing, etc.) and included in our public Research Bird Directory. Anyone on the internet 
+                can view the profile without a BirdBrain account.
+              </li>
+              <li>
+                <strong className="text-foreground">Data Visibility:</strong> Information including bird/flock names, breed, 
+                species, health metrics, egg production data, photos, and farm name may be publicly visible.
+              </li>
+              <li>
+                <strong className="text-foreground">Research & AI Use:</strong> Your publicly shared data may be accessed, 
+                analyzed, and cited by researchers, breeders, educational institutions, and AI systems for 
+                purposes including breed analysis, poultry research, and educational content.
+              </li>
+              <li>
+                <strong className="text-foreground">Content License:</strong> By enabling discoverability, you grant BirdBrain 
+                a non-exclusive, worldwide, royalty-free license to display, distribute, reproduce, and 
+                sublicense the discoverable content for research, educational, and promotional purposes.
+              </li>
+              <li>
+                <strong className="text-foreground">Revocability:</strong> You may disable discoverability at any time. However, 
+                previously cached or archived versions of your public profile may persist in search engine caches, 
+                web archives, or third-party systems beyond our control.
+              </li>
+            </ul>
+            <p className="text-muted-foreground">
+              We encourage users to only enable discoverability for content they are comfortable sharing publicly. 
+              Do not include sensitive personal information in discoverable profiles.
+            </p>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">6. Acceptable Use</h2>
             <p className="text-muted-foreground">
               You agree not to misuse the Service. This includes but is not limited to: attempting to access 
               other users' accounts, interfering with the Service's operation, uploading malicious content, 
@@ -68,7 +106,7 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">6. Founding Member Program</h2>
+            <h2 className="text-2xl font-semibold text-foreground">7. Founding Member Program</h2>
             <p className="text-muted-foreground">
               Founding Members receive lifetime access to premium features in exchange for providing feedback 
               and participating in product development. This status is granted at our discretion and may be 
@@ -77,7 +115,7 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">7. Limitation of Liability</h2>
+            <h2 className="text-2xl font-semibold text-foreground">8. Limitation of Liability</h2>
             <p className="text-muted-foreground">
               The Service is provided "as is" without warranties of any kind. We are not liable for any 
               indirect, incidental, or consequential damages arising from your use of the Service. Our 
@@ -86,7 +124,7 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">8. Changes to Terms</h2>
+            <h2 className="text-2xl font-semibold text-foreground">9. Changes to Terms</h2>
             <p className="text-muted-foreground">
               We may modify these terms at any time. We will notify users of significant changes via email 
               or through the Service. Continued use of the Service after changes constitutes acceptance of 
@@ -95,7 +133,7 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">9. Contact</h2>
+            <h2 className="text-2xl font-semibold text-foreground">10. Contact</h2>
             <p className="text-muted-foreground">
               If you have questions about these Terms of Service, please contact us through the application.
             </p>
