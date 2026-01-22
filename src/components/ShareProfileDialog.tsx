@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Link, Search } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { DiscoverabilityTOSDialog } from './DiscoverabilityTOSDialog';
 
 // Props for the share dialog component
 interface ShareProfileDialogProps {
@@ -103,6 +104,7 @@ export function ShareProfileDialog({
   const [isIndexable, setIsIndexable] = useState(isPublicIndexable);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isUpdatingIndexable, setIsUpdatingIndexable] = useState(false);
+  const [showTOSDialog, setShowTOSDialog] = useState(false);
   const [copied, setCopied] = useState(false);
   const isMobile = useIsMobile();
   
@@ -149,8 +151,19 @@ export function ShareProfileDialog({
     setIsUpdating(false);
   }
 
-  // Handle indexable toggle - this makes the profile discoverable by search engines
-  async function handleIndexableChange(checked: boolean) {
+  // Handle indexable toggle - show TOS dialog when enabling
+  function handleIndexableToggle(checked: boolean) {
+    if (checked) {
+      // When enabling, show TOS confirmation dialog first
+      setShowTOSDialog(true);
+    } else {
+      // When disabling, proceed directly
+      executeIndexableChange(false);
+    }
+  }
+
+  // Execute the actual indexable change after TOS acceptance
+  async function executeIndexableChange(checked: boolean) {
     setIsUpdatingIndexable(true);
     
     const table = type === 'bird' ? 'farm_birds' : 'flocks';
@@ -176,6 +189,12 @@ export function ShareProfileDialog({
       ? 'Profile will be indexed for research discovery' 
       : 'Profile removed from search indexing');
     setIsUpdatingIndexable(false);
+  }
+
+  // Called when user accepts TOS in the dialog
+  function handleTOSAccepted() {
+    setShowTOSDialog(false);
+    executeIndexableChange(true);
   }
 
   // Start compose flow for a specific platform
@@ -379,7 +398,7 @@ export function ShareProfileDialog({
               <Switch
                 id="indexable-toggle"
                 checked={isIndexable}
-                onCheckedChange={handleIndexableChange}
+                onCheckedChange={handleIndexableToggle}
                 disabled={isUpdatingIndexable || !isPublic}
               />
             </div>
@@ -641,19 +660,46 @@ export function ShareProfileDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Share2 className="h-5 w-5" />
-            Share {type === 'bird' ? 'Bird' : 'Flock'} Profile
-          </DialogTitle>
-          <DialogDescription>
-            Share <span className="font-medium">{name}</span> with friends, family, or on social media.
-          </DialogDescription>
-        </DialogHeader>
-        {content}
-      </DialogContent>
-    </Dialog>
+    <>
+      <DiscoverabilityTOSDialog
+        open={showTOSDialog}
+        onOpenChange={setShowTOSDialog}
+        onAccept={handleTOSAccepted}
+        profileType={type}
+        profileName={name}
+      />
+      
+      {isMobile ? (
+        <Drawer open={open} onOpenChange={handleOpenChange}>
+          <DrawerContent className="px-4 pb-6">
+            <DrawerHeader className="text-left">
+              <DrawerTitle className="flex items-center gap-2">
+                <Share2 className="h-5 w-5" />
+                Share {type === 'bird' ? 'Bird' : 'Flock'} Profile
+              </DrawerTitle>
+              <DrawerDescription>
+                Share <span className="font-medium">{name}</span> with friends, family, or on social media.
+              </DrawerDescription>
+            </DrawerHeader>
+            {content}
+          </DrawerContent>
+        </Drawer>
+      ) : (
+        <Dialog open={open} onOpenChange={handleOpenChange}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Share2 className="h-5 w-5" />
+                Share {type === 'bird' ? 'Bird' : 'Flock'} Profile
+              </DialogTitle>
+              <DialogDescription>
+                Share <span className="font-medium">{name}</span> with friends, family, or on social media.
+              </DialogDescription>
+            </DialogHeader>
+            {content}
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
