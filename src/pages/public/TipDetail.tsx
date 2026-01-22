@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicNav } from "@/components/public/PublicNav";
 import { TipCard } from "@/components/public/TipCard";
+import { ArticleJsonLd } from "@/components/seo/JsonLd";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -169,6 +170,14 @@ export default function TipDetail() {
   return (
     <div className="min-h-screen bg-background">
       <PublicNav />
+      
+      <ArticleJsonLd
+        title={tip.title}
+        description={tip.summary}
+        url={`https://birdbrain.site/tips/${tip.slug}`}
+        imageUrl={tip.featured_image_url}
+        datePublished={tip.created_at}
+      />
       
       <main className="container mx-auto px-4 py-8 max-w-4xl">
         {/* Breadcrumb */}

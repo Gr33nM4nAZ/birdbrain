@@ -2,14 +2,13 @@ import { useState, useEffect, useMemo } from "react";
 import { PublicNav } from "@/components/public/PublicNav";
 import { BreedCard } from "@/components/public/BreedCard";
 import { BreedFilters } from "@/components/public/BreedFilters";
-import { BreedDetailModal } from "@/components/public/BreedDetailModal";
+import { CollectionPageJsonLd } from "@/components/seo/JsonLd";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
 
 export default function BreedEncyclopedia() {
   const [breeds, setBreeds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedBreed, setSelectedBreed] = useState<any>(null);
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState("");
@@ -83,6 +82,12 @@ export default function BreedEncyclopedia() {
   return (
     <div className="min-h-screen bg-background">
       <PublicNav />
+      
+      <CollectionPageJsonLd
+        name="Breed Encyclopedia - BirdBrain"
+        description="Explore our comprehensive database of poultry breeds. Learn about egg production, temperament, care requirements, and more."
+        url="https://birdbrain.site/encyclopedia"
+      />
 
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
@@ -127,18 +132,11 @@ export default function BreedEncyclopedia() {
               <BreedCard
                 key={breed.id}
                 breed={breed}
-                onClick={() => setSelectedBreed(breed)}
               />
             ))}
           </div>
         )}
       </div>
-
-      <BreedDetailModal
-        breed={selectedBreed}
-        open={!!selectedBreed}
-        onOpenChange={(open) => !open && setSelectedBreed(null)}
-      />
     </div>
   );
 }

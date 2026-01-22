@@ -41,6 +41,7 @@ import AcceptInvitation from "./pages/AcceptInvitation";
 import PublicBirdProfile from "./pages/PublicBirdProfile";
 import PublicFlockProfile from "./pages/PublicFlockProfile";
 import BreedEncyclopedia from "./pages/public/BreedEncyclopedia";
+import BreedDetail from "./pages/public/BreedDetail";
 import TipsDirectory from "./pages/public/TipsDirectory";
 import TipDetail from "./pages/public/TipDetail";
 import AdminPanel from "./pages/admin/AdminPanel";
@@ -73,6 +74,7 @@ const App = () => (
                     {/* Public Routes */}
                     <Route path="/" element={<Landing />} />
                     <Route path="/encyclopedia" element={<BreedEncyclopedia />} />
+                    <Route path="/breeds/:slug" element={<BreedDetail />} />
                     <Route path="/tips" element={<TipsDirectory />} />
                     <Route path="/tips/:slug" element={<TipDetail />} />
                     <Route path="/auth" element={<Auth />} />

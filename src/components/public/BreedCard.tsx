@@ -1,10 +1,12 @@
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { Egg, Heart, Thermometer, Baby } from "lucide-react";
+import { Egg, Baby } from "lucide-react";
 
 interface BreedCardProps {
   breed: {
     id: string;
+    slug: string;
     common_name: string;
     species_group: string;
     primary_purpose: string | null;
@@ -56,14 +58,8 @@ export function BreedCard({ breed, onClick, className }: BreedCardProps) {
   const gradient = speciesGradients[breed.species_group] || "from-gray-400 to-gray-600";
   const eggColor = breed.egg_shell_color ? eggColorMap[breed.egg_shell_color] || "bg-gray-300" : "bg-gray-300";
 
-  return (
-    <div
-      onClick={onClick}
-      className={cn(
-        "group cursor-pointer rounded-2xl bg-card border border-border overflow-hidden transition-all duration-300 hover:shadow-xl hover:border-primary/30 hover:-translate-y-1",
-        className
-      )}
-    >
+  const content = (
+    <>
       {/* Image Section */}
       <div className="relative h-48 overflow-hidden">
         {imageUrl ? (
@@ -138,6 +134,25 @@ export function BreedCard({ breed, onClick, className }: BreedCardProps) {
           </p>
         )}
       </div>
+    </>
+  );
+
+  const cardClasses = cn(
+    "group block cursor-pointer rounded-2xl bg-card border border-border overflow-hidden transition-all duration-300 hover:shadow-xl hover:border-primary/30 hover:-translate-y-1",
+    className
+  );
+
+  if (breed.slug) {
+    return (
+      <Link to={`/breeds/${breed.slug}`} onClick={onClick} className={cardClasses}>
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <div onClick={onClick} className={cardClasses}>
+      {content}
     </div>
   );
 }
