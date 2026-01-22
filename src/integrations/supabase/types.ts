@@ -1974,6 +1974,7 @@ export type Database = {
           recommended_min_space_sqft_per_bird: number | null
           registry_standard: string | null
           scientific_name: string | null
+          slug: string
           species_group: string
           standard_size_class: string | null
           strain_type: string | null
@@ -2033,6 +2034,7 @@ export type Database = {
           recommended_min_space_sqft_per_bird?: number | null
           registry_standard?: string | null
           scientific_name?: string | null
+          slug: string
           species_group: string
           standard_size_class?: string | null
           strain_type?: string | null
@@ -2092,6 +2094,7 @@ export type Database = {
           recommended_min_space_sqft_per_bird?: number | null
           registry_standard?: string | null
           scientific_name?: string | null
+          slug?: string
           species_group?: string
           standard_size_class?: string | null
           strain_type?: string | null
