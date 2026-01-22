@@ -5,6 +5,7 @@ import { FeatureCard } from "@/components/public/FeatureCard";
 import { CartoonBirdRow } from "@/components/public/CartoonBird";
 import { BreedSpotlight } from "@/components/public/BreedSpotlight";
 import { BreedDetailModal } from "@/components/public/BreedDetailModal";
+import { OrganizationJsonLd } from "@/components/seo/JsonLd";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
@@ -62,6 +63,7 @@ export default function Landing() {
   return (
     <div className="min-h-screen bg-background">
       <PublicNav />
+      <OrganizationJsonLd />
 
       {/* Hero Section */}
       <section className="relative overflow-hidden py-20 md:py-32">

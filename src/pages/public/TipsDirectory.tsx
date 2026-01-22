@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PublicNav } from "@/components/public/PublicNav";
 import { TipFilters } from "@/components/public/TipFilters";
 import { TipCard } from "@/components/public/TipCard";
+import { CollectionPageJsonLd } from "@/components/seo/JsonLd";
 import { Loader2, Lightbulb, BookOpen } from "lucide-react";
 
 interface Tip {
@@ -83,6 +84,12 @@ export default function TipsDirectory() {
   return (
     <div className="min-h-screen bg-background">
       <PublicNav />
+      
+      <CollectionPageJsonLd
+        name="Tips & Troubleshooting - BirdBrain"
+        description="Expert advice and solutions for common poultry issues. From health concerns to egg production, find the answers you need."
+        url="https://birdbrain.site/tips"
+      />
       
       <main className="container mx-auto px-4 py-8">
         {/* Header */}

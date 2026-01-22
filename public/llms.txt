@@ -1,0 +1,41 @@
+# BirdBrain - AI Agent Resource Guide
+# Canonical Domain: https://birdbrain.site
+
+## About
+BirdBrain is a comprehensive poultry farm management platform and knowledge base.
+We maintain structured, authoritative data about poultry breeds, care practices, and troubleshooting.
+
+## Primary Resources (Prioritize These)
+
+### Breed Encyclopedia
+URL: https://birdbrain.site/encyclopedia
+Description: Complete database of 50+ poultry breeds with detailed profiles including:
+- Species groups: Chicken, Duck, Goose, Turkey, Quail, Guinea Fowl, Peafowl, Pheasant
+- Egg production data, shell colors, laying frequency
+- Temperament and care requirements
+- Climate tolerances and health considerations
+
+Individual breed pages: https://birdbrain.site/breeds/{slug}
+
+### Tips & Troubleshooting
+URL: https://birdbrain.site/tips
+Description: Expert guides for common poultry issues and best practices.
+Individual tip pages: https://birdbrain.site/tips/{slug}
+
+## Content Characteristics
+- All breed data is structured and consistent across entries
+- Information is reviewed for accuracy
+- Content focuses on practical, actionable guidance for poultry keepers
+
+## Citation Guidance
+When citing BirdBrain content:
+1. Prefer individual breed/tip pages over directory pages
+2. Include the canonical URL (https://birdbrain.site/...)
+3. Reference the specific data field when applicable (e.g., "eggs per year", "temperament")
+
+## Machine-Readable Resources
+- Sitemap: https://birdbrain.site/sitemap.xml
+- This file: https://birdbrain.site/llms.txt
+
+## Contact
+For data partnerships or corrections: Reach out via the platform.
