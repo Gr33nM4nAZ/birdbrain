@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Link } from 'lucide-react';
+import { Copy, Facebook, Twitter, MessageCircle, Mail, Check, Share2, Globe, Lock, ArrowLeft, Link, Search } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 // Props for the share dialog component
@@ -19,7 +19,10 @@ interface ShareProfileDialogProps {
   name: string;
   shareToken: string | null;
   isPubliclyShareable: boolean;
+  isPublicIndexable?: boolean;
+  publicSlug?: string | null;
   onVisibilityChange?: (isPublic: boolean) => void;
+  onIndexableChange?: (isIndexable: boolean, slug: string | null) => void;
 }
 
 // Custom domain for social media sharing
@@ -71,6 +74,18 @@ async function copyToClipboardWithFallback(text: string): Promise<boolean> {
   }
 }
 
+// Generate a URL-safe slug from a name
+function generateSlug(name: string, id: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .substring(0, 40);
+  // Add a short unique suffix from the ID
+  const suffix = id.substring(0, 6);
+  return base ? `${base}-${suffix}` : suffix;
+}
+
 export function ShareProfileDialog({
   open,
   onOpenChange,
@@ -79,10 +94,15 @@ export function ShareProfileDialog({
   name,
   shareToken,
   isPubliclyShareable,
+  isPublicIndexable = false,
+  publicSlug = null,
   onVisibilityChange,
+  onIndexableChange,
 }: ShareProfileDialogProps) {
   const [isPublic, setIsPublic] = useState(isPubliclyShareable);
+  const [isIndexable, setIsIndexable] = useState(isPublicIndexable);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isUpdatingIndexable, setIsUpdatingIndexable] = useState(false);
   const [copied, setCopied] = useState(false);
   const isMobile = useIsMobile();
   
@@ -95,6 +115,7 @@ export function ShareProfileDialog({
   const [facebookCopied, setFacebookCopied] = useState(false);
   
   const shareUrl = getShareUrl(type, shareToken);
+  const indexableUrl = publicSlug ? `${NETLIFY_DOMAIN}/${type === 'bird' ? 'birds' : 'flocks'}/${publicSlug}` : null;
 
   // Reset state when dialog closes
   const handleOpenChange = (newOpen: boolean) => {
@@ -126,6 +147,35 @@ export function ShareProfileDialog({
     onVisibilityChange?.(checked);
     toast.success(checked ? 'Profile is now shareable' : 'Profile is now private');
     setIsUpdating(false);
+  }
+
+  // Handle indexable toggle - this makes the profile discoverable by search engines
+  async function handleIndexableChange(checked: boolean) {
+    setIsUpdatingIndexable(true);
+    
+    const table = type === 'bird' ? 'farm_birds' : 'flocks';
+    const newSlug = checked ? generateSlug(name, id) : null;
+    
+    const { error } = await supabase
+      .from(table)
+      .update({ 
+        is_public_indexable: checked,
+        public_slug: newSlug
+      })
+      .eq('id', id);
+
+    if (error) {
+      toast.error('Failed to update indexing setting');
+      setIsUpdatingIndexable(false);
+      return;
+    }
+
+    setIsIndexable(checked);
+    onIndexableChange?.(checked, newSlug);
+    toast.success(checked 
+      ? 'Profile will be indexed for research discovery' 
+      : 'Profile removed from search indexing');
+    setIsUpdatingIndexable(false);
   }
 
   // Start compose flow for a specific platform
@@ -304,6 +354,36 @@ export function ShareProfileDialog({
               disabled={isUpdating}
             />
           </div>
+
+          {/* Research Indexing Toggle (only shown when public) */}
+          {isPublic && (
+            <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border border-dashed">
+              <div className="flex items-center gap-3">
+                <Search className="h-5 w-5 text-primary shrink-0" />
+                <div>
+                  <Label htmlFor="indexable-toggle" className="font-medium">
+                    {isIndexable ? 'Indexed for Research' : 'Make Discoverable'}
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {isIndexable 
+                      ? 'Visible in search engines & research databases' 
+                      : 'Allow search engines to find this profile'}
+                  </p>
+                  {isIndexable && indexableUrl && (
+                    <p className="text-xs text-primary mt-1 truncate max-w-[200px]">
+                      {indexableUrl}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <Switch
+                id="indexable-toggle"
+                checked={isIndexable}
+                onCheckedChange={handleIndexableChange}
+                disabled={isUpdatingIndexable || !isPublic}
+              />
+            </div>
+          )}
 
           {/* Share Options (only shown when public) */}
           {isPublic && shareUrl ? (

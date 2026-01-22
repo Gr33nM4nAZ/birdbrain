@@ -29,6 +29,8 @@ interface BirdCardProps {
     hatch_date?: string | null;
     share_token?: string | null;
     is_publicly_shareable?: boolean;
+    is_public_indexable?: boolean;
+    public_slug?: string | null;
     farm_breeds?: {
       local_name?: string | null;
       global_breeds?: {
@@ -106,6 +108,8 @@ const BAND_COLORS: Record<string, string> = {
 export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [isPublic, setIsPublic] = useState(bird.is_publicly_shareable ?? false);
+  const [isIndexable, setIsIndexable] = useState(bird.is_public_indexable ?? false);
+  const [publicSlug, setPublicSlug] = useState(bird.public_slug ?? null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const isMobile = useIsMobile();
@@ -360,8 +364,15 @@ export function BirdCard({ bird, onShareUpdate }: BirdCardProps) {
       name={displayName}
       shareToken={bird.share_token ?? null}
       isPubliclyShareable={isPublic}
+      isPublicIndexable={isIndexable}
+      publicSlug={publicSlug}
       onVisibilityChange={(val) => {
         setIsPublic(val);
+        onShareUpdate?.();
+      }}
+      onIndexableChange={(val, slug) => {
+        setIsIndexable(val);
+        setPublicSlug(slug);
         onShareUpdate?.();
       }}
     />

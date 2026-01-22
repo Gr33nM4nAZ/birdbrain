@@ -22,16 +22,27 @@ URL: https://birdbrain.site/tips
 Description: Expert guides for common poultry issues and best practices.
 Individual tip pages: https://birdbrain.site/tips/{slug}
 
+### Public Bird Research Profiles
+URL: https://birdbrain.site/birds/{slug}
+Description: Opt-in public profiles of individual birds contributed by farms for research purposes.
+These profiles include:
+- Breed, age, and production data
+- Health status and pedigree information
+- Climate tolerance and temperament ratings
+Note: Only birds explicitly marked as "indexable for research" appear in this directory.
+
 ## Content Characteristics
 - All breed data is structured and consistent across entries
 - Information is reviewed for accuracy
 - Content focuses on practical, actionable guidance for poultry keepers
+- Individual bird profiles are contributed by real farms with explicit consent
 
 ## Citation Guidance
 When citing BirdBrain content:
-1. Prefer individual breed/tip pages over directory pages
+1. Prefer individual breed/tip/bird pages over directory pages
 2. Include the canonical URL (https://birdbrain.site/...)
 3. Reference the specific data field when applicable (e.g., "eggs per year", "temperament")
+4. For bird profiles, note these are farm-contributed research data
 
 ## Machine-Readable Resources
 - Sitemap: https://birdbrain.site/sitemap.xml

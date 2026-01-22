@@ -1015,6 +1015,7 @@ export type Database = {
           id: string
           is_archived: boolean | null
           is_layer: boolean
+          is_public_indexable: boolean
           is_publicly_shareable: boolean | null
           last_egg_date: string | null
           last_health_check_date: string | null
@@ -1027,6 +1028,7 @@ export type Database = {
           notes: string | null
           pedigree_dam_bird_id: string | null
           pedigree_sire_bird_id: string | null
+          public_slug: string | null
           purchase_date: string | null
           purchase_price: number | null
           sale_date: string | null
@@ -1064,6 +1066,7 @@ export type Database = {
           id?: string
           is_archived?: boolean | null
           is_layer?: boolean
+          is_public_indexable?: boolean
           is_publicly_shareable?: boolean | null
           last_egg_date?: string | null
           last_health_check_date?: string | null
@@ -1076,6 +1079,7 @@ export type Database = {
           notes?: string | null
           pedigree_dam_bird_id?: string | null
           pedigree_sire_bird_id?: string | null
+          public_slug?: string | null
           purchase_date?: string | null
           purchase_price?: number | null
           sale_date?: string | null
@@ -1113,6 +1117,7 @@ export type Database = {
           id?: string
           is_archived?: boolean | null
           is_layer?: boolean
+          is_public_indexable?: boolean
           is_publicly_shareable?: boolean | null
           last_egg_date?: string | null
           last_health_check_date?: string | null
@@ -1125,6 +1130,7 @@ export type Database = {
           notes?: string | null
           pedigree_dam_bird_id?: string | null
           pedigree_sire_bird_id?: string | null
+          public_slug?: string | null
           purchase_date?: string | null
           purchase_price?: number | null
           sale_date?: string | null
@@ -1784,10 +1790,12 @@ export type Database = {
           farm_id: string
           housing_id: string | null
           id: string
+          is_public_indexable: boolean
           is_publicly_shareable: boolean | null
           name: string
           notes: string | null
           primary_species_group: string | null
+          public_slug: string | null
           purpose: string | null
           share_token: string | null
           updated_at: string | null
@@ -1798,10 +1806,12 @@ export type Database = {
           farm_id: string
           housing_id?: string | null
           id?: string
+          is_public_indexable?: boolean
           is_publicly_shareable?: boolean | null
           name: string
           notes?: string | null
           primary_species_group?: string | null
+          public_slug?: string | null
           purpose?: string | null
           share_token?: string | null
           updated_at?: string | null
@@ -1812,10 +1822,12 @@ export type Database = {
           farm_id?: string
           housing_id?: string | null
           id?: string
+          is_public_indexable?: boolean
           is_publicly_shareable?: boolean | null
           name?: string
           notes?: string | null
           primary_species_group?: string | null
+          public_slug?: string | null
           purpose?: string | null
           share_token?: string | null
           updated_at?: string | null

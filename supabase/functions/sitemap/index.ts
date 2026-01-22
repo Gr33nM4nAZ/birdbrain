@@ -40,6 +40,22 @@ Deno.serve(async (req) => {
       .from("global_breeds")
       .select("slug, updated_at");
 
+    // Fetch public indexable birds (opt-in research profiles)
+    const { data: publicBirds } = await supabase
+      .from("farm_birds")
+      .select("public_slug, updated_at")
+      .eq("is_public_indexable", true)
+      .eq("is_publicly_shareable", true)
+      .not("public_slug", "is", null);
+
+    // Fetch public indexable flocks (opt-in research profiles)
+    const { data: publicFlocks } = await supabase
+      .from("flocks")
+      .select("public_slug, updated_at")
+      .eq("is_public_indexable", true)
+      .eq("is_publicly_shareable", true)
+      .not("public_slug", "is", null);
+
     // Build XML
     const today = new Date().toISOString().split("T")[0];
 
@@ -81,6 +97,34 @@ Deno.serve(async (req) => {
     <lastmod>${lastmod}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+`;
+      }
+    }
+
+    // Add public bird research profiles
+    if (publicBirds) {
+      for (const bird of publicBirds) {
+        const lastmod = bird.updated_at ? bird.updated_at.split("T")[0] : today;
+        xml += `  <url>
+    <loc>${BASE_URL}/birds/${bird.public_slug}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+`;
+      }
+    }
+
+    // Add public flock research profiles
+    if (publicFlocks) {
+      for (const flock of publicFlocks) {
+        const lastmod = flock.updated_at ? flock.updated_at.split("T")[0] : today;
+        xml += `  <url>
+    <loc>${BASE_URL}/flocks/${flock.public_slug}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
   </url>
 `;
       }
