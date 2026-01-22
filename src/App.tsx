@@ -1,4 +1,5 @@
 import { Toaster } from "@/components/ui/toaster";
+import ResearchBirdDirectory from "./pages/public/ResearchBirdDirectory";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -77,6 +78,7 @@ const App = () => (
                     <Route path="/encyclopedia" element={<BreedEncyclopedia />} />
                     <Route path="/breeds/:slug" element={<BreedDetail />} />
                     <Route path="/birds/:slug" element={<IndexableBirdProfile />} />
+                    <Route path="/research/birds" element={<ResearchBirdDirectory />} />
                     <Route path="/tips" element={<TipsDirectory />} />
                     <Route path="/tips/:slug" element={<TipDetail />} />
                     <Route path="/auth" element={<Auth />} />

@@ -22,6 +22,13 @@ URL: https://birdbrain.site/tips
 Description: Expert guides for common poultry issues and best practices.
 Individual tip pages: https://birdbrain.site/tips/{slug}
 
+### Bird Research Database
+URL: https://birdbrain.site/research/birds
+Description: Searchable directory of real bird profiles contributed by farms for research purposes.
+Features: Filter by species, breed, egg color, and sex. Sort by name, egg production, or age.
+Individual bird profiles: https://birdbrain.site/birds/{slug}
+Note: Only birds explicitly opted-in by their owners appear in this directory.
+
 ### Public Bird Research Profiles
 URL: https://birdbrain.site/birds/{slug}
 Description: Opt-in public profiles of individual birds contributed by farms for research purposes.
