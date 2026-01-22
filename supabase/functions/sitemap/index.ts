@@ -23,6 +23,7 @@ Deno.serve(async (req) => {
       { loc: "/", priority: "1.0", changefreq: "weekly" },
       { loc: "/encyclopedia", priority: "0.9", changefreq: "weekly" },
       { loc: "/tips", priority: "0.9", changefreq: "weekly" },
+      { loc: "/research/birds", priority: "0.8", changefreq: "daily" },
       { loc: "/founding-testers", priority: "0.7", changefreq: "monthly" },
       { loc: "/apply", priority: "0.7", changefreq: "monthly" },
       { loc: "/terms", priority: "0.3", changefreq: "yearly" },
