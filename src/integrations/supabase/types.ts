@@ -3528,6 +3528,7 @@ export type Database = {
       upgrade_pricing: {
         Row: {
           created_at: string | null
+          credit_cost: number | null
           description: string | null
           feature_key: string
           feature_name: string
@@ -3540,6 +3541,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string | null
+          credit_cost?: number | null
           description?: string | null
           feature_key: string
           feature_name: string
@@ -3552,6 +3554,7 @@ export type Database = {
         }
         Update: {
           created_at?: string | null
+          credit_cost?: number | null
           description?: string | null
           feature_key?: string
           feature_name?: string

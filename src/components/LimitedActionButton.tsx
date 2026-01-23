@@ -78,6 +78,7 @@ export function LimitedActionButton({
         open={upgradeDialogOpen}
         onOpenChange={setUpgradeDialogOpen}
         featureName={displayName}
+        featureKey={featureKey}
         customPricing={pricing}
       />
     </>

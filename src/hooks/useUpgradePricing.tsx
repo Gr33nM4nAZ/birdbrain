@@ -10,13 +10,15 @@ export interface UpgradePricing {
   description: string | null;
   is_active: boolean;
   sort_order: number;
+  credit_cost: number;
 }
 
 interface UpgradePricingContextType {
   pricing: UpgradePricing[];
   loading: boolean;
-  getPricing: (featureKey: string) => { monthly: string; yearly: string } | undefined;
+  getPricing: (featureKey: string) => { monthly: string; yearly: string; credits: number } | undefined;
   getFeatureName: (featureKey: string) => string;
+  getCreditCost: (featureKey: string) => number;
   refetch: () => Promise<void>;
 }
 
@@ -50,7 +52,12 @@ export function UpgradePricingProvider({ children }: { children: ReactNode }) {
   const getPricing = useCallback((featureKey: string) => {
     const item = pricing.find(p => p.feature_key === featureKey);
     if (!item) return undefined;
-    return { monthly: item.monthly_price, yearly: item.yearly_price };
+    return { monthly: item.monthly_price, yearly: item.yearly_price, credits: item.credit_cost };
+  }, [pricing]);
+
+  const getCreditCost = useCallback((featureKey: string) => {
+    const item = pricing.find(p => p.feature_key === featureKey);
+    return item?.credit_cost || 0;
   }, [pricing]);
 
   const getFeatureName = useCallback((featureKey: string) => {
@@ -59,7 +66,7 @@ export function UpgradePricingProvider({ children }: { children: ReactNode }) {
   }, [pricing]);
 
   return (
-    <UpgradePricingContext.Provider value={{ pricing, loading, getPricing, getFeatureName, refetch: fetchPricing }}>
+    <UpgradePricingContext.Provider value={{ pricing, loading, getPricing, getFeatureName, getCreditCost, refetch: fetchPricing }}>
       {children}
     </UpgradePricingContext.Provider>
   );

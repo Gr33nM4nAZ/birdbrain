@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, DollarSign, Save, Loader2, GripVertical } from 'lucide-react';
+import { ArrowLeft, DollarSign, Save, Loader2, GripVertical, Coins } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface PricingItem {
@@ -19,6 +19,7 @@ interface PricingItem {
   description: string | null;
   is_active: boolean;
   sort_order: number;
+  credit_cost: number;
 }
 
 export default function AdminPricing() {
@@ -49,7 +50,7 @@ export default function AdminPricing() {
     }
   };
 
-  const handleChange = (id: string, field: keyof PricingItem, value: string | boolean) => {
+  const handleChange = (id: string, field: keyof PricingItem, value: string | boolean | number) => {
     setEditedPricing(prev => ({
       ...prev,
       [id]: { ...prev[id], [field]: value }
@@ -170,7 +171,7 @@ export default function AdminPricing() {
                 Feature Pricing
               </CardTitle>
               <CardDescription>
-                Edit pricing displayed in upgrade dialogs. Changes apply immediately when saved.
+                Edit pricing displayed in upgrade dialogs. Users can unlock with credits or pay when subscriptions launch.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -179,6 +180,7 @@ export default function AdminPricing() {
                   <TableRow>
                     <TableHead className="w-12"></TableHead>
                     <TableHead>Feature</TableHead>
+                    <TableHead>Credit Cost</TableHead>
                     <TableHead>Monthly Price</TableHead>
                     <TableHead>Yearly Price</TableHead>
                     <TableHead>Description</TableHead>
@@ -199,10 +201,22 @@ export default function AdminPricing() {
                         </div>
                       </TableCell>
                       <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Coins className="h-4 w-4 text-amber-500" />
+                          <Input
+                            type="number"
+                            value={getValue(item, 'credit_cost') as number}
+                            onChange={(e) => handleChange(item.id, 'credit_cost', parseInt(e.target.value) || 0)}
+                            className="w-24"
+                            placeholder="0"
+                          />
+                        </div>
+                      </TableCell>
+                      <TableCell>
                         <Input
                           value={getValue(item, 'monthly_price') as string}
                           onChange={(e) => handleChange(item.id, 'monthly_price', e.target.value)}
-                          className="w-32"
+                          className="w-28"
                           placeholder="$3/mo"
                         />
                       </TableCell>
@@ -210,7 +224,7 @@ export default function AdminPricing() {
                         <Input
                           value={getValue(item, 'yearly_price') as string}
                           onChange={(e) => handleChange(item.id, 'yearly_price', e.target.value)}
-                          className="w-32"
+                          className="w-28"
                           placeholder="$24/yr"
                         />
                       </TableCell>
