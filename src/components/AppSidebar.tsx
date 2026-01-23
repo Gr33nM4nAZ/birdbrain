@@ -6,13 +6,14 @@ import {
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
-  MessageSquareText, Moon, Sun, Crown, Star, Shield
+  MessageSquareText, Moon, Sun, Crown, Star, Shield, Coins
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useSuperAdmin } from '@/hooks/useSuperAdmin';
+import { useUserCredits } from '@/hooks/useUserCredits';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Sidebar,
@@ -134,6 +135,7 @@ export function AppSidebar() {
   const { farms, currentFarm, setCurrentFarm } = useFarm();
   const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
   const { isSuperAdmin } = useSuperAdmin();
+  const { balance: creditBalance } = useUserCredits();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [isLoaded, setIsLoaded] = useState(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -360,6 +362,17 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">
+        {/* Credit Balance Display */}
+        {creditBalance > 0 && (
+          <div className="mb-3 px-1">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-500/30">
+              <Coins className="h-4 w-4 text-emerald-500" />
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                {creditBalance.toLocaleString()} Credits
+              </span>
+            </div>
+          </div>
+        )}
         {/* Free Plan Badge with Upgrade CTA */}
         {!isAlphaFoundingMember && !isFoundingMember && (
           <div className="mb-3 px-1">
