@@ -13,10 +13,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
-import { Users, UserPlus, Copy, Link, Check, Trash2, Clock, Mail } from 'lucide-react';
+import { Users, UserPlus, Copy, Link, Check, Trash2, Clock, Mail, Lock } from 'lucide-react';
 import { format } from 'date-fns';
 import { InviteTeamMemberDialog } from '@/components/InviteTeamMemberDialog';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
+import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
 import type { Database } from '@/integrations/supabase/types';
 
 type AppRole = Database['public']['Enums']['app_role'];
@@ -77,6 +78,7 @@ export default function FarmTeam() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
+  const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
 
   const canInvite = canAddMoreTeamMembers(teamMembers.length);
 
@@ -292,13 +294,17 @@ export default function FarmTeam() {
               />
             )}
             {canManageTeam && (
-              <Button 
-                onClick={() => setInviteDialogOpen(true)}
-                disabled={!canInvite}
-              >
-                <UserPlus className="h-4 w-4 mr-2" />
-                Invite Member
-              </Button>
+              canInvite ? (
+                <Button onClick={() => setInviteDialogOpen(true)}>
+                  <UserPlus className="h-4 w-4 mr-2" />
+                  Invite Member
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setUpgradeDialogOpen(true)}>
+                  <Lock className="h-4 w-4 mr-2" />
+                  Limit Reached
+                </Button>
+              )
             )}
           </div>
         </div>
@@ -526,6 +532,14 @@ export default function FarmTeam() {
           onInviteSent={fetchTeamData}
         />
       )}
+
+      {/* Upgrade Dialog */}
+      <UpgradeComingSoonDialog
+        open={upgradeDialogOpen}
+        onOpenChange={setUpgradeDialogOpen}
+        featureName="More Team Members"
+        customPricing={{ monthly: '$1/mo per user', yearly: '$9/yr' }}
+      />
     </AppLayout>
   );
 }

@@ -16,13 +16,20 @@ interface UpgradeComingSoonDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   featureName: string;
+  customPricing?: {
+    monthly: string;
+    yearly: string;
+  };
 }
 
 export function UpgradeComingSoonDialog({
   open,
   onOpenChange,
   featureName,
+  customPricing,
 }: UpgradeComingSoonDialogProps) {
+  const monthlyPrice = customPricing?.monthly || '$3/mo';
+  const yearlyPrice = customPricing?.yearly || '$24/yr';
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="max-w-md">
@@ -36,8 +43,8 @@ export function UpgradeComingSoonDialog({
           <AlertDialogDescription className="text-center space-y-3">
             <p>
               Access to <span className="font-medium text-foreground">{featureName}</span> is 
-              available on paid plans starting at <span className="font-semibold text-foreground">$3/mo</span> or{' '}
-              <span className="font-semibold text-foreground">$24/yr</span>.
+              available on paid plans starting at <span className="font-semibold text-foreground">{monthlyPrice}</span> or{' '}
+              <span className="font-semibold text-foreground">{yearlyPrice}</span>.
             </p>
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <Clock className="h-4 w-4" />
