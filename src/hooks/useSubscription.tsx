@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext, useContext, ReactNode, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
+import { useFarm } from './useFarm';
 
 interface SubscriptionPlan {
   id: string;
@@ -31,6 +32,8 @@ interface UserSubscription {
   plan: SubscriptionPlan;
 }
 
+// UnlockedFeature used internally but not exported
+
 interface SubscriptionContextType {
   subscription: UserSubscription | null;
   plan: SubscriptionPlan | null;
@@ -41,6 +44,7 @@ interface SubscriptionContextType {
   isTrialing: boolean;
   isFoundingMember: boolean;
   isAlphaFoundingMember: boolean;
+  unlockedFeatures: string[];
   canAddMoreBirds: (currentCount: number) => boolean;
   canAddMoreFarms: (currentCount: number) => boolean;
   canAddMoreBreeds: (currentCount: number) => boolean;
@@ -48,6 +52,7 @@ interface SubscriptionContextType {
   canAddMoreTeamMembers: (currentCount: number) => boolean;
   canAddMoreMedia: (currentCount: number) => boolean;
   hasFeature: (featureKey: string) => boolean;
+  hasUnlockedFeature: (featureKey: string) => boolean;
   canUseDuties: boolean;
   canUseIncubation: boolean;
   refetch: () => Promise<void>;
@@ -57,13 +62,16 @@ const SubscriptionContext = createContext<SubscriptionContextType | undefined>(u
 
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { currentFarm } = useFarm();
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
   const [allPlans, setAllPlans] = useState<SubscriptionPlan[]>([]);
+  const [unlockedFeatures, setUnlockedFeatures] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchSubscription = useCallback(async () => {
     if (!user) {
       setSubscription(null);
+      setUnlockedFeatures([]);
       setLoading(false);
       return;
     }
@@ -115,13 +123,37 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       } else {
         setSubscription(subData as UserSubscription);
       }
+
+      // Fetch credit-unlocked features for the current farm
+      if (currentFarm?.id) {
+        const { data: farmFeatures } = await supabase
+          .from('farm_features')
+          .select(`
+            is_active,
+            feature_modules!inner(module_key)
+          `)
+          .eq('farm_id', currentFarm.id)
+          .eq('is_active', true);
+
+        if (farmFeatures) {
+          const keys = farmFeatures
+            .map((f: any) => f.feature_modules?.module_key)
+            .filter(Boolean);
+          setUnlockedFeatures(keys);
+        } else {
+          setUnlockedFeatures([]);
+        }
+      } else {
+        setUnlockedFeatures([]);
+      }
     } catch (error) {
       console.error('Error fetching subscription:', error);
       setSubscription(null);
+      setUnlockedFeatures([]);
     }
 
     setLoading(false);
-  }, [user]);
+  }, [user, currentFarm?.id]);
 
   useEffect(() => {
     fetchSubscription();
@@ -172,9 +204,15 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     return plan.features[featureKey] === true;
   }, [plan]);
 
+  // Check if a feature was unlocked via credits
+  const hasUnlockedFeature = useCallback((featureKey: string): boolean => {
+    return unlockedFeatures.includes(featureKey);
+  }, [unlockedFeatures]);
+
   // Convenience flags for commonly checked features
-  const canUseDuties = hasFeature('duties_enabled') || isFoundingMember || isAlphaFoundingMember;
-  const canUseIncubation = hasFeature('incubation_enabled') || isFoundingMember || isAlphaFoundingMember;
+  // Now also checks credit-unlocked features
+  const canUseDuties = hasFeature('duties_enabled') || hasUnlockedFeature('duties') || isFoundingMember || isAlphaFoundingMember;
+  const canUseIncubation = hasFeature('incubation_enabled') || hasUnlockedFeature('incubation') || isFoundingMember || isAlphaFoundingMember;
 
   return (
     <SubscriptionContext.Provider value={{
@@ -187,6 +225,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       isTrialing,
       isFoundingMember,
       isAlphaFoundingMember,
+      unlockedFeatures,
       canAddMoreBirds,
       canAddMoreFarms,
       canAddMoreBreeds,
@@ -194,6 +233,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       canAddMoreTeamMembers,
       canAddMoreMedia,
       hasFeature,
+      hasUnlockedFeature,
       canUseDuties,
       canUseIncubation,
       refetch: fetchSubscription,

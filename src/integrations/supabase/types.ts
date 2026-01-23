@@ -3534,6 +3534,7 @@ export type Database = {
           feature_name: string
           id: string
           is_active: boolean | null
+          module_key: string | null
           monthly_price: string
           sort_order: number | null
           updated_at: string | null
@@ -3547,6 +3548,7 @@ export type Database = {
           feature_name: string
           id?: string
           is_active?: boolean | null
+          module_key?: string | null
           monthly_price: string
           sort_order?: number | null
           updated_at?: string | null
@@ -3560,12 +3562,21 @@ export type Database = {
           feature_name?: string
           id?: string
           is_active?: boolean | null
+          module_key?: string | null
           monthly_price?: string
           sort_order?: number | null
           updated_at?: string | null
           yearly_price?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "upgrade_pricing_module_key_fkey"
+            columns: ["module_key"]
+            isOneToOne: false
+            referencedRelation: "feature_modules"
+            referencedColumns: ["module_key"]
+          },
+        ]
       }
       user_credits: {
         Row: {
@@ -3855,6 +3866,10 @@ export type Database = {
       process_referral: {
         Args: { _new_farm_id: string; _referral_code: string }
         Returns: Json
+      }
+      unlock_feature_with_credits: {
+        Args: { p_farm_id: string; p_feature_key: string; p_user_id: string }
+        Returns: boolean
       }
       user_has_any_farm_role: {
         Args: {
