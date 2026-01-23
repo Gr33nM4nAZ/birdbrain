@@ -6,12 +6,13 @@ import {
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
-  MessageSquareText, Moon, Sun, Crown, Star
+  MessageSquareText, Moon, Sun, Crown, Star, Shield
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
+import { useSuperAdmin } from '@/hooks/useSuperAdmin';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Sidebar,
@@ -132,6 +133,7 @@ export function AppSidebar() {
   const { user, signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
   const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
+  const { isSuperAdmin } = useSuperAdmin();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [isLoaded, setIsLoaded] = useState(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -390,8 +392,22 @@ export function AppSidebar() {
                 <span className="text-xs font-semibold text-primary">
                   Founding Member
                 </span>
-              </div>
-            )}
+            </div>
+          )}
+        </div>
+        )}
+        {/* Super Admin Link */}
+        {isSuperAdmin && (
+          <div className="mb-3 px-1">
+            <Link 
+              to="/admin"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 hover:from-red-500/30 hover:to-orange-500/30 transition-colors"
+            >
+              <Shield className="h-4 w-4 text-red-500" />
+              <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                Admin Panel
+              </span>
+            </Link>
           </div>
         )}
         <div className="flex items-center gap-2">
