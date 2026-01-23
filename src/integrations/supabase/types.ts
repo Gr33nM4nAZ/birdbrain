@@ -1795,6 +1795,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           is_premium: boolean | null
+          limit_bonus: number | null
           module_key: string
           module_name: string
           monthly_cost: number | null
@@ -1809,6 +1810,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           is_premium?: boolean | null
+          limit_bonus?: number | null
           module_key: string
           module_name: string
           monthly_cost?: number | null
@@ -1823,6 +1825,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           is_premium?: boolean | null
+          limit_bonus?: number | null
           module_key?: string
           module_name?: string
           monthly_cost?: number | null
