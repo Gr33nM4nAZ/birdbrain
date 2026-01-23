@@ -362,15 +362,17 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">
-        {/* Credit Balance Display */}
+        {/* Credit Balance Display - Clickable link to Credits History */}
         {creditBalance > 0 && (
           <div className="mb-3 px-1">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-500/30">
-              <Coins className="h-4 w-4 text-emerald-500" />
-              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                {creditBalance.toLocaleString()} Credits
-              </span>
-            </div>
+            <Link to="/credits">
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 hover:from-emerald-500/30 hover:to-teal-500/30 transition-colors cursor-pointer">
+                <Coins className="h-4 w-4 text-emerald-500" />
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  {creditBalance.toLocaleString()} Credits
+                </span>
+              </div>
+            </Link>
           </div>
         )}
         {/* Free Plan Badge with Upgrade CTA */}
