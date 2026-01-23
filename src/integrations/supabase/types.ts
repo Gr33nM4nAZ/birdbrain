@@ -66,6 +66,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "ai_troubleshooting_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "ai_troubleshooting_logs_related_bird_id_fkey"
             columns: ["related_bird_id"]
             isOneToOne: false
@@ -140,6 +147,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "bird_diary_entries_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       bird_diary_media: {
@@ -192,6 +206,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "bird_diary_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       bird_gallery_media: {
@@ -238,6 +259,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_gallery_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
         ]
@@ -289,6 +317,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bird_housing_history_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -358,6 +393,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "bird_profile_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       brooder_batches: {
@@ -419,6 +461,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brooder_batches_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -496,6 +545,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "brooder_chicks_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "brooder_chicks_final_bird_id_fkey"
             columns: ["final_bird_id"]
             isOneToOne: false
@@ -552,6 +608,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "brooders_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       cartons: {
@@ -602,6 +665,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "cartons_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       duty_completion_logs: {
@@ -647,6 +717,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_completion_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -741,6 +818,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -926,6 +1010,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "eggs_guessed_bird_id_fkey"
             columns: ["guessed_bird_id"]
             isOneToOne: false
@@ -985,6 +1076,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expense_categories_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
         ]
@@ -1159,6 +1257,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "farm_birds_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "farm_birds_flock_id_fkey"
             columns: ["flock_id"]
             isOneToOne: false
@@ -1289,6 +1394,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "farm_breeds_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "farm_breeds_global_breed_id_fkey"
             columns: ["global_breed_id"]
             isOneToOne: false
@@ -1374,6 +1486,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "farm_duties_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "farm_duties_template_id_fkey"
             columns: ["template_id"]
             isOneToOne: false
@@ -1430,6 +1549,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "farm_expenses_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       farm_features: {
@@ -1472,6 +1598,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_features_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -1528,6 +1661,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "farm_invitations_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       farm_users: {
@@ -1567,6 +1707,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_users_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -1628,6 +1775,13 @@ export type Database = {
             columns: ["referred_by_farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farms_referred_by_farm_id_fkey"
+            columns: ["referred_by_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
         ]
@@ -1720,6 +1874,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "flock_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "flock_media_flock_id_fkey"
             columns: ["flock_id"]
             isOneToOne: false
@@ -1772,6 +1933,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flock_members_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -1838,6 +2006,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flocks_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -2224,6 +2399,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "housing_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       incubation_batch_eggs: {
@@ -2299,6 +2481,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "incubation_batch_eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "incubation_batch_eggs_parent_bird_id_fkey"
             columns: ["parent_bird_id"]
             isOneToOne: false
@@ -2371,6 +2560,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "incubation_batches_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "incubation_batches_incubator_id_fkey"
             columns: ["incubator_id"]
             isOneToOne: false
@@ -2426,6 +2622,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubator_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -2491,6 +2694,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "incubators_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       nesting_box_media: {
@@ -2533,6 +2743,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nesting_box_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -2584,6 +2801,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nesting_boxes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -2759,6 +2983,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "presale_inventory_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       profiles: {
@@ -2882,8 +3113,29 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "referral_rewards_original_referring_farm_id_fkey"
+            columns: ["original_referring_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "referral_rewards_referred_farm_id_fkey"
             columns: ["referred_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_rewards_referred_farm_id_fkey"
+            columns: ["referred_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_rewards_referring_farm_id_fkey"
+            columns: ["referring_farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
             referencedColumns: ["id"]
@@ -2892,7 +3144,7 @@ export type Database = {
             foreignKeyName: "referral_rewards_referring_farm_id_fkey"
             columns: ["referring_farm_id"]
             isOneToOne: false
-            referencedRelation: "farms"
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
         ]
@@ -2972,6 +3224,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_items_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -3070,6 +3329,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_log_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
           {
@@ -3173,6 +3439,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_share_templates_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
             referencedColumns: ["id"]
           },
         ]
@@ -3324,6 +3597,13 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "user_credits_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
       }
       user_subscriptions: {
@@ -3400,6 +3680,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "eggs_guessed_farm_breed_id_fkey"
             columns: ["guessed_farm_breed_id"]
             isOneToOne: false
@@ -3425,7 +3712,35 @@ export type Database = {
             referencedRelation: "farms"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "eggs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      farms_public_info: {
+        Row: {
+          created_at: string | null
+          farm_name: string | null
+          id: string | null
+          timezone: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          farm_name?: string | null
+          id?: string | null
+          timezone?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          farm_name?: string | null
+          id?: string | null
+          timezone?: string | null
+        }
+        Relationships: []
       }
       profiles_public: {
         Row: {
@@ -3457,6 +3772,53 @@ export type Database = {
         }
         Relationships: []
       }
+      user_subscriptions_safe: {
+        Row: {
+          created_at: string | null
+          end_date: string | null
+          id: string | null
+          payment_status: string | null
+          plan_id: string | null
+          start_date: string | null
+          status: string | null
+          trial_ends_at: string | null
+          updated_at: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          end_date?: string | null
+          id?: string | null
+          payment_status?: string | null
+          plan_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          trial_ends_at?: string | null
+          updated_at?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          end_date?: string | null
+          id?: string | null
+          payment_status?: string | null
+          plan_id?: string | null
+          start_date?: string | null
+          status?: string | null
+          trial_ends_at?: string | null
+          updated_at?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_subscriptions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       accept_farm_invitation: { Args: { _token: string }; Returns: Json }
@@ -3481,6 +3843,7 @@ export type Database = {
           status: string
         }[]
       }
+      get_public_farm_name: { Args: { _farm_id: string }; Returns: string }
       get_user_farm_role: {
         Args: { _farm_id: string }
         Returns: Database["public"]["Enums"]["app_role"]

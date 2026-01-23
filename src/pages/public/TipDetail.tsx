@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicNav } from "@/components/public/PublicNav";
 import { TipCard } from "@/components/public/TipCard";
@@ -134,24 +135,6 @@ export default function TipDetail() {
     }
   };
 
-  // Simple markdown to HTML (basic support)
-  const renderMarkdown = (md: string) => {
-    let html = md
-      .replace(/^### (.*$)/gim, '<h3 class="text-xl font-semibold mt-6 mb-3">$1</h3>')
-      .replace(/^## (.*$)/gim, '<h2 class="text-2xl font-semibold mt-8 mb-4">$1</h2>')
-      .replace(/^# (.*$)/gim, '<h1 class="text-3xl font-bold mt-8 mb-4">$1</h1>')
-      .replace(/\*\*(.*)\*\*/gim, '<strong>$1</strong>')
-      .replace(/\*(.*)\*/gim, '<em>$1</em>')
-      .replace(/^\- (.*$)/gim, '<li class="ml-4">$1</li>')
-      .replace(/^\d+\. (.*$)/gim, '<li class="ml-4 list-decimal">$1</li>')
-      .replace(/\n/gim, '<br />');
-    
-    // Wrap consecutive li items in ul
-    html = html.replace(/(<li.*<\/li>)(<br \/>)?(<li)/g, '$1$3');
-    
-    return html;
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
@@ -250,10 +233,9 @@ export default function TipDetail() {
         <Separator className="my-8" />
 
         {/* Content */}
-        <article 
-          className="prose prose-lg dark:prose-invert max-w-none"
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(tip.content_markdown) }}
-        />
+        <article className="prose prose-lg dark:prose-invert max-w-none">
+          <ReactMarkdown>{tip.content_markdown}</ReactMarkdown>
+        </article>
 
         <Separator className="my-8" />
 
