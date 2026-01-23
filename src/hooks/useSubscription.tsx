@@ -32,7 +32,10 @@ interface UserSubscription {
   plan: SubscriptionPlan;
 }
 
-// UnlockedFeature used internally but not exported
+interface UnlockedFeature {
+  moduleKey: string;
+  limitBonus: number;
+}
 
 interface SubscriptionContextType {
   subscription: UserSubscription | null;
@@ -65,6 +68,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { currentFarm } = useFarm();
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
   const [allPlans, setAllPlans] = useState<SubscriptionPlan[]>([]);
+  const [unlockedFeaturesData, setUnlockedFeaturesData] = useState<UnlockedFeature[]>([]);
   const [unlockedFeatures, setUnlockedFeatures] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -124,26 +128,32 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setSubscription(subData as UserSubscription);
       }
 
-      // Fetch credit-unlocked features for the current farm
+      // Fetch credit-unlocked features for the current farm with limit bonuses
       if (currentFarm?.id) {
         const { data: farmFeatures } = await supabase
           .from('farm_features')
           .select(`
             is_active,
-            feature_modules!inner(module_key)
+            feature_modules!inner(module_key, limit_bonus)
           `)
           .eq('farm_id', currentFarm.id)
           .eq('is_active', true);
 
         if (farmFeatures) {
-          const keys = farmFeatures
-            .map((f: any) => f.feature_modules?.module_key)
-            .filter(Boolean);
-          setUnlockedFeatures(keys);
+          const featuresWithBonuses = farmFeatures
+            .map((f: any) => ({
+              moduleKey: f.feature_modules?.module_key,
+              limitBonus: f.feature_modules?.limit_bonus || 0,
+            }))
+            .filter((f: UnlockedFeature) => f.moduleKey);
+          setUnlockedFeaturesData(featuresWithBonuses);
+          setUnlockedFeatures(featuresWithBonuses.map((f: UnlockedFeature) => f.moduleKey));
         } else {
+          setUnlockedFeaturesData([]);
           setUnlockedFeatures([]);
         }
       } else {
+        setUnlockedFeaturesData([]);
         setUnlockedFeatures([]);
       }
     } catch (error) {
@@ -169,34 +179,44 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     ? new Date(subscription.trial_ends_at) > new Date() 
     : false;
 
+  // Helper to get limit bonus for a feature key
+  const getLimitBonus = useCallback((featureKey: string): number => {
+    const feature = unlockedFeaturesData.find(f => f.moduleKey === featureKey);
+    return feature?.limitBonus || 0;
+  }, [unlockedFeaturesData]);
+
   const canAddMoreBirds = useCallback((currentCount: number): boolean => {
     if (!plan?.max_birds) return true; // null = unlimited
-    return currentCount < plan.max_birds;
-  }, [plan]);
+    const bonus = getLimitBonus('birds');
+    return currentCount < (plan.max_birds + bonus);
+  }, [plan, getLimitBonus]);
 
   const canAddMoreFarms = useCallback((currentCount: number): boolean => {
     if (!plan?.max_farms) return true; // null = unlimited
-    return currentCount < plan.max_farms;
+    return currentCount < plan.max_farms; // No bonus for farms
   }, [plan]);
 
   const canAddMoreBreeds = useCallback((currentCount: number): boolean => {
     if (!plan?.max_breeds) return true; // null = unlimited
-    return currentCount < plan.max_breeds;
-  }, [plan]);
+    const bonus = getLimitBonus('breeds');
+    return currentCount < (plan.max_breeds + bonus);
+  }, [plan, getLimitBonus]);
 
   const canAddMoreHousing = useCallback((currentCount: number): boolean => {
     if (!plan?.max_housing) return true; // null = unlimited
-    return currentCount < plan.max_housing;
-  }, [plan]);
+    const bonus = getLimitBonus('housing');
+    return currentCount < (plan.max_housing + bonus);
+  }, [plan, getLimitBonus]);
 
   const canAddMoreTeamMembers = useCallback((currentCount: number): boolean => {
     if (!plan?.max_team_members) return true; // null = unlimited
-    return currentCount < plan.max_team_members;
-  }, [plan]);
+    const bonus = getLimitBonus('team_members');
+    return currentCount < (plan.max_team_members + bonus);
+  }, [plan, getLimitBonus]);
 
   const canAddMoreMedia = useCallback((currentCount: number): boolean => {
     if (!plan?.max_profile_media) return true; // null = unlimited
-    return currentCount < plan.max_profile_media;
+    return currentCount < plan.max_profile_media; // No bonus for media
   }, [plan]);
 
   const hasFeature = useCallback((featureKey: string): boolean => {
