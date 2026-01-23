@@ -58,6 +58,7 @@ import Apply from "./pages/Apply";
 import FoundingTesters from "./pages/FoundingTesters";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
+import CreditsHistory from "./pages/CreditsHistory";
 import NotFound from "./pages/NotFound";
 import { CookieConsent } from "./components/CookieConsent";
 
@@ -116,6 +117,7 @@ const App = () => (
                     <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                     <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+                    <Route path="/credits" element={<ProtectedRoute><CreditsHistory /></ProtectedRoute>} />
                     
                     {/* Admin Routes */}
                     <Route path="/admin" element={<SuperAdminRoute><AdminPanel /></SuperAdminRoute>} />
