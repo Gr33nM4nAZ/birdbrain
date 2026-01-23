@@ -12,7 +12,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useUserCredits } from '@/hooks/useUserCredits';
+import { useAuth } from '@/hooks/useAuth';
+import { useFarm } from '@/hooks/useFarm';
+import { useSubscription } from '@/hooks/useSubscription';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 
 interface UpgradeComingSoonDialogProps {
   open: boolean;
@@ -36,7 +40,10 @@ export function UpgradeComingSoonDialog({
   onUnlocked,
 }: UpgradeComingSoonDialogProps) {
   const { toast } = useToast();
-  const { balance, spendCredits, loading: creditsLoading } = useUserCredits();
+  const { user } = useAuth();
+  const { currentFarm } = useFarm();
+  const { refetch: refetchSubscription } = useSubscription();
+  const { balance, refetch: refetchCredits, loading: creditsLoading } = useUserCredits();
   const [unlocking, setUnlocking] = useState(false);
   
   const monthlyPrice = customPricing?.monthly || '$3/mo';
@@ -45,25 +52,35 @@ export function UpgradeComingSoonDialog({
   const canUnlockWithCredits = creditCost > 0 && balance >= creditCost;
 
   const handleUnlockWithCredits = async () => {
-    if (!canUnlockWithCredits || !featureKey) return;
+    if (!canUnlockWithCredits || !featureKey || !user?.id || !currentFarm?.id) return;
     
     setUnlocking(true);
     try {
-      const success = await spendCredits(creditCost, `Unlock ${featureName}`);
-      if (success) {
-        toast({
-          title: 'Feature Unlocked! 🎉',
-          description: `${featureName} is now available. ${balance - creditCost} credits remaining.`,
-        });
-        onUnlocked?.();
-        onOpenChange(false);
-      } else {
-        toast({
-          variant: 'destructive',
-          title: 'Could not unlock',
-          description: 'Please try again or contact support.',
-        });
-      }
+      // Call the RPC function to atomically unlock the feature
+      const { error } = await supabase.rpc('unlock_feature_with_credits', {
+        p_farm_id: currentFarm.id,
+        p_feature_key: featureKey,
+        p_user_id: user.id,
+      });
+
+      if (error) throw error;
+
+      // Refetch credits and subscription to update UI
+      await Promise.all([refetchCredits(), refetchSubscription()]);
+      
+      toast({
+        title: 'Feature Unlocked! 🎉',
+        description: `${featureName} is now available for your farm.`,
+      });
+      onUnlocked?.();
+      onOpenChange(false);
+    } catch (error: any) {
+      console.error('Error unlocking feature:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Could not unlock',
+        description: error.message || 'Please try again or contact support.',
+      });
     } finally {
       setUnlocking(false);
     }
