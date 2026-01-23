@@ -12,7 +12,8 @@ import {
   TrendingUp, 
   ArrowRight,
   Loader2,
-  ClipboardList
+  ClipboardList,
+  DollarSign
 } from 'lucide-react';
 
 interface Stats {
@@ -218,6 +219,23 @@ export default function AdminPanel() {
                     </CardTitle>
                     <CardDescription>
                       Create and manage help articles, common issues, and solutions
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
+
+              <Card className="hover:bg-muted/50 transition-colors">
+                <Link to="/admin/pricing">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      <span className="flex items-center gap-2">
+                        <DollarSign className="h-5 w-5" />
+                        Upgrade Pricing
+                      </span>
+                      <ArrowRight className="h-5 w-5" />
+                    </CardTitle>
+                    <CardDescription>
+                      Configure pricing for upgrade prompts displayed throughout the app
                     </CardDescription>
                   </CardHeader>
                 </Link>
