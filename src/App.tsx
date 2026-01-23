@@ -9,6 +9,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { FarmProvider } from "@/hooks/useFarm";
 import { PermissionProvider } from "@/hooks/usePermissions";
 import { SubscriptionProvider } from "@/hooks/useSubscription";
+import { UpgradePricingProvider } from "@/hooks/useUpgradePricing";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { SuperAdminRoute } from "@/components/SuperAdminRoute";
 import Auth from "./pages/Auth";
@@ -52,6 +53,7 @@ import AdminUsers from "./pages/admin/AdminUsers";
 import AdminBreeds from "./pages/admin/AdminBreeds";
 import AdminTips from "./pages/admin/AdminTips";
 import AdminApplications from "./pages/admin/AdminApplications";
+import AdminPricing from "./pages/admin/AdminPricing";
 import Apply from "./pages/Apply";
 import FoundingTesters from "./pages/FoundingTesters";
 import Terms from "./pages/Terms";
@@ -68,9 +70,10 @@ const App = () => (
         <AuthProvider>
           <FarmProvider>
             <SubscriptionProvider>
-              <PermissionProvider>
-                <Toaster />
-                <Sonner />
+              <UpgradePricingProvider>
+                <PermissionProvider>
+                  <Toaster />
+                  <Sonner />
                 <BrowserRouter>
                   <Routes>
                     {/* Public Routes */}
@@ -121,6 +124,7 @@ const App = () => (
                     <Route path="/admin/breeds" element={<SuperAdminRoute><AdminBreeds /></SuperAdminRoute>} />
                     <Route path="/admin/tips" element={<SuperAdminRoute><AdminTips /></SuperAdminRoute>} />
                     <Route path="/admin/applications" element={<SuperAdminRoute><AdminApplications /></SuperAdminRoute>} />
+                    <Route path="/admin/pricing" element={<SuperAdminRoute><AdminPricing /></SuperAdminRoute>} />
                     
                     <Route path="/invite/:token" element={<AcceptInvitation />} />
                     <Route path="/share/bird/:token" element={<PublicBirdProfile />} />
@@ -129,7 +133,8 @@ const App = () => (
                   </Routes>
                   <CookieConsent />
                 </BrowserRouter>
-              </PermissionProvider>
+                </PermissionProvider>
+              </UpgradePricingProvider>
             </SubscriptionProvider>
           </FarmProvider>
         </AuthProvider>

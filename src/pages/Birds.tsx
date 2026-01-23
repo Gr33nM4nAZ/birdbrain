@@ -7,10 +7,10 @@ import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Plus, Bird as BirdIcon, Search, Lock } from 'lucide-react';
+import { Plus, Bird as BirdIcon, Search } from 'lucide-react';
 import { BirdCard } from '@/components/BirdCard';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
-import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
+import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
 
 export default function Birds() {
   const { currentFarm } = useFarm();
@@ -18,7 +18,6 @@ export default function Birds() {
   const [birds, setBirds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
 
   useEffect(() => {
     if (!currentFarm) return;
@@ -67,9 +66,13 @@ export default function Birds() {
                 <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
               </Button>
             ) : (
-              <Button variant="outline" onClick={() => setUpgradeDialogOpen(true)}>
-                <Lock className="h-4 w-4 mr-2" />Limit Reached
-              </Button>
+              <LimitedActionButton
+                canPerformAction={false}
+                onClick={() => {}}
+                actionLabel="Add Bird"
+                featureKey={FEATURE_KEYS.birds}
+                actionIcon={<Plus className="h-4 w-4 mr-2" />}
+              />
             )}
           </div>
         </div>
@@ -103,12 +106,6 @@ export default function Birds() {
             ))}
           </div>
         )}
-
-        <UpgradeComingSoonDialog
-          open={upgradeDialogOpen}
-          onOpenChange={setUpgradeDialogOpen}
-          featureName="More Birds"
-        />
       </div>
     </AppLayout>
   );

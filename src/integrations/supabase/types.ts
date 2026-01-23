@@ -3252,6 +3252,45 @@ export type Database = {
         }
         Relationships: []
       }
+      upgrade_pricing: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          feature_key: string
+          feature_name: string
+          id: string
+          is_active: boolean | null
+          monthly_price: string
+          sort_order: number | null
+          updated_at: string | null
+          yearly_price: string
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          feature_key: string
+          feature_name: string
+          id?: string
+          is_active?: boolean | null
+          monthly_price: string
+          sort_order?: number | null
+          updated_at?: string | null
+          yearly_price: string
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          feature_key?: string
+          feature_name?: string
+          id?: string
+          is_active?: boolean | null
+          monthly_price?: string
+          sort_order?: number | null
+          updated_at?: string | null
+          yearly_price?: string
+        }
+        Relationships: []
+      }
       user_credits: {
         Row: {
           amount: number

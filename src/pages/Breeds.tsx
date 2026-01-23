@@ -16,7 +16,10 @@ import { FarmBreedCard } from '@/components/FarmBreedCard';
 import { EditFarmBreedDialog } from '@/components/EditFarmBreedDialog';
 import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
+import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
+import { useUpgradePricing } from '@/hooks/useUpgradePricing';
 import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
+
 // Species-specific placeholder gradients
 const speciesPlaceholders: Record<string, string> = {
   'Chicken': 'from-amber-100 to-orange-200',
@@ -31,6 +34,7 @@ export default function Breeds() {
   const { currentFarm } = useFarm();
   const { toast } = useToast();
   const { canAddMoreBreeds, plan } = useSubscription();
+  const { getPricing, getFeatureName } = useUpgradePricing();
   const [globalBreeds, setGlobalBreeds] = useState<any[]>([]);
   const [farmBreeds, setFarmBreeds] = useState<any[]>([]);
   const [search, setSearch] = useState('');
@@ -149,26 +153,23 @@ export default function Breeds() {
                 className="hidden sm:block min-w-[120px]"
               />
             )}
-            {canAddBreed ? (
-              <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="outline">
-                    <Plus className="h-4 w-4 mr-2" />Custom Breed
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-2xl max-h-[90vh]">
-                  <DialogHeader><DialogTitle>Create Custom Breed</DialogTitle></DialogHeader>
-                  <CustomBreedForm 
-                    onSuccess={handleCustomBreedSuccess} 
-                    onCancel={() => setIsOpen(false)} 
-                  />
-                </DialogContent>
-              </Dialog>
-            ) : (
-              <Button variant="outline" onClick={() => setUpgradeDialogOpen(true)}>
-                <Lock className="h-4 w-4 mr-2" />Limit Reached
-              </Button>
-            )}
+            <Dialog open={isOpen} onOpenChange={setIsOpen}>
+              <LimitedActionButton
+                canPerformAction={canAddBreed}
+                onClick={() => setIsOpen(true)}
+                actionLabel="Custom Breed"
+                featureKey={FEATURE_KEYS.breeds}
+                actionIcon={<Plus className="h-4 w-4 mr-2" />}
+                variant="outline"
+              />
+              <DialogContent className="max-w-2xl max-h-[90vh]">
+                <DialogHeader><DialogTitle>Create Custom Breed</DialogTitle></DialogHeader>
+                <CustomBreedForm 
+                  onSuccess={handleCustomBreedSuccess} 
+                  onCancel={() => setIsOpen(false)} 
+                />
+              </DialogContent>
+            </Dialog>
           </div>
         </div>
 
@@ -331,7 +332,8 @@ export default function Breeds() {
         <UpgradeComingSoonDialog
           open={upgradeDialogOpen}
           onOpenChange={setUpgradeDialogOpen}
-          featureName="More Breeds"
+          featureName={getFeatureName(FEATURE_KEYS.breeds)}
+          customPricing={getPricing(FEATURE_KEYS.breeds)}
         />
       </div>
     </AppLayout>
