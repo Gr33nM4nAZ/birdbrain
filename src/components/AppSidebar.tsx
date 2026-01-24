@@ -6,7 +6,7 @@ import {
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
-  MessageSquareText, Moon, Sun, Crown, Star, Shield, Coins
+  MessageSquareText, Moon, Sun, Crown, Star, Shield, Coins, Gift
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
@@ -64,6 +64,7 @@ const navSections: NavSection[] = [
     items: [
       { title: 'Dashboard', url: '/dashboard', icon: Home },
       { title: 'Team', url: '/farm-team', icon: Users },
+      { title: 'Refer & Earn', url: '/referrals', icon: Gift },
     ],
   },
   {

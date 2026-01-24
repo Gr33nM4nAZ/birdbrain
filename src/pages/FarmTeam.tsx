@@ -12,8 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Input } from '@/components/ui/input';
-import { Users, UserPlus, Copy, Link, Check, Trash2, Clock, Mail } from 'lucide-react';
+import { Users, UserPlus, Trash2, Clock, Mail } from 'lucide-react';
 import { format } from 'date-fns';
 import { InviteTeamMemberDialog } from '@/components/InviteTeamMemberDialog';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
@@ -77,7 +76,6 @@ export default function FarmTeam() {
   const [isOwner, setIsOwner] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
-  const [copiedReferral, setCopiedReferral] = useState(false);
 
   const canInvite = canAddMoreTeamMembers(teamMembers.length);
 
@@ -228,17 +226,6 @@ export default function FarmTeam() {
     }
   };
 
-  const copyReferralLink = async () => {
-    if (!currentFarm?.referral_code) return;
-    
-    const referralLink = `${window.location.origin}/join?ref=${currentFarm.referral_code}`;
-    await navigator.clipboard.writeText(referralLink);
-    setCopiedReferral(true);
-    toast({ title: "Referral link copied!" });
-    
-    setTimeout(() => setCopiedReferral(false), 2000);
-  };
-
   const canManageTeam = isOwner || isAdmin;
 
   // Handle no farm selected state
@@ -314,39 +301,6 @@ export default function FarmTeam() {
           />
         )}
 
-        {/* Referral Link Card */}
-        {currentFarm?.referral_code && (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Link className="h-5 w-5" />
-                Farm Referral Link
-              </CardTitle>
-              <CardDescription>
-                Share this link to invite new farmers to BirdBrain. You'll earn rewards when they join!
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex gap-2">
-                <Input
-                  readOnly
-                  value={`${window.location.origin}/join?ref=${currentFarm.referral_code}`}
-                  className="font-mono text-sm"
-                />
-                <Button variant="outline" onClick={copyReferralLink}>
-                  {copiedReferral ? (
-                    <Check className="h-4 w-4" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Referral Code: <span className="font-mono font-bold">{currentFarm.referral_code}</span>
-              </p>
-            </CardContent>
-          </Card>
-        )}
 
         {/* Team Members Table */}
         <Card>
