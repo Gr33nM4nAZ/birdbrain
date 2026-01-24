@@ -6,7 +6,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle, Sparkles } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle, Sparkles, Gift, Copy } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 import { differenceInDays } from 'date-fns';
 
@@ -44,6 +46,8 @@ interface QuickAction {
 export default function Dashboard() {
   const { currentFarm, farms } = useFarm();
   const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({
     totalBirds: 0,
     totalFlocks: 0,
@@ -58,6 +62,18 @@ export default function Dashboard() {
     nextHatchName: null,
   });
   const [loading, setLoading] = useState(true);
+
+  const referralLink = currentFarm?.referral_code 
+    ? `https://birdbrain.site/join?ref=${currentFarm.referral_code}`
+    : '';
+
+  const copyReferralLink = async () => {
+    if (!referralLink) return;
+    await navigator.clipboard.writeText(referralLink);
+    setCopied(true);
+    toast({ title: "Referral link copied!" });
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   useEffect(() => {
     async function fetchStats() {
@@ -263,6 +279,38 @@ export default function Dashboard() {
                 <Button asChild className="shrink-0">
                   <Link to="/apply">Apply to Upgrade</Link>
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Referral Card */}
+        {currentFarm?.referral_code && (
+          <Card className="border-primary/20 bg-gradient-to-r from-primary/5 via-transparent to-accent/5">
+            <CardContent className="py-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Gift className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                  <div>
+                    <h3 className="font-medium">Share BirdBrain & Earn</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Invite other farmers with your referral link and earn credits when they join.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-2 w-full sm:w-auto">
+                  <Input
+                    readOnly
+                    value={referralLink}
+                    className="font-mono text-xs flex-1 sm:w-64 bg-background"
+                  />
+                  <Button variant="outline" size="icon" onClick={copyReferralLink} className="shrink-0">
+                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  </Button>
+                  <Button asChild variant="default" className="shrink-0">
+                    <Link to="/referrals">Details</Link>
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
