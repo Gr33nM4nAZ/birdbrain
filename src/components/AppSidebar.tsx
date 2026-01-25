@@ -125,7 +125,8 @@ const navSections: NavSection[] = [
       { title: 'Expenses', url: '/expenses', icon: DollarSign },
       { title: 'Sales', url: '/sales', icon: ShoppingBag },
       { title: 'Presales', url: '/presales', icon: Package },
-      { title: 'Features', url: '/features', icon: Sparkles },
+      // TEMPORARILY HIDDEN - Credit-based feature store disabled pending legal review
+      // { title: 'Features', url: '/features', icon: Sparkles },
     ],
   },
 ];
