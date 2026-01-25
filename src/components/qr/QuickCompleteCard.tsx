@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { CheckCircle2, Droplets, Utensils, Clock, User, Loader2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { CheckCircle2, Droplets, Utensils, Clock, User, Loader2, Mic, MicOff } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { useVoiceInput } from '@/hooks/useVoiceInput';
+import { cn } from '@/lib/utils';
 
 interface DutyMatch {
   id: string;
@@ -38,6 +40,27 @@ export function QuickCompleteCard({
 }: QuickCompleteCardProps) {
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const {
+    isListening,
+    isSupported,
+    transcript,
+    error: voiceError,
+    startListening,
+    stopListening,
+    resetTranscript,
+  } = useVoiceInput();
+
+  // Append voice transcript to notes
+  useEffect(() => {
+    if (transcript) {
+      setNotes(prev => {
+        const separator = prev && !prev.endsWith(' ') ? ' ' : '';
+        return prev + separator + transcript;
+      });
+      resetTranscript();
+    }
+  }, [transcript, resetTranscript]);
 
   const handleComplete = async () => {
     setIsSubmitting(true);
@@ -45,6 +68,14 @@ export function QuickCompleteCard({
       await onComplete(notes.trim() || undefined);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleMicToggle = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      startListening();
     }
   };
 
@@ -114,19 +145,57 @@ export function QuickCompleteCard({
           </div>
         )}
 
-        {/* Notes Field */}
+        {/* Notes Field with Voice Input */}
         <div className="space-y-2">
           <label htmlFor="notes" className="text-sm font-medium text-foreground">
             Anything noteworthy? <span className="text-muted-foreground">(optional)</span>
           </label>
-          <Textarea
-            id="notes"
-            placeholder="e.g., Feeder was nearly empty, refilled completely..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="min-h-[80px] text-base"
-            disabled={isSubmitting || isLoading}
-          />
+          <div className="flex gap-2">
+            <Textarea
+              id="notes"
+              placeholder={isListening ? "Listening..." : "e.g., Feeder was nearly empty, refilled completely..."}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className={cn(
+                "min-h-[80px] text-base flex-1",
+                isListening && "border-destructive ring-1 ring-destructive"
+              )}
+              disabled={isSubmitting || isLoading}
+            />
+            {isSupported && (
+              <Button
+                type="button"
+                variant={isListening ? "destructive" : "outline"}
+                size="icon"
+                onClick={handleMicToggle}
+                disabled={isSubmitting || isLoading}
+                className={cn(
+                  "h-[80px] w-14 shrink-0",
+                  isListening && "animate-pulse"
+                )}
+                aria-label={isListening ? "Stop listening" : "Start voice input"}
+              >
+                {isListening ? (
+                  <MicOff className="h-6 w-6" />
+                ) : (
+                  <Mic className="h-6 w-6" />
+                )}
+              </Button>
+            )}
+          </div>
+          {isListening && (
+            <p className="text-sm text-destructive font-medium animate-pulse">
+              🎙️ Listening... Speak now
+            </p>
+          )}
+          {voiceError && (
+            <p className="text-sm text-destructive">{voiceError}</p>
+          )}
+          {isSupported && !isListening && (
+            <p className="text-xs text-muted-foreground">
+              Tap the mic to speak your notes
+            </p>
+          )}
         </div>
 
         {/* Complete Button - Extra Large for Mobile */}
