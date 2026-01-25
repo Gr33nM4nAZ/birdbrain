@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { format, addDays } from 'date-fns';
+import { format, addDays, startOfWeek, endOfWeek } from 'date-fns';
 import { 
   LayoutTemplate, Plus, Play, Clock, Trophy, 
-  Repeat, Users, Building2, Thermometer, Baby, Trash2, Edit
+  Repeat, Users, Building2, Thermometer, Baby, Trash2, Edit, AlertCircle
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -14,6 +14,7 @@ import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   Dialog,
   DialogContent,
@@ -33,7 +34,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { cn } from '@/lib/utils';
 
 interface GlobalTemplate {
@@ -74,20 +74,7 @@ export default function DutyTemplates() {
   const { user } = useAuth();
   const { hasPermission, loading: permissionsLoading } = usePermissions();
   const { toast } = useToast();
-  const { canUseDuties, isFreeTier } = useSubscription();
-
-  // Show locked page for Free tier users
-  if (isFreeTier && !canUseDuties) {
-    return (
-      <AppLayout>
-        <LockedFeaturePage
-          featureName="Duty Templates"
-          featureDescription="Create and schedule duties from templates to keep your farm running smoothly. This feature is available on paid plans."
-          icon={<LayoutTemplate className="h-8 w-8 text-muted-foreground" />}
-        />
-      </AppLayout>
-    );
-  }
+  const { isFreeTier, maxScheduledDutiesPerWeek, canScheduleMoreDuties } = useSubscription();
 
   const [globalTemplates, setGlobalTemplates] = useState<GlobalTemplate[]>([]);
   const [farmDuties, setFarmDuties] = useState<FarmDuty[]>([]);
@@ -98,13 +85,35 @@ export default function DutyTemplates() {
   const [scheduleDate, setScheduleDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [scheduleTime, setScheduleTime] = useState<string>('');
   const [assignToUserId, setAssignToUserId] = useState<string>('');
+  const [thisWeekDutyCount, setThisWeekDutyCount] = useState(0);
 
   const canManageDuties = hasPermission('duty:manage');
 
   useEffect(() => {
     fetchTemplates();
     fetchFarmUsers();
+    fetchThisWeekDutyCount();
   }, [currentFarm]);
+
+  const fetchThisWeekDutyCount = async () => {
+    if (!currentFarm) return;
+    
+    const now = new Date();
+    const weekStart = startOfWeek(now, { weekStartsOn: 0 });
+    const weekEnd = endOfWeek(now, { weekStartsOn: 0 });
+
+    const { count } = await supabase
+      .from('duty_instances')
+      .select('*', { count: 'exact', head: true })
+      .eq('farm_id', currentFarm.id)
+      .gte('scheduled_for_date', format(weekStart, 'yyyy-MM-dd'))
+      .lte('scheduled_for_date', format(weekEnd, 'yyyy-MM-dd'));
+
+    setThisWeekDutyCount(count || 0);
+  };
+
+  const canSchedule = canScheduleMoreDuties(thisWeekDutyCount);
+  const limitReached = isFreeTier && maxScheduledDutiesPerWeek !== null && thisWeekDutyCount >= maxScheduledDutiesPerWeek;
 
   const fetchTemplates = async () => {
     setLoading(true);
@@ -285,6 +294,26 @@ export default function DutyTemplates() {
           </Button>
         </div>
 
+        {/* Limit Indicator for Free Tier */}
+        {isFreeTier && maxScheduledDutiesPerWeek !== null && (
+          <Alert variant={limitReached ? "destructive" : "default"} className={cn(
+            !limitReached && "border-primary/30 bg-primary/5"
+          )}>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="flex items-center justify-between">
+              <span>
+                <strong>{thisWeekDutyCount}</strong> of <strong>{maxScheduledDutiesPerWeek}</strong> duties scheduled this week
+                {limitReached && " — Limit reached"}
+              </span>
+              {limitReached && (
+                <Button asChild size="sm" variant="outline" className="ml-4">
+                  <Link to="/apply">Upgrade for unlimited</Link>
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* Farm's Active Duties */}
         {farmDuties.length > 0 && (
           <Card className="shadow-warm">
@@ -387,9 +416,10 @@ export default function DutyTemplates() {
                                 size="sm" 
                                 variant="outline"
                                 onClick={() => setSelectedTemplate(template)}
+                                disabled={limitReached}
                               >
                                 <Plus className="h-3 w-3 mr-1" />
-                                Schedule
+                                {limitReached ? 'Limit Reached' : 'Schedule'}
                               </Button>
                             </DialogTrigger>
                             <DialogContent>

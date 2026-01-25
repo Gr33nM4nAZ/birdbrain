@@ -2822,6 +2822,109 @@ export type Database = {
           },
         ]
       }
+      notification_preferences: {
+        Row: {
+          created_at: string | null
+          duty_assigned: boolean | null
+          duty_overdue: boolean | null
+          duty_reminders: boolean | null
+          email_digest_enabled: boolean | null
+          email_duty_assigned: boolean | null
+          email_duty_reminders: boolean | null
+          id: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          duty_assigned?: boolean | null
+          duty_overdue?: boolean | null
+          duty_reminders?: boolean | null
+          email_digest_enabled?: boolean | null
+          email_duty_assigned?: boolean | null
+          email_duty_reminders?: boolean | null
+          id?: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          duty_assigned?: boolean | null
+          duty_overdue?: boolean | null
+          duty_reminders?: boolean | null
+          email_digest_enabled?: boolean | null
+          email_duty_assigned?: boolean | null
+          email_duty_reminders?: boolean | null
+          id?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          action_url: string | null
+          created_at: string | null
+          farm_id: string | null
+          id: string
+          is_read: boolean | null
+          message: string | null
+          read_at: string | null
+          related_duty_instance_id: string | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          action_url?: string | null
+          created_at?: string | null
+          farm_id?: string | null
+          id?: string
+          is_read?: boolean | null
+          message?: string | null
+          read_at?: string | null
+          related_duty_instance_id?: string | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          action_url?: string | null
+          created_at?: string | null
+          farm_id?: string | null
+          id?: string
+          is_read?: boolean | null
+          message?: string | null
+          read_at?: string | null
+          related_duty_instance_id?: string | null
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_related_duty_instance_id_fkey"
+            columns: ["related_duty_instance_id"]
+            isOneToOne: false
+            referencedRelation: "duty_instances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       permissions: {
         Row: {
           category: string | null
@@ -3465,6 +3568,7 @@ export type Database = {
           max_hosted_videos_per_bird: number | null
           max_housing: number | null
           max_profile_media: number | null
+          max_scheduled_duties_per_week: number | null
           max_team_members: number | null
           plan_name: string
           price_monthly: number
@@ -3481,6 +3585,7 @@ export type Database = {
           max_hosted_videos_per_bird?: number | null
           max_housing?: number | null
           max_profile_media?: number | null
+          max_scheduled_duties_per_week?: number | null
           max_team_members?: number | null
           plan_name: string
           price_monthly?: number
@@ -3497,6 +3602,7 @@ export type Database = {
           max_hosted_videos_per_bird?: number | null
           max_housing?: number | null
           max_profile_media?: number | null
+          max_scheduled_duties_per_week?: number | null
           max_team_members?: number | null
           plan_name?: string
           price_monthly?: number

@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { useNotifications } from '@/hooks/useNotifications';
 import { supabase } from '@/integrations/supabase/client';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -20,7 +22,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, User, Lock, Trash2, Shield } from 'lucide-react';
+import { Loader2, User, Lock, Trash2, Shield, Bell, Mail } from 'lucide-react';
 import { z } from 'zod';
 
 const passwordSchema = z.string().min(6, 'Password must be at least 6 characters');
@@ -28,9 +30,11 @@ const passwordSchema = z.string().min(6, 'Password must be at least 6 characters
 export default function AccountSettings() {
   const navigate = useNavigate();
   const { user, updatePassword, signOut } = useAuth();
+  const { preferences, updatePreferences } = useNotifications();
   const { toast } = useToast();
   
   const [loading, setLoading] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -205,6 +209,120 @@ export default function AccountSettings() {
                 Update Password
               </Button>
             </form>
+          </CardContent>
+        </Card>
+
+
+        {/* Notification Preferences */}
+        <Card className="shadow-warm">
+          <CardHeader>
+            <CardTitle className="font-heading flex items-center gap-2">
+              <Bell className="h-5 w-5" />
+              Notification Preferences
+            </CardTitle>
+            <CardDescription>Control how you receive notifications</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* In-App Notifications */}
+            <div className="space-y-4">
+              <h4 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">
+                In-App Notifications
+              </h4>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="duty-reminders">Duty Reminders</Label>
+                    <p className="text-xs text-muted-foreground">Get reminded about upcoming duties</p>
+                  </div>
+                  <Switch
+                    id="duty-reminders"
+                    checked={preferences?.duty_reminders ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ duty_reminders: checked });
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="duty-assigned">Duty Assignments</Label>
+                    <p className="text-xs text-muted-foreground">Get notified when duties are assigned to you</p>
+                  </div>
+                  <Switch
+                    id="duty-assigned"
+                    checked={preferences?.duty_assigned ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ duty_assigned: checked });
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="duty-overdue">Overdue Alerts</Label>
+                    <p className="text-xs text-muted-foreground">Get alerted when duties become overdue</p>
+                  </div>
+                  <Switch
+                    id="duty-overdue"
+                    checked={preferences?.duty_overdue ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ duty_overdue: checked });
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Email Notifications */}
+            <div className="space-y-4">
+              <h4 className="font-medium text-sm text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+                <Mail className="h-4 w-4" />
+                Email Notifications
+              </h4>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="email-duty-reminders">Duty Reminder Emails</Label>
+                    <p className="text-xs text-muted-foreground">Receive email reminders for upcoming duties</p>
+                  </div>
+                  <Switch
+                    id="email-duty-reminders"
+                    checked={preferences?.email_duty_reminders ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ email_duty_reminders: checked });
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="email-duty-assigned">Assignment Emails</Label>
+                    <p className="text-xs text-muted-foreground">Get an email when a duty is assigned to you</p>
+                  </div>
+                  <Switch
+                    id="email-duty-assigned"
+                    checked={preferences?.email_duty_assigned ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ email_duty_assigned: checked });
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
