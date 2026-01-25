@@ -1,168 +1,298 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Loader2, QrCode, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { useQRCodes, QRCode as QRCodeType } from '@/hooks/useQRCodes';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { QuickCompleteCard, DutyMatch, StationInfo } from '@/components/qr/QuickCompleteCard';
 import confetti from 'canvas-confetti';
+
+type ScanMode = 'loading' | 'confirm' | 'success' | 'error';
+
+interface DutyInstanceWithDetails {
+  id: string;
+  scheduled_time: string | null;
+  assigned_to_user_id: string | null;
+  status: string;
+  related_housing_id: string | null;
+  farm_duties: {
+    id: string;
+    custom_name: string | null;
+    duty_category: string;
+    time_window_start: string | null;
+    time_window_end: string | null;
+  };
+  assigned_user?: {
+    full_name: string | null;
+  } | null;
+}
 
 export default function ScanHandler() {
   const { codeData } = useParams<{ codeData: string }>();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const { resolveQRCode } = useQRCodes();
-  const [loading, setLoading] = useState(true);
+  
+  const [mode, setMode] = useState<ScanMode>('loading');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [stationInfo, setStationInfo] = useState<StationInfo | null>(null);
+  const [matchedDuty, setMatchedDuty] = useState<DutyMatch | null>(null);
+  const [qrCode, setQrCode] = useState<QRCodeType | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
 
     if (!codeData) {
       setError('Invalid QR code');
-      setLoading(false);
+      setMode('error');
       return;
     }
 
     handleScan();
   }, [codeData, authLoading]);
 
-  const handleQuickComplete = async (code: QRCodeType) => {
-    if (!user?.id) {
+  const findMatchingDuty = async (
+    code: QRCodeType,
+    userId: string
+  ): Promise<{ duty: DutyMatch | null; rawDuty: DutyInstanceWithDetails | null }> => {
+    const now = new Date();
+    const today = format(now, 'yyyy-MM-dd');
+    const currentHour = now.getHours();
+
+    // Get station info first
+    const { data: station } = await supabase
+      .from('feed_water_stations')
+      .select('id, name, housing_id')
+      .eq('id', code.asset_id)
+      .maybeSingle();
+
+    // Query for pending daily duties for today
+    let query = supabase
+      .from('duty_instances')
+      .select(`
+        id,
+        scheduled_time,
+        assigned_to_user_id,
+        status,
+        related_housing_id,
+        farm_duties!inner(
+          id,
+          custom_name,
+          duty_category,
+          time_window_start,
+          time_window_end
+        )
+      `)
+      .eq('farm_id', code.farm_id)
+      .eq('scheduled_for_date', today)
+      .eq('status', 'pending')
+      .eq('farm_duties.duty_category', 'daily');
+
+    // If station has housing, prefer duties for that housing
+    if (station?.housing_id) {
+      query = query.eq('related_housing_id', station.housing_id);
+    }
+
+    const { data: duties, error: queryError } = await query;
+
+    if (queryError || !duties || duties.length === 0) {
+      return { duty: null, rawDuty: null };
+    }
+
+    // Score and rank duties
+    const scoredDuties = duties.map((duty: any) => {
+      let score = 0;
+      const farmDuty = duty.farm_duties;
+
+      // Priority 1: Assigned to current user (highest priority)
+      if (duty.assigned_to_user_id === userId) {
+        score += 100;
+      }
+
+      // Priority 2: Time window matching
+      if (farmDuty.time_window_start && farmDuty.time_window_end) {
+        const startHour = parseInt(farmDuty.time_window_start.split(':')[0], 10);
+        const endHour = parseInt(farmDuty.time_window_end.split(':')[0], 10);
+        
+        if (currentHour >= startHour && currentHour <= endHour) {
+          score += 50; // Within time window
+        }
+      } else if (duty.scheduled_time) {
+        const scheduledHour = parseInt(duty.scheduled_time.split(':')[0], 10);
+        const hourDiff = Math.abs(currentHour - scheduledHour);
+        
+        if (hourDiff <= 2) {
+          score += 40; // Within 2 hours of scheduled time
+        } else if (hourDiff <= 4) {
+          score += 20; // Within 4 hours
+        }
+      } else {
+        // No specific time - check if morning/afternoon matches
+        const isMorning = currentHour < 12;
+        // Default morning duties get priority in morning, etc.
+        score += 10;
+      }
+
+      // Priority 3: Housing match (if station has housing)
+      if (station?.housing_id && duty.related_housing_id === station.housing_id) {
+        score += 30;
+      }
+
+      // Priority 4: Unassigned duties are available to anyone
+      if (!duty.assigned_to_user_id) {
+        score += 5;
+      }
+
+      return { duty, score };
+    });
+
+    // Sort by score descending
+    scoredDuties.sort((a, b) => b.score - a.score);
+
+    const bestMatch = scoredDuties[0]?.duty as DutyInstanceWithDetails;
+    
+    if (!bestMatch) {
+      return { duty: null, rawDuty: null };
+    }
+
+    // Fetch assigned user name if assigned
+    let assignedUserName: string | null = null;
+    if (bestMatch.assigned_to_user_id) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('full_name')
+        .eq('id', bestMatch.assigned_to_user_id)
+        .maybeSingle();
+      assignedUserName = profile?.full_name || null;
+    }
+
+    // Format time window for display
+    let timeWindow: string | undefined;
+    const farmDuty = bestMatch.farm_duties;
+    if (farmDuty.time_window_start && farmDuty.time_window_end) {
+      timeWindow = `${farmDuty.time_window_start} - ${farmDuty.time_window_end}`;
+    } else if (bestMatch.scheduled_time) {
+      timeWindow = bestMatch.scheduled_time;
+    }
+
+    return {
+      duty: {
+        id: bestMatch.id,
+        dutyName: farmDuty.custom_name || 'Daily Check',
+        assignedToName: assignedUserName || undefined,
+        isAssignedToCurrentUser: bestMatch.assigned_to_user_id === userId,
+        scheduledTime: bestMatch.scheduled_time || undefined,
+        timeWindow,
+      },
+      rawDuty: bestMatch,
+    };
+  };
+
+  const handleQuickComplete = async (notes?: string) => {
+    if (!user?.id || !qrCode) {
       setError('Please sign in to complete tasks');
-      setLoading(false);
+      setMode('error');
       return;
     }
 
     try {
-      const today = format(new Date(), 'yyyy-MM-dd');
-      
-      // Find today's pending daily duty that matches feeding or watering
-      // We look for duties scheduled for today that are still pending
-      const dutyCategory = code.asset_type === 'FEED_STATION' ? 'feeding' : 'watering';
-      
-      // First, get the station info to get housing_id if any
-      const { data: station } = await supabase
-        .from('feed_water_stations')
-        .select('id, name, housing_id')
-        .eq('id', code.asset_id)
-        .single();
-
-      // Find a pending duty instance for today
-      // Priority: Match by housing if station has housing, else match by farm and duty type
-      let dutyQuery = supabase
-        .from('duty_instances')
-        .select(`
-          id,
-          duty_id,
-          status,
-          farm_duties!inner(
-            id,
-            duty_category,
-            custom_name
-          )
-        `)
-        .eq('farm_id', code.farm_id)
-        .eq('scheduled_for_date', today)
-        .eq('status', 'pending')
-        .eq('farm_duties.duty_category', 'daily');
-
-      // If station has housing, prefer duties for that housing
-      if (station?.housing_id) {
-        dutyQuery = dutyQuery.eq('related_housing_id', station.housing_id);
-      }
-
-      const { data: dutyInstances } = await dutyQuery.limit(1);
-
-      if (dutyInstances && dutyInstances.length > 0) {
-        const dutyInstance = dutyInstances[0];
-        
-        // Complete the duty
+      if (matchedDuty) {
+        // Complete the matched duty
         const { error: updateError } = await supabase
           .from('duty_instances')
           .update({
             status: 'completed',
             completed_at: new Date().toISOString(),
             completed_by_user_id: user.id,
-            notes: `Quick-completed via QR scan at ${code.label || station?.name || 'station'}`,
+            notes: notes 
+              ? `QR scan: ${notes}` 
+              : `Quick-completed via QR scan at ${stationInfo?.name || 'station'}`,
           })
-          .eq('id', dutyInstance.id);
+          .eq('id', matchedDuty.id);
 
         if (updateError) throw updateError;
 
         // Log the completion
         await supabase.from('duty_completion_logs').insert({
-          instance_id: dutyInstance.id,
-          farm_id: code.farm_id,
+          instance_id: matchedDuty.id,
+          farm_id: qrCode.farm_id,
           user_id: user.id,
           action: 'completed',
-          notes: `QR scan completion at ${code.label || station?.name || 'station'}`,
+          notes: notes || `QR scan completion at ${stationInfo?.name || 'station'}`,
         });
-
-        // Trigger confetti!
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: { y: 0.6 },
-        });
-
-        setSuccess(`✓ Duty Completed!\n${station?.name || 'Station'} checked.`);
-        setLoading(false);
-
-        toast({
-          title: '✓ Duty Completed!',
-          description: `Great job checking ${station?.name || 'the station'}!`,
-        });
-
-        // Redirect after a moment
-        setTimeout(() => navigate('/duties'), 2000);
       } else {
-        // No pending duty found - just log the check
-        setSuccess(`✓ Station Checked\nNo pending duty, but your check was recorded.`);
-        setLoading(false);
-
-        toast({
-          title: '✓ Station Checked',
-          description: 'No pending duty found for today, but your check was recorded.',
+        // No duty found - just log the station check
+        // This creates an audit trail even without a duty
+        console.log('Station checked without matching duty:', {
+          station: stationInfo?.name,
+          user: user.id,
+          notes,
         });
-
-        setTimeout(() => navigate('/dashboard'), 2000);
       }
+
+      // Trigger confetti!
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 },
+      });
+
+      setSuccess(
+        matchedDuty 
+          ? `✓ Duty Completed!\n${stationInfo?.name || 'Station'} checked.`
+          : `✓ Station Checked\n${stationInfo?.name || 'Station'} recorded.`
+      );
+      setMode('success');
+
+      toast({
+        title: matchedDuty ? '✓ Duty Completed!' : '✓ Station Checked',
+        description: matchedDuty 
+          ? `Great job completing ${matchedDuty.dutyName}!`
+          : 'Your check has been recorded.',
+      });
+
+      // Redirect after a moment
+      setTimeout(() => navigate('/duties'), 2000);
     } catch (err: any) {
       console.error('Quick complete error:', err);
       setError(err.message || 'Failed to complete task');
-      setLoading(false);
+      setMode('error');
     }
   };
 
   const handleScan = async () => {
     if (!codeData) return;
 
-    setLoading(true);
+    setMode('loading');
     const code = await resolveQRCode(codeData);
 
     if (!code) {
       setError('QR code not found or expired');
-      setLoading(false);
+      setMode('error');
       return;
     }
 
+    setQrCode(code);
+
     // Route based on asset type
     switch (code.asset_type) {
+      case 'FEED_STATION':
+      case 'WATER_STATION':
+        // Show confirmation UI for feed/water stations
+        await handleStationScan(code);
+        break;
       case 'NESTING_BOX':
-        // Navigate to egg collection with nesting box pre-selected
         navigate(`/duties?action=egg-collection&nesting_box=${code.asset_id}`);
         break;
       case 'HOUSING':
-        // Navigate to housing detail or egg collection
         navigate(`/housing?id=${code.asset_id}&action=quick-task`);
         break;
       case 'BIRD':
-        // Navigate to bird profile for health check
         navigate(`/birds/${code.asset_id}?action=health-check`);
         break;
       case 'FLOCK':
@@ -174,19 +304,56 @@ export default function ScanHandler() {
       case 'BROODER':
         navigate(`/brooders?id=${code.asset_id}&action=check`);
         break;
-      case 'FEED_STATION':
-      case 'WATER_STATION':
-        // Quick complete - mark feeding/watering duty as done immediately
-        await handleQuickComplete(code);
-        return; // Don't navigate, handleQuickComplete handles it
       default:
         navigate('/dashboard');
     }
   };
 
-  if (loading || authLoading) {
+  const handleStationScan = async (code: QRCodeType) => {
+    if (!user?.id) {
+      setError('Please sign in to complete tasks');
+      setMode('error');
+      return;
+    }
+
+    try {
+      // Fetch station info
+      const { data: station } = await supabase
+        .from('feed_water_stations')
+        .select('id, name, station_type, location_description')
+        .eq('id', code.asset_id)
+        .maybeSingle();
+
+      if (!station) {
+        setError('Station not found');
+        setMode('error');
+        return;
+      }
+
+      setStationInfo({
+        id: station.id,
+        name: station.name,
+        stationType: station.station_type as 'FEED' | 'WATER',
+        locationDescription: station.location_description || undefined,
+      });
+
+      // Find matching duty using smart matching
+      const { duty } = await findMatchingDuty(code, user.id);
+      setMatchedDuty(duty);
+
+      // Show confirmation UI
+      setMode('confirm');
+    } catch (err: any) {
+      console.error('Station scan error:', err);
+      setError(err.message || 'Failed to process scan');
+      setMode('error');
+    }
+  };
+
+  // Loading state
+  if (mode === 'loading' || authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-12 w-12 animate-spin text-primary" />
           <p className="text-muted-foreground">Processing QR code...</p>
@@ -195,7 +362,23 @@ export default function ScanHandler() {
     );
   }
 
-  if (success) {
+  // Confirmation mode - show QuickCompleteCard
+  if (mode === 'confirm' && stationInfo) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <QuickCompleteCard
+          stationInfo={stationInfo}
+          matchedDuty={matchedDuty}
+          onComplete={handleQuickComplete}
+          onSkip={() => navigate('/duties')}
+          isLoading={false}
+        />
+      </div>
+    );
+  }
+
+  // Success state
+  if (mode === 'success') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <Card className="max-w-md w-full">
@@ -216,7 +399,8 @@ export default function ScanHandler() {
     );
   }
 
-  if (error) {
+  // Error state
+  if (mode === 'error') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <Card className="max-w-md w-full">
@@ -242,6 +426,7 @@ export default function ScanHandler() {
     );
   }
 
+  // Default redirecting state
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
