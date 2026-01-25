@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
-import { LockedFeaturePage, UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
+import { LockedFeaturePage, UpgradeDialog } from '@/components/UpgradeDialog';
 import { Thermometer, Plus, MapPin, Calendar, Egg, Trophy, Settings2, Camera, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';

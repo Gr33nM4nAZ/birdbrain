@@ -20,7 +20,7 @@ import { CountdownTimer } from '@/components/hatchery/CountdownTimer';
 import { UrgencyBadge, getUrgencyLevel } from '@/components/hatchery/UrgencyBadge';
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
 import { EggSelector } from '@/components/hatchery/EggSelector';
-import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
+import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package } from 'lucide-react';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';

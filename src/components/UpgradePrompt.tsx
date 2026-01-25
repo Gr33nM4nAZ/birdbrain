@@ -4,7 +4,7 @@ import { Lock, Sparkles, Crown, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
+import { UpgradeDialog } from '@/components/UpgradeDialog';
 import { cn } from '@/lib/utils';
 
 interface UpgradePromptProps {
@@ -65,18 +65,18 @@ export function UpgradePrompt({
               <Progress value={progress} className="h-1.5 mt-2" />
             )}
           </div>
-          <Button size="sm" variant="outline" className="flex-shrink-0" onClick={() => setDialogOpen(true)}>
-            <Crown className="h-3 w-3 mr-1" />
-            Upgrade
-          </Button>
-        </div>
-        <UpgradeComingSoonDialog 
-          open={dialogOpen} 
-          onOpenChange={setDialogOpen} 
-          featureName={featureName || 'this feature'} 
-        />
-      </>
-    );
+        <Button size="sm" variant="outline" className="flex-shrink-0" onClick={() => setDialogOpen(true)}>
+          <Crown className="h-3 w-3 mr-1" />
+          Upgrade
+        </Button>
+      </div>
+      <UpgradeDialog 
+        open={dialogOpen} 
+        onOpenChange={setDialogOpen} 
+        featureName={featureName || 'this feature'} 
+      />
+    </>
+  );
   }
 
   if (variant === 'card') {
@@ -106,19 +106,19 @@ export function UpgradePrompt({
                 <Progress value={progress} className="h-2" />
               </div>
             )}
-            <Button className="w-full" onClick={() => setDialogOpen(true)}>
-              <Crown className="h-4 w-4 mr-2" />
-              View Upgrade Options
-            </Button>
-          </CardContent>
-        </Card>
-        <UpgradeComingSoonDialog 
-          open={dialogOpen} 
-          onOpenChange={setDialogOpen} 
-          featureName={featureName || 'this feature'} 
-        />
-      </>
-    );
+          <Button className="w-full" onClick={() => setDialogOpen(true)}>
+            <Crown className="h-4 w-4 mr-2" />
+            View Upgrade Options
+          </Button>
+        </CardContent>
+      </Card>
+      <UpgradeDialog 
+        open={dialogOpen} 
+        onOpenChange={setDialogOpen} 
+        featureName={featureName || 'this feature'} 
+      />
+    </>
+  );
   }
 
   // overlay variant - full page overlay for locked features

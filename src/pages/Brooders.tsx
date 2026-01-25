@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
+import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Warehouse, Plus, MapPin, Baby, Settings2, Thermometer, Droplets, AlertTriangle } from 'lucide-react';
 import type { Tables } from '@/integrations/supabase/types';
 

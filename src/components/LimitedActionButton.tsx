@@ -1,7 +1,7 @@
 import { useState, ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Button, ButtonProps } from '@/components/ui/button';
-import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
+import { UpgradeDialog } from '@/components/UpgradeDialog';
 import { useUpgradePricing, FEATURE_KEYS, FeatureKey } from '@/hooks/useUpgradePricing';
 
 interface LimitedActionButtonProps extends Omit<ButtonProps, 'onClick'> {
@@ -74,12 +74,11 @@ export function LimitedActionButton({
         {limitIcon || <Lock className="h-4 w-4 mr-2" />}
         {limitLabel}
       </Button>
-      <UpgradeComingSoonDialog
+      <UpgradeDialog
         open={upgradeDialogOpen}
         onOpenChange={setUpgradeDialogOpen}
         featureName={displayName}
-        featureKey={featureKey}
-        customPricing={pricing}
+        pricing={{ monthly: pricing?.monthly, yearly: pricing?.yearly }}
       />
     </>
   );
