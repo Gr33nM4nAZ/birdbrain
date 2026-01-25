@@ -138,37 +138,37 @@ export function AssignmentDialog({
     const assignee = farmUsers.find(u => u.user_id === selectedUserId);
     const assigneeName = assignee?.profiles?.full_name || assignee?.profiles?.email || 'Team member';
 
-    // Create in-app notification for the assignee (only if assigning to someone else)
+    // Create in-app notification for the assignee (including self-assignments as reminders)
     const { data: { user } } = await supabase.auth.getUser();
-    if (selectedUserId !== user?.id) {
-      await supabase.from('notifications').insert({
-        user_id: selectedUserId,
-        farm_id: currentFarm?.id,
-        type: 'duty_assigned',
-        title: 'New Duty Assigned',
-        message: `You have been assigned: ${dutyName}`,
-        action_url: `/duties/${dutyInstanceId}`,
-        related_duty_instance_id: dutyInstanceId,
-      });
+    const isSelfAssignment = selectedUserId === user?.id;
+    
+    await supabase.from('notifications').insert({
+      user_id: selectedUserId,
+      farm_id: currentFarm?.id,
+      type: 'duty_assigned',
+      title: isSelfAssignment ? 'Duty Reminder Set' : 'New Duty Assigned',
+      message: isSelfAssignment ? `Reminder: ${dutyName}` : `You have been assigned: ${dutyName}`,
+      action_url: `/duties/${dutyInstanceId}`,
+      related_duty_instance_id: dutyInstanceId,
+    });
 
-      // Send email notification
-      try {
-        await supabase.functions.invoke('send-notification-email', {
-          body: {
-            type: 'duty_assigned',
-            userId: selectedUserId,
-            data: {
-              dutyName,
-              dutyId: dutyInstanceId,
-              scheduledDate: dutyData?.scheduled_for_date,
-              assignedBy: user?.user_metadata?.full_name || 'A team member',
-              farmName: currentFarm?.farm_name,
-            },
+    // Send email notification
+    try {
+      await supabase.functions.invoke('send-notification-email', {
+        body: {
+          type: 'duty_assigned',
+          userId: selectedUserId,
+          data: {
+            dutyName,
+            dutyId: dutyInstanceId,
+            scheduledDate: dutyData?.scheduled_for_date,
+            assignedBy: isSelfAssignment ? 'yourself' : (user?.user_metadata?.full_name || 'A team member'),
+            farmName: currentFarm?.farm_name,
           },
-        });
-      } catch (emailError) {
-        console.error('Failed to send email notification:', emailError);
-      }
+        },
+      });
+    } catch (emailError) {
+      console.error('Failed to send email notification:', emailError);
     }
 
     setLoading(false);
