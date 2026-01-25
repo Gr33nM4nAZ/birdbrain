@@ -64,7 +64,7 @@ export default function Stations() {
   // Form state
   const [name, setName] = useState('');
   const [stationType, setStationType] = useState<'FEED' | 'WATER'>('FEED');
-  const [housingId, setHousingId] = useState<string>('');
+  const [housingId, setHousingId] = useState<string>('none');
   const [locationDescription, setLocationDescription] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -109,7 +109,7 @@ export default function Stations() {
         farm_id: currentFarm.id,
         name,
         station_type: stationType,
-        housing_id: housingId || null,
+        housing_id: housingId && housingId !== 'none' ? housingId : null,
         location_description: locationDescription || null,
         notes: notes || null,
         created_by_user_id: user.id,
@@ -146,7 +146,7 @@ export default function Stations() {
   const resetForm = () => {
     setName('');
     setStationType('FEED');
-    setHousingId('');
+    setHousingId('none');
     setLocationDescription('');
     setNotes('');
   };
@@ -229,7 +229,7 @@ export default function Stations() {
                     <SelectValue placeholder="Select housing..." />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">No housing</SelectItem>
+                    <SelectItem value="none">No housing</SelectItem>
                     {housing.map((h) => (
                       <SelectItem key={h.id} value={h.id}>
                         {h.name}
