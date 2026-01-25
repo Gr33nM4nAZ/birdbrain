@@ -59,7 +59,8 @@ import FoundingTesters from "./pages/FoundingTesters";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import CreditsHistory from "./pages/CreditsHistory";
-import Referrals from "./pages/Referrals";
+// Referrals page hidden for MVP launch - import preserved for future use
+// import Referrals from "./pages/Referrals";
 import NotFound from "./pages/NotFound";
 import { CookieConsent } from "./components/CookieConsent";
 
@@ -119,7 +120,8 @@ const App = () => (
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                     <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
                     <Route path="/credits" element={<ProtectedRoute><CreditsHistory /></ProtectedRoute>} />
-                    <Route path="/referrals" element={<ProtectedRoute><Referrals /></ProtectedRoute>} />
+                    {/* Referrals route hidden for MVP launch */}
+                    {/* <Route path="/referrals" element={<ProtectedRoute><Referrals /></ProtectedRoute>} */}
                     
                     {/* Admin Routes */}
                     <Route path="/admin" element={<SuperAdminRoute><AdminPanel /></SuperAdminRoute>} />
