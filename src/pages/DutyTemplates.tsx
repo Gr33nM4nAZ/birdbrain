@@ -247,14 +247,18 @@ export default function DutyTemplates() {
       ? farmUsers.find(u => u.user_id === assignToUserId)?.profiles?.full_name || 'team member'
       : null;
 
-    // Create notification if assigned to someone else
-    if (assignToUserId && assignToUserId !== user.id) {
+    // Create notification for assignee (including self-assignments as reminders)
+    if (assignToUserId) {
+      const isSelfAssignment = assignToUserId === user.id;
+      
       await supabase.from('notifications').insert({
         user_id: assignToUserId,
         farm_id: currentFarm.id,
         type: 'duty_assigned',
-        title: 'New Duty Assigned',
-        message: `You have been assigned: ${selectedTemplate.template_name}`,
+        title: isSelfAssignment ? 'Duty Reminder Set' : 'New Duty Assigned',
+        message: isSelfAssignment 
+          ? `Reminder: ${selectedTemplate.template_name}` 
+          : `You have been assigned: ${selectedTemplate.template_name}`,
         action_url: `/duties/${newInstance.id}`,
         related_duty_instance_id: newInstance.id,
       });
@@ -269,7 +273,7 @@ export default function DutyTemplates() {
               dutyName: selectedTemplate.template_name,
               dutyId: newInstance.id,
               scheduledDate: scheduleDate,
-              assignedBy: user.user_metadata?.full_name || 'A team member',
+              assignedBy: isSelfAssignment ? 'yourself' : (user.user_metadata?.full_name || 'A team member'),
               farmName: currentFarm.farm_name,
             },
           },
