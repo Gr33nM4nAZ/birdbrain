@@ -7,31 +7,15 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
-import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { DutyCard, DutyInstance } from '@/components/duties/DutyCard';
-import { LockedFeaturePage } from '@/components/UpgradeComingSoonDialog';
 import { cn } from '@/lib/utils';
 
 export default function DutyCalendar() {
   const { currentFarm } = useFarm();
-  const { canUseDuties, isFreeTier } = useSubscription();
-
-  // Show locked page for Free tier users
-  if (isFreeTier && !canUseDuties) {
-    return (
-      <AppLayout>
-        <LockedFeaturePage
-          featureName="Duty Calendar"
-          featureDescription="View and plan your farm duties on a weekly calendar. This feature is available on paid plans."
-          icon={<CalendarIcon className="h-8 w-8 text-muted-foreground" />}
-        />
-      </AppLayout>
-    );
-  }
 
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());

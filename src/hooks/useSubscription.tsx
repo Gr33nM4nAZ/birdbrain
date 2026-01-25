@@ -13,6 +13,7 @@ interface SubscriptionPlan {
   max_team_members: number | null;
   max_profile_media: number | null;
   max_hosted_videos_per_bird: number | null;
+  max_scheduled_duties_per_week: number | null;
   price_monthly: number;
   features: Record<string, boolean> | null;
   is_active: boolean;
@@ -58,6 +59,8 @@ interface SubscriptionContextType {
   hasUnlockedFeature: (featureKey: string) => boolean;
   canUseDuties: boolean;
   canUseIncubation: boolean;
+  maxScheduledDutiesPerWeek: number | null;
+  canScheduleMoreDuties: (currentWeekCount: number) => boolean;
   refetch: () => Promise<void>;
 }
 
@@ -231,8 +234,20 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   // Convenience flags for commonly checked features
   // Now also checks credit-unlocked features
-  const canUseDuties = hasFeature('duties_enabled') || hasUnlockedFeature('duties') || isFoundingMember || isAlphaFoundingMember;
+  // Duties are now enabled for all users (Free tier has 14/week limit)
+  const canUseDuties = true;
   const canUseIncubation = hasFeature('incubation_enabled') || hasUnlockedFeature('incubation') || isFoundingMember || isAlphaFoundingMember;
+
+  // Duty scheduling limit
+  const maxScheduledDutiesPerWeek = plan?.max_scheduled_duties_per_week ?? null;
+  
+  const canScheduleMoreDuties = useCallback((currentWeekCount: number): boolean => {
+    // Founding members and paid users have unlimited
+    if (isFoundingMember || isAlphaFoundingMember || !isFreeTier) return true;
+    // Free tier has a limit
+    if (maxScheduledDutiesPerWeek === null) return true;
+    return currentWeekCount < maxScheduledDutiesPerWeek;
+  }, [isFoundingMember, isAlphaFoundingMember, isFreeTier, maxScheduledDutiesPerWeek]);
 
   return (
     <SubscriptionContext.Provider value={{
@@ -256,6 +271,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       hasUnlockedFeature,
       canUseDuties,
       canUseIncubation,
+      maxScheduledDutiesPerWeek,
+      canScheduleMoreDuties,
       refetch: fetchSubscription,
     }}>
       {children}
