@@ -56,15 +56,37 @@ export function GenerateQRDialog({
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
+    
+    const displayLabel = qrCode?.label || label || assetType;
 
+    // Make canvas taller to fit label + QR + instructions
     canvas.width = 400;
-    canvas.height = 400;
+    canvas.height = 480;
 
     img.onload = () => {
-      ctx?.drawImage(img, 0, 0, 400, 400);
+      if (!ctx) return;
+      
+      // White background
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Draw label at top
+      ctx.fillStyle = '#333333';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(displayLabel, 200, 35);
+      
+      // Draw QR code (offset down for label)
+      ctx.drawImage(img, 0, 50, 400, 400);
+      
+      // Draw instructions at bottom
+      ctx.fillStyle = '#666666';
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.fillText('Scan with BirdBrain app', 200, 465);
+      
       const pngFile = canvas.toDataURL('image/png');
       const downloadLink = document.createElement('a');
-      downloadLink.download = `qr-${label || assetType.toLowerCase()}.png`;
+      downloadLink.download = `qr-${displayLabel.replace(/\s+/g, '-').toLowerCase()}.png`;
       downloadLink.href = pngFile;
       downloadLink.click();
     };
