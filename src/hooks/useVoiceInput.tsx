@@ -47,6 +47,7 @@ export function useVoiceInput(): UseVoiceInputReturn {
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const silenceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const lastProcessedIndexRef = useRef<number>(0);
 
   // Check browser support
   const isSupported = typeof window !== 'undefined' && 
@@ -75,20 +76,24 @@ export function useVoiceInput(): UseVoiceInputReturn {
       }
 
       let finalTranscript = '';
-      let interimTranscript = '';
 
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      // Only process NEW results (from lastProcessedIndex onwards)
+      for (let i = lastProcessedIndexRef.current; i < event.results.length; i++) {
         const result = event.results[i];
         if (result.isFinal) {
           finalTranscript += result[0].transcript;
-        } else {
-          interimTranscript += result[0].transcript;
+          // Mark this index as processed
+          lastProcessedIndexRef.current = i + 1;
         }
       }
 
-      // Update transcript with final results
+      // Update transcript only with genuinely new final results
       if (finalTranscript) {
-        setTranscript(prev => prev + finalTranscript);
+        setTranscript(prev => {
+          const newText = finalTranscript.trim();
+          if (!prev) return newText;
+          return prev + ' ' + newText;
+        });
       }
 
       // Set silence timeout - stop after 3 seconds of no speech
@@ -163,6 +168,7 @@ export function useVoiceInput(): UseVoiceInputReturn {
   const resetTranscript = useCallback(() => {
     setTranscript('');
     setError(null);
+    lastProcessedIndexRef.current = 0;
   }, []);
 
   return {
