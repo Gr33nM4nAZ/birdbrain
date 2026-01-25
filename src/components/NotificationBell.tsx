@@ -1,5 +1,5 @@
 import { Bell, Check, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { useNotifications } from '@/hooks/useNotifications';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 
 export function NotificationBell() {
+  const navigate = useNavigate();
   const { 
     notifications, 
     unreadCount, 
@@ -19,6 +20,14 @@ export function NotificationBell() {
     markAllAsRead,
     deleteNotification,
   } = useNotifications();
+
+  const getNotificationLink = (notification: { action_url: string | null; related_duty_instance_id: string | null }) => {
+    if (notification.action_url) return notification.action_url;
+    if (notification.related_duty_instance_id) {
+      return `/duties/${notification.related_duty_instance_id}`;
+    }
+    return null;
+  };
 
   const recentNotifications = notifications.slice(0, 10);
 
@@ -83,6 +92,10 @@ export function NotificationBell() {
                   onClick={() => {
                     if (!notification.is_read) {
                       markAsRead(notification.id);
+                    }
+                    const link = getNotificationLink(notification);
+                    if (link) {
+                      navigate(link);
                     }
                   }}
                 >
