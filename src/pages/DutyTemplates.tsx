@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { format, addDays, startOfWeek, endOfWeek } from 'date-fns';
+import { format, addDays, startOfWeek, endOfWeek, parseISO } from 'date-fns';
 import { 
   LayoutTemplate, Plus, Play, Clock, Trophy, 
   Repeat, Users, Building2, Thermometer, Baby, Trash2, Edit, AlertCircle
@@ -285,7 +285,7 @@ export default function DutyTemplates() {
 
     toast({
       title: 'Duty scheduled',
-      description: `${selectedTemplate.template_name} has been scheduled for ${format(new Date(scheduleDate), 'MMMM d, yyyy')}${assigneeName ? ` and assigned to ${assigneeName}` : ''}.`,
+      description: `${selectedTemplate.template_name} has been scheduled for ${format(parseISO(scheduleDate), 'MMMM d, yyyy')}${assigneeName ? ` and assigned to ${assigneeName}` : ''}.`,
     });
 
     setScheduleDialogOpen(false);
