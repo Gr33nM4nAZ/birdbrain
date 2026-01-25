@@ -220,7 +220,7 @@ export default function DutyTemplates() {
     }
 
     // Create the duty instance
-    const { error: instanceError } = await supabase
+    const { data: newInstance, error: instanceError } = await supabase
       .from('duty_instances')
       .insert({
         farm_id: currentFarm.id,
@@ -230,7 +230,9 @@ export default function DutyTemplates() {
         assigned_to_user_id: assignToUserId || null,
         assigned_by_user_id: assignToUserId ? user.id : null,
         status: 'pending',
-      });
+      })
+      .select()
+      .single();
 
     if (instanceError) {
       toast({
@@ -245,6 +247,38 @@ export default function DutyTemplates() {
       ? farmUsers.find(u => u.user_id === assignToUserId)?.profiles?.full_name || 'team member'
       : null;
 
+    // Create notification if assigned to someone else
+    if (assignToUserId && assignToUserId !== user.id) {
+      await supabase.from('notifications').insert({
+        user_id: assignToUserId,
+        farm_id: currentFarm.id,
+        type: 'duty_assigned',
+        title: 'New Duty Assigned',
+        message: `You have been assigned: ${selectedTemplate.template_name}`,
+        action_url: `/duties/${newInstance.id}`,
+        related_duty_instance_id: newInstance.id,
+      });
+
+      // Send email notification
+      try {
+        await supabase.functions.invoke('send-notification-email', {
+          body: {
+            type: 'duty_assigned',
+            userId: assignToUserId,
+            data: {
+              dutyName: selectedTemplate.template_name,
+              dutyId: newInstance.id,
+              scheduledDate: scheduleDate,
+              assignedBy: user.user_metadata?.full_name || 'A team member',
+              farmName: currentFarm.farm_name,
+            },
+          },
+        });
+      } catch (emailError) {
+        console.error('Failed to send email notification:', emailError);
+      }
+    }
+
     toast({
       title: 'Duty scheduled',
       description: `${selectedTemplate.template_name} has been scheduled for ${format(new Date(scheduleDate), 'MMMM d, yyyy')}${assigneeName ? ` and assigned to ${assigneeName}` : ''}.`,
@@ -255,6 +289,7 @@ export default function DutyTemplates() {
     setAssignToUserId('');
     setScheduleTime('');
     fetchTemplates();
+    fetchThisWeekDutyCount();
   };
 
   const groupedTemplates = globalTemplates.reduce((acc, template) => {
