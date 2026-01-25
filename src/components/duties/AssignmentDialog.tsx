@@ -110,9 +110,8 @@ export function AssignmentDialog({
       .update({ assigned_to_user_id: selectedUserId })
       .eq('id', dutyInstanceId);
 
-    setLoading(false);
-
     if (error) {
+      setLoading(false);
       toast({
         title: 'Assignment failed',
         description: error.message,
@@ -121,9 +120,62 @@ export function AssignmentDialog({
       return;
     }
 
+    // Fetch duty details for the notification
+    const { data: dutyData } = await supabase
+      .from('duty_instances')
+      .select(`
+        id,
+        scheduled_for_date,
+        farm_duty:farm_duties(custom_name, global_duty_template:global_duty_templates(template_name))
+      `)
+      .eq('id', dutyInstanceId)
+      .single();
+
+    const dutyName = dutyData?.farm_duty?.custom_name || 
+      dutyData?.farm_duty?.global_duty_template?.template_name || 'Farm Duty';
+
+    // Get assignee info for notification
+    const assignee = farmUsers.find(u => u.user_id === selectedUserId);
+    const assigneeName = assignee?.profiles?.full_name || assignee?.profiles?.email || 'Team member';
+
+    // Create in-app notification for the assignee (only if assigning to someone else)
+    const { data: { user } } = await supabase.auth.getUser();
+    if (selectedUserId !== user?.id) {
+      await supabase.from('notifications').insert({
+        user_id: selectedUserId,
+        farm_id: currentFarm?.id,
+        type: 'duty_assigned',
+        title: 'New Duty Assigned',
+        message: `You have been assigned: ${dutyName}`,
+        action_url: `/duties/${dutyInstanceId}`,
+        related_duty_instance_id: dutyInstanceId,
+      });
+
+      // Send email notification
+      try {
+        await supabase.functions.invoke('send-notification-email', {
+          body: {
+            type: 'duty_assigned',
+            userId: selectedUserId,
+            data: {
+              dutyName,
+              dutyId: dutyInstanceId,
+              scheduledDate: dutyData?.scheduled_for_date,
+              assignedBy: user?.user_metadata?.full_name || 'A team member',
+              farmName: currentFarm?.farm_name,
+            },
+          },
+        });
+      } catch (emailError) {
+        console.error('Failed to send email notification:', emailError);
+      }
+    }
+
+    setLoading(false);
+
     toast({
       title: 'Duty assigned',
-      description: 'The duty has been assigned successfully.',
+      description: `${dutyName} has been assigned to ${assigneeName}.`,
     });
 
     onAssigned();
