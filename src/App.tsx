@@ -60,6 +60,7 @@ import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import CreditsHistory from "./pages/CreditsHistory";
 import Notifications from "./pages/Notifications";
+import ScanHandler from "./pages/ScanHandler";
 // Referrals page hidden for MVP launch - import preserved for future use
 // import Referrals from "./pages/Referrals";
 import NotFound from "./pages/NotFound";
@@ -94,6 +95,7 @@ const App = () => (
                     <Route path="/founding-testers" element={<FoundingTesters />} />
                     <Route path="/terms" element={<Terms />} />
                     <Route path="/privacy" element={<Privacy />} />
+                    <Route path="/scan/:codeData" element={<ScanHandler />} />
                     
                     {/* Protected Routes */}
                     <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

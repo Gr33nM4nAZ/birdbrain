@@ -1424,6 +1424,7 @@ export type Database = {
           created_by_user_id: string
           custom_name: string | null
           description: string | null
+          duty_category: string
           estimated_duration_minutes: number | null
           farm_id: string
           id: string
@@ -1444,6 +1445,7 @@ export type Database = {
           created_by_user_id: string
           custom_name?: string | null
           description?: string | null
+          duty_category?: string
           estimated_duration_minutes?: number | null
           farm_id: string
           id?: string
@@ -1464,6 +1466,7 @@ export type Database = {
           created_by_user_id?: string
           custom_name?: string | null
           description?: string | null
+          duty_category?: string
           estimated_duration_minutes?: number | null
           farm_id?: string
           id?: string
@@ -2320,6 +2323,7 @@ export type Database = {
           default_frequency: string
           default_point_value: number | null
           description: string | null
+          duty_category: string
           estimated_duration_minutes: number | null
           id: string
           related_asset_type: string | null
@@ -2333,6 +2337,7 @@ export type Database = {
           default_frequency: string
           default_point_value?: number | null
           description?: string | null
+          duty_category?: string
           estimated_duration_minutes?: number | null
           id?: string
           related_asset_type?: string | null
@@ -2346,6 +2351,7 @@ export type Database = {
           default_frequency?: string
           default_point_value?: number | null
           description?: string | null
+          duty_category?: string
           estimated_duration_minutes?: number | null
           id?: string
           related_asset_type?: string | null
@@ -2828,10 +2834,18 @@ export type Database = {
           duty_assigned: boolean | null
           duty_overdue: boolean | null
           duty_reminders: boolean | null
+          email_cleaning_duties: boolean
+          email_daily_duties: boolean
           email_digest_enabled: boolean | null
           email_duty_assigned: boolean | null
           email_duty_reminders: boolean | null
+          email_health_duties: boolean
+          email_incubation_duties: boolean
           id: string
+          notify_cleaning_duties: boolean
+          notify_daily_duties: boolean
+          notify_health_duties: boolean
+          notify_incubation_duties: boolean
           updated_at: string | null
           user_id: string
         }
@@ -2840,10 +2854,18 @@ export type Database = {
           duty_assigned?: boolean | null
           duty_overdue?: boolean | null
           duty_reminders?: boolean | null
+          email_cleaning_duties?: boolean
+          email_daily_duties?: boolean
           email_digest_enabled?: boolean | null
           email_duty_assigned?: boolean | null
           email_duty_reminders?: boolean | null
+          email_health_duties?: boolean
+          email_incubation_duties?: boolean
           id?: string
+          notify_cleaning_duties?: boolean
+          notify_daily_duties?: boolean
+          notify_health_duties?: boolean
+          notify_incubation_duties?: boolean
           updated_at?: string | null
           user_id: string
         }
@@ -2852,10 +2874,18 @@ export type Database = {
           duty_assigned?: boolean | null
           duty_overdue?: boolean | null
           duty_reminders?: boolean | null
+          email_cleaning_duties?: boolean
+          email_daily_duties?: boolean
           email_digest_enabled?: boolean | null
           email_duty_assigned?: boolean | null
           email_duty_reminders?: boolean | null
+          email_health_duties?: boolean
+          email_incubation_duties?: boolean
           id?: string
+          notify_cleaning_duties?: boolean
+          notify_daily_duties?: boolean
+          notify_health_duties?: boolean
+          notify_incubation_duties?: boolean
           updated_at?: string | null
           user_id?: string
         }
@@ -3139,6 +3169,57 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      qr_codes: {
+        Row: {
+          asset_id: string
+          asset_type: string
+          code_data: string
+          created_at: string | null
+          created_by_user_id: string
+          farm_id: string
+          id: string
+          label: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          asset_id: string
+          asset_type: string
+          code_data: string
+          created_at?: string | null
+          created_by_user_id: string
+          farm_id: string
+          id?: string
+          label?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          asset_id?: string
+          asset_type?: string
+          code_data?: string
+          created_at?: string | null
+          created_by_user_id?: string
+          farm_id?: string
+          id?: string
+          label?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qr_codes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qr_codes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       referral_program_config: {
         Row: {

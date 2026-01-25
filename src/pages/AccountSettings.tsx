@@ -220,7 +220,7 @@ export default function AccountSettings() {
               <Bell className="h-5 w-5" />
               Notification Preferences
             </CardTitle>
-            <CardDescription>Control how you receive notifications</CardDescription>
+            <CardDescription>Control how you receive notifications by duty type</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* In-App Notifications */}
@@ -231,7 +231,7 @@ export default function AccountSettings() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <Label htmlFor="duty-reminders">Duty Reminders</Label>
+                    <Label htmlFor="duty-reminders">General Reminders</Label>
                     <p className="text-xs text-muted-foreground">Get reminded about upcoming duties</p>
                   </div>
                   <Switch
@@ -272,6 +272,84 @@ export default function AccountSettings() {
                     onCheckedChange={async (checked) => {
                       setSavingPrefs(true);
                       await updatePreferences({ duty_overdue: checked });
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Category-Based Notifications */}
+            <div className="space-y-4">
+              <h4 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">
+                Notify by Duty Type
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                Disable notifications for routine duties once you've built the habit, while keeping important alerts active.
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                  <div>
+                    <Label htmlFor="notify-daily" className="text-sm">Daily Duties</Label>
+                    <p className="text-xs text-muted-foreground">Feeding, watering, eggs</p>
+                  </div>
+                  <Switch
+                    id="notify-daily"
+                    checked={(preferences as any)?.notify_daily_duties ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ notify_daily_duties: checked } as any);
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                  <div>
+                    <Label htmlFor="notify-health" className="text-sm">Health Checks</Label>
+                    <p className="text-xs text-muted-foreground">Inspections, treatments</p>
+                  </div>
+                  <Switch
+                    id="notify-health"
+                    checked={(preferences as any)?.notify_health_duties ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ notify_health_duties: checked } as any);
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                  <div>
+                    <Label htmlFor="notify-cleaning" className="text-sm">Cleaning</Label>
+                    <p className="text-xs text-muted-foreground">Coop maintenance</p>
+                  </div>
+                  <Switch
+                    id="notify-cleaning"
+                    checked={(preferences as any)?.notify_cleaning_duties ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ notify_cleaning_duties: checked } as any);
+                      setSavingPrefs(false);
+                    }}
+                    disabled={savingPrefs}
+                  />
+                </div>
+                <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                  <div>
+                    <Label htmlFor="notify-incubation" className="text-sm">Incubation</Label>
+                    <p className="text-xs text-muted-foreground">Egg turning, hatch day</p>
+                  </div>
+                  <Switch
+                    id="notify-incubation"
+                    checked={(preferences as any)?.notify_incubation_duties ?? true}
+                    onCheckedChange={async (checked) => {
+                      setSavingPrefs(true);
+                      await updatePreferences({ notify_incubation_duties: checked } as any);
                       setSavingPrefs(false);
                     }}
                     disabled={savingPrefs}
