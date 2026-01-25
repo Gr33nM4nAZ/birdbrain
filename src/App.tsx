@@ -123,6 +123,7 @@ const App = () => (
                     <Route path="/stations" element={<ProtectedRoute><Stations /></ProtectedRoute>} />
                     <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
                     <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
+                    {/* Features page hidden for MVP launch - credit system under legal review */}
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                     <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
                     <Route path="/credits" element={<ProtectedRoute><CreditsHistory /></ProtectedRoute>} />
