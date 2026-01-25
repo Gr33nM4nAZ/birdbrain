@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Droplets, Utensils, Plus, QrCode, Trash2, MapPin, Loader2, Building2 } from 'lucide-react';
+import { AppLayout } from '@/components/AppLayout';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -167,7 +168,8 @@ export default function Stations() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <AppLayout>
+      <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -408,6 +410,7 @@ export default function Stations() {
           defaultLabel={selectedStation.name}
         />
       )}
-    </div>
+      </div>
+    </AppLayout>
   );
 }
