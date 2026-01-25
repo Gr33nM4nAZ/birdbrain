@@ -18,7 +18,7 @@ import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
 import { useUpgradePricing } from '@/hooks/useUpgradePricing';
-import { UpgradeComingSoonDialog } from '@/components/UpgradeComingSoonDialog';
+import { UpgradeDialog } from '@/components/UpgradeDialog';
 
 // Species-specific placeholder gradients
 const speciesPlaceholders: Record<string, string> = {
@@ -329,11 +329,11 @@ export default function Breeds() {
           </div>
         )}
 
-        <UpgradeComingSoonDialog
+        <UpgradeDialog
           open={upgradeDialogOpen}
           onOpenChange={setUpgradeDialogOpen}
           featureName={getFeatureName(FEATURE_KEYS.breeds)}
-          customPricing={getPricing(FEATURE_KEYS.breeds)}
+          pricing={getPricing(FEATURE_KEYS.breeds)}
         />
       </div>
     </AppLayout>
