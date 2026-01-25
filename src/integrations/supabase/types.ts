@@ -1837,6 +1837,67 @@ export type Database = {
         }
         Relationships: []
       }
+      feed_water_stations: {
+        Row: {
+          created_at: string | null
+          created_by_user_id: string
+          farm_id: string
+          housing_id: string | null
+          id: string
+          location_description: string | null
+          name: string
+          notes: string | null
+          station_type: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          created_by_user_id: string
+          farm_id: string
+          housing_id?: string | null
+          id?: string
+          location_description?: string | null
+          name: string
+          notes?: string | null
+          station_type: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          created_by_user_id?: string
+          farm_id?: string
+          housing_id?: string | null
+          id?: string
+          location_description?: string | null
+          name?: string
+          notes?: string | null
+          station_type?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feed_water_stations_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feed_water_stations_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feed_water_stations_housing_id_fkey"
+            columns: ["housing_id"]
+            isOneToOne: false
+            referencedRelation: "housing"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       flock_media: {
         Row: {
           created_at: string | null

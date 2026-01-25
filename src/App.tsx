@@ -1,4 +1,5 @@
 import { Toaster } from "@/components/ui/toaster";
+import { lazy, Suspense } from "react";
 import ResearchBirdDirectory from "./pages/public/ResearchBirdDirectory";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -61,6 +62,7 @@ import Privacy from "./pages/Privacy";
 import CreditsHistory from "./pages/CreditsHistory";
 import Notifications from "./pages/Notifications";
 import ScanHandler from "./pages/ScanHandler";
+import Stations from "./pages/Stations";
 // Referrals page hidden for MVP launch - import preserved for future use
 // import Referrals from "./pages/Referrals";
 import NotFound from "./pages/NotFound";
@@ -118,6 +120,7 @@ const App = () => (
                     <Route path="/duty-calendar" element={<ProtectedRoute><DutyCalendar /></ProtectedRoute>} />
                     <Route path="/duty-templates" element={<ProtectedRoute><DutyTemplates /></ProtectedRoute>} />
                     <Route path="/expenses" element={<ProtectedRoute><Expenses /></ProtectedRoute>} />
+                    <Route path="/stations" element={<ProtectedRoute><Stations /></ProtectedRoute>} />
                     <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
                     <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
