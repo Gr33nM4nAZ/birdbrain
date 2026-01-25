@@ -10,10 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Egg, Camera, Loader2 } from 'lucide-react';
+import { Plus, Egg, Camera, Loader2, QrCode } from 'lucide-react';
 import { EggRow } from '@/components/EggIcon';
 import { EggCollectionDialog } from '@/components/EggCollectionDialog';
 import { AssetPhotoUpload, AssetPhoto } from '@/components/AssetPhotoUpload';
+import { GenerateQRDialog } from '@/components/qr/GenerateQRDialog';
 
 interface NestingBoxWithMedia {
   id: string;
@@ -38,6 +39,9 @@ export default function NestingBoxes() {
   const [form, setForm] = useState({ name_or_number: '', housing_id: '', location_description: '' });
   const [pendingPhoto, setPendingPhoto] = useState<AssetPhoto | null>(null);
   const [uploadingBoxId, setUploadingBoxId] = useState<string | null>(null);
+  const [qrDialogOpen, setQrDialogOpen] = useState(false);
+  const [qrBoxId, setQrBoxId] = useState<string | null>(null);
+  const [qrBoxLabel, setQrBoxLabel] = useState<string>('');
 
   const MAX_IMAGE_DIMENSION = 1200;
   const MAX_FILE_SIZE = 2 * 1024 * 1024;
@@ -348,20 +352,47 @@ export default function NestingBoxes() {
                       </div>
                     )}
 
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
-                      className="w-full"
-                      onClick={() => openCollectDialog(b)}
-                    >
-                      <Egg className="h-4 w-4 mr-2" />
-                      Collect Egg
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button 
+                        size="sm" 
+                        variant="outline" 
+                        className="flex-1"
+                        onClick={() => openCollectDialog(b)}
+                      >
+                        <Egg className="h-4 w-4 mr-2" />
+                        Collect
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setQrBoxId(b.id);
+                          setQrBoxLabel(`${b.housing?.name} - ${b.name_or_number}`);
+                          setQrDialogOpen(true);
+                        }}
+                      >
+                        <QrCode className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               );
             })}
           </div>
+        )}
+
+        {/* QR Code Dialog */}
+        {qrBoxId && (
+          <GenerateQRDialog
+            open={qrDialogOpen}
+            onOpenChange={(open) => {
+              setQrDialogOpen(open);
+              if (!open) setQrBoxId(null);
+            }}
+            assetType="NESTING_BOX"
+            assetId={qrBoxId}
+            defaultLabel={qrBoxLabel}
+          />
         )}
       </div>
     </AppLayout>
