@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useAdminAudit } from '@/hooks/useAdminAudit';
 import { 
   Shield, 
   Users, 
@@ -13,7 +14,8 @@ import {
   ArrowRight,
   Loader2,
   ClipboardList,
-  DollarSign
+  DollarSign,
+  FileText
 } from 'lucide-react';
 
 interface Stats {
@@ -25,11 +27,15 @@ interface Stats {
 }
 
 export default function AdminPanel() {
+  const { logAction } = useAdminAudit();
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchStats = async () => {
+      // Log admin dashboard access
+      await logAction('VIEW_ADMIN_DASHBOARD');
+      
       try {
         // Fetch farm count
         const { count: farmCount } = await supabase
@@ -69,7 +75,7 @@ export default function AdminPanel() {
     };
 
     fetchStats();
-  }, []);
+  }, [logAction]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -236,6 +242,23 @@ export default function AdminPanel() {
                     </CardTitle>
                     <CardDescription>
                       Configure pricing for upgrade prompts displayed throughout the app
+                    </CardDescription>
+                  </CardHeader>
+                </Link>
+              </Card>
+
+              <Card className="hover:bg-muted/50 transition-colors">
+                <Link to="/admin/audit-log">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      <span className="flex items-center gap-2">
+                        <FileText className="h-5 w-5" />
+                        Audit Log
+                      </span>
+                      <ArrowRight className="h-5 w-5" />
+                    </CardTitle>
+                    <CardDescription>
+                      View all administrative actions and access history for compliance
                     </CardDescription>
                   </CardHeader>
                 </Link>

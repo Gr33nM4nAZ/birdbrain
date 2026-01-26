@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
+import { useAdminAudit } from '@/hooks/useAdminAudit';
 import { ArrowLeft, DollarSign, Save, Loader2, GripVertical, Coins } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -24,14 +25,16 @@ interface PricingItem {
 
 export default function AdminPricing() {
   const { toast } = useToast();
+  const { logAction } = useAdminAudit();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [pricing, setPricing] = useState<PricingItem[]>([]);
   const [editedPricing, setEditedPricing] = useState<Record<string, Partial<PricingItem>>>({});
 
   useEffect(() => {
+    logAction('MANAGE_PRICING');
     fetchPricing();
-  }, []);
+  }, [logAction]);
 
   const fetchPricing = async () => {
     try {

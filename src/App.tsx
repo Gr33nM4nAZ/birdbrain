@@ -55,6 +55,7 @@ import AdminBreeds from "./pages/admin/AdminBreeds";
 import AdminTips from "./pages/admin/AdminTips";
 import AdminApplications from "./pages/admin/AdminApplications";
 import AdminPricing from "./pages/admin/AdminPricing";
+import AdminAuditLog from "./pages/admin/AdminAuditLog";
 import Apply from "./pages/Apply";
 import FoundingTesters from "./pages/FoundingTesters";
 import Terms from "./pages/Terms";
@@ -139,6 +140,7 @@ const App = () => (
                     <Route path="/admin/tips" element={<SuperAdminRoute><AdminTips /></SuperAdminRoute>} />
                     <Route path="/admin/applications" element={<SuperAdminRoute><AdminApplications /></SuperAdminRoute>} />
                     <Route path="/admin/pricing" element={<SuperAdminRoute><AdminPricing /></SuperAdminRoute>} />
+                    <Route path="/admin/audit-log" element={<SuperAdminRoute><AdminAuditLog /></SuperAdminRoute>} />
                     
                     <Route path="/invite/:token" element={<AcceptInvitation />} />
                     <Route path="/share/bird/:token" element={<PublicBirdProfile />} />

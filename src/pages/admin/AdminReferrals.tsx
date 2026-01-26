@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
+import { useAdminAudit } from '@/hooks/useAdminAudit';
 import { 
   Shield, 
   ArrowLeft, 
@@ -39,6 +40,7 @@ interface TopReferrer {
 
 export default function AdminReferrals() {
   const { toast } = useToast();
+  const { logAction } = useAdminAudit();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [config, setConfig] = useState<ReferralConfig | null>(null);
@@ -127,6 +129,16 @@ export default function AdminReferrals() {
         .eq('id', config.id);
 
       if (error) throw error;
+
+      await logAction('UPDATE_REFERRAL_CONFIG', {
+        targetType: 'config',
+        reason: 'Updated referral program settings',
+        metadata: { 
+          tier1_amount: config.tier1_reward_amount,
+          tier2_enabled: config.tier2_enabled,
+          tier2_amount: config.tier2_reward_amount
+        }
+      });
 
       toast({
         title: 'Saved',
