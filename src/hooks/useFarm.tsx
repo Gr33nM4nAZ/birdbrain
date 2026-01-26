@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
+import { useState, useEffect, createContext, useContext, ReactNode, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 
@@ -25,16 +25,29 @@ interface FarmContextType {
 
 const FarmContext = createContext<FarmContextType | undefined>(undefined);
 
+const SELECTED_FARM_KEY = 'birdbrain_selected_farm_id';
+
 export function FarmProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [farms, setFarms] = useState<Farm[]>([]);
-  const [currentFarm, setCurrentFarm] = useState<Farm | null>(null);
+  const [currentFarm, setCurrentFarmState] = useState<Farm | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Wrapper to persist farm selection
+  const setCurrentFarm = useCallback((farm: Farm | null) => {
+    setCurrentFarmState(farm);
+    if (farm) {
+      localStorage.setItem(SELECTED_FARM_KEY, farm.id);
+    } else {
+      localStorage.removeItem(SELECTED_FARM_KEY);
+    }
+  }, []);
 
   const fetchFarms = async () => {
     if (!user) {
       setFarms([]);
-      setCurrentFarm(null);
+      setCurrentFarmState(null);
+      localStorage.removeItem(SELECTED_FARM_KEY);
       setLoading(false);
       return;
     }
@@ -48,16 +61,24 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     if (error) {
       console.error('Error fetching farms:', error);
       setFarms([]);
-      setCurrentFarm(null);
+      setCurrentFarmState(null);
     } else {
       setFarms(data || []);
-      // Auto-select first farm if none selected or current farm is no longer in list
-      if (data && data.length > 0) {
+      
+      // Try to restore previously selected farm from localStorage
+      const savedFarmId = localStorage.getItem(SELECTED_FARM_KEY);
+      const savedFarm = savedFarmId ? data?.find(f => f.id === savedFarmId) : null;
+      
+      if (savedFarm) {
+        // Restore the saved farm selection
+        setCurrentFarmState(savedFarm);
+      } else if (data && data.length > 0) {
+        // Fallback: auto-select first farm if no saved selection or saved farm not found
         if (!currentFarm || !data.some(f => f.id === currentFarm.id)) {
           setCurrentFarm(data[0]);
         }
       } else {
-        setCurrentFarm(null);
+        setCurrentFarmState(null);
       }
     }
     setLoading(false);
