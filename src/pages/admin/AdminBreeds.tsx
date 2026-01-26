@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAdminAudit } from "@/hooks/useAdminAudit";
 import { 
   Shield, 
   Home, 
@@ -63,6 +64,7 @@ interface Breed {
 const speciesOptions = ["Chicken", "Duck", "Goose", "Turkey", "Quail", "Guinea Fowl", "Peafowl", "Pheasant"];
 
 export default function AdminBreeds() {
+  const { logAction } = useAdminAudit();
   const [breeds, setBreeds] = useState<Breed[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -87,8 +89,9 @@ export default function AdminBreeds() {
   };
 
   useEffect(() => {
+    logAction('MANAGE_BREEDS');
     fetchBreeds();
-  }, []);
+  }, [logAction]);
 
   const filteredBreeds = breeds.filter((breed) =>
     breed.common_name.toLowerCase().includes(searchQuery.toLowerCase()) ||

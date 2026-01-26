@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
+import { useAdminAudit } from '@/hooks/useAdminAudit';
 import { 
   Shield, 
   ArrowLeft, 
@@ -39,6 +40,7 @@ interface UserProfile {
 export default function AdminUsers() {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
+  const { logAction } = useAdminAudit();
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,8 +53,9 @@ export default function AdminUsers() {
   }>({ open: false, userId: '', userName: '', action: 'grant' });
 
   useEffect(() => {
+    logAction('VIEW_ALL_USERS');
     fetchData();
-  }, []);
+  }, [logAction]);
 
   const fetchData = async () => {
     try {
@@ -91,7 +94,7 @@ export default function AdminUsers() {
   };
 
   const handleToggleSuperAdmin = async () => {
-    const { userId, action } = confirmDialog;
+    const { userId, userName, action } = confirmDialog;
     
     try {
       if (action === 'grant') {
@@ -108,6 +111,12 @@ export default function AdminUsers() {
         setUsers(prev => prev.map(u => 
           u.id === userId ? { ...u, is_super_admin: true } : u
         ));
+
+        await logAction('MODIFY_SUPER_ADMIN', {
+          targetId: userId,
+          targetType: 'user',
+          reason: `Granted super admin access to ${userName}`,
+        });
 
         toast({
           title: 'Admin Granted',
@@ -129,6 +138,12 @@ export default function AdminUsers() {
         setUsers(prev => prev.map(u => 
           u.id === userId ? { ...u, is_super_admin: false } : u
         ));
+
+        await logAction('MODIFY_SUPER_ADMIN', {
+          targetId: userId,
+          targetType: 'user',
+          reason: `Revoked super admin access from ${userName}`,
+        });
 
         toast({
           title: 'Admin Revoked',

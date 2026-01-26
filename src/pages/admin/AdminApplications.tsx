@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useAdminAudit } from "@/hooks/useAdminAudit";
 import { 
   ArrowLeft, 
   Loader2, 
@@ -64,6 +65,7 @@ const statusConfig: Record<string, { label: string; variant: "default" | "second
 
 export default function AdminApplications() {
   const { toast } = useToast();
+  const { logAction } = useAdminAudit();
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
@@ -117,9 +119,10 @@ export default function AdminApplications() {
   };
 
   useEffect(() => {
+    logAction('MANAGE_APPLICATIONS');
     fetchApplications();
     fetchSlots();
-  }, [filter]);
+  }, [filter, logAction]);
 
   const handleAction = async (action: "whitelist" | "reject") => {
     if (!selectedApp) return;

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useAdminAudit } from "@/hooks/useAdminAudit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -108,6 +109,7 @@ const emptyTip: Omit<Tip, "id" | "created_at"> = {
 
 export default function AdminTips() {
   const { user } = useAuth();
+  const { logAction } = useAdminAudit();
   const [tips, setTips] = useState<Tip[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -132,8 +134,9 @@ export default function AdminTips() {
   };
 
   useEffect(() => {
+    logAction('MANAGE_TIPS');
     fetchTips();
-  }, []);
+  }, [logAction]);
 
   const filteredTips = tips.filter((tip) =>
     tip.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
