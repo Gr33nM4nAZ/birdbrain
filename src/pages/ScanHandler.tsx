@@ -19,6 +19,7 @@ interface DutyInstanceWithDetails {
   assigned_to_user_id: string | null;
   status: string;
   related_housing_id: string | null;
+  related_station_id: string | null;
   farm_duties: {
     id: string;
     custom_name: string | null;
@@ -30,6 +31,56 @@ interface DutyInstanceWithDetails {
     full_name: string | null;
   } | null;
 }
+
+// Helper to get or create a feed/water duty for a farm
+const getOrCreateFeedWaterDuty = async (farmId: string): Promise<string | null> => {
+  // Try to find an existing daily feed/water duty
+  const { data: existingDuty } = await supabase
+    .from('farm_duties')
+    .select('id')
+    .eq('farm_id', farmId)
+    .eq('duty_category', 'daily')
+    .eq('is_active', true)
+    .limit(1)
+    .maybeSingle();
+
+  if (existingDuty) {
+    return existingDuty.id;
+  }
+
+  // Get farm owner to create duty
+  const { data: farm } = await supabase
+    .from('farms')
+    .select('owner_user_id')
+    .eq('id', farmId)
+    .single();
+
+  if (!farm) return null;
+
+  // Create a default duty
+  const { data: newDuty, error } = await supabase
+    .from('farm_duties')
+    .insert({
+      farm_id: farmId,
+      custom_name: 'Daily Feed & Water',
+      description: 'Check and refill feed and water stations',
+      duty_category: 'daily',
+      is_recurring: true,
+      recurrence_pattern: 'daily',
+      is_active: true,
+      created_by_user_id: farm.owner_user_id,
+      point_value: 5,
+    })
+    .select('id')
+    .single();
+
+  if (error) {
+    console.error('Error creating farm duty:', error);
+    return null;
+  }
+
+  return newDuty?.id || null;
+};
 
 export default function ScanHandler() {
   const { codeData } = useParams<{ codeData: string }>();
@@ -72,6 +123,7 @@ export default function ScanHandler() {
       .maybeSingle();
 
     // Query for pending daily duties for today
+    // First try to find duties specifically for this station
     let query = supabase
       .from('duty_instances')
       .select(`
@@ -80,6 +132,7 @@ export default function ScanHandler() {
         assigned_to_user_id,
         status,
         related_housing_id,
+        related_station_id,
         farm_duties!inner(
           id,
           custom_name,
@@ -93,9 +146,10 @@ export default function ScanHandler() {
       .eq('status', 'pending')
       .eq('farm_duties.duty_category', 'daily');
 
-    // If station has housing, prefer duties for that housing
-    if (station?.housing_id) {
-      query = query.eq('related_housing_id', station.housing_id);
+    // Filter by station ID first, fallback to housing
+    if (station?.id) {
+      // Try station-specific duties first, then housing-based
+      query = query.or(`related_station_id.eq.${station.id},related_housing_id.eq.${station.housing_id}`);
     }
 
     const { data: duties, error: queryError } = await query;
@@ -226,13 +280,41 @@ export default function ScanHandler() {
           notes: notes || `QR scan completion at ${stationInfo?.name || 'station'}`,
         });
       } else {
-        // No duty found - just log the station check
-        // This creates an audit trail even without a duty
-        console.log('Station checked without matching duty:', {
-          station: stationInfo?.name,
-          user: user.id,
-          notes,
-        });
+        // No duty found - auto-create and complete a duty instance
+        // First, get or create a farm duty for this type of task
+        const dutyId = await getOrCreateFeedWaterDuty(qrCode.farm_id);
+        
+        if (dutyId) {
+          const { data: newDuty, error: createError } = await supabase
+            .from('duty_instances')
+            .insert({
+              farm_id: qrCode.farm_id,
+              duty_id: dutyId,
+              related_station_id: stationInfo.id,
+              scheduled_for_date: format(new Date(), 'yyyy-MM-dd'),
+              status: 'completed',
+              completed_at: new Date().toISOString(),
+              completed_by_user_id: user.id,
+              notes: notes 
+                ? `QR scan: ${notes}` 
+                : `Station checked via QR scan`,
+            })
+            .select('id')
+            .single();
+          
+          if (createError) {
+            console.error('Error creating duty instance:', createError);
+          } else if (newDuty) {
+            // Log the completion
+            await supabase.from('duty_completion_logs').insert({
+              instance_id: newDuty.id,
+              farm_id: qrCode.farm_id,
+              user_id: user.id,
+              action: 'completed',
+              notes: notes || `Auto-created via QR scan at ${stationInfo.name}`,
+            });
+          }
+        }
       }
 
       // Trigger confetti!

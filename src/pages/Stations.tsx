@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Droplets, Utensils, Plus, QrCode, Trash2, MapPin, Loader2, Building2 } from 'lucide-react';
+import { Droplets, Utensils, Plus, QrCode, Trash2, MapPin, Loader2, Building2, User } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from '@/hooks/use-toast';
+import { useStationAssignments } from '@/hooks/useStationAssignments';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -52,10 +53,16 @@ interface Station {
   housing?: { name: string } | null;
 }
 
+interface TeamMember {
+  user_id: string;
+  full_name: string | null;
+}
+
 export default function Stations() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { getAssignmentForStation, upsertAssignment } = useStationAssignments();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteStation, setDeleteStation] = useState<Station | null>(null);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
@@ -101,7 +108,27 @@ export default function Stations() {
     enabled: !!currentFarm?.id,
   });
 
-  // Create station mutation
+  // Fetch team members for assignment dropdown
+  const { data: teamMembers = [] } = useQuery({
+    queryKey: ['farm-team-members', currentFarm?.id],
+    queryFn: async () => {
+      if (!currentFarm?.id) return [];
+      const { data, error } = await supabase
+        .from('farm_users')
+        .select(`
+          user_id,
+          profiles!farm_users_user_id_profiles_fkey(full_name)
+        `)
+        .eq('farm_id', currentFarm.id)
+        .eq('is_active', true);
+      if (error) throw error;
+      return data.map(fu => ({
+        user_id: fu.user_id,
+        full_name: (fu.profiles as { full_name: string | null } | null)?.full_name || 'Team Member',
+      })) as TeamMember[];
+    },
+    enabled: !!currentFarm?.id,
+  });
   const createMutation = useMutation({
     mutationFn: async () => {
       if (!currentFarm?.id || !user?.id) throw new Error('Missing farm or user');
@@ -365,6 +392,36 @@ export default function Stations() {
                 {station.notes && (
                   <p className="text-sm text-muted-foreground line-clamp-2">{station.notes}</p>
                 )}
+                
+                {/* User Assignment */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs flex items-center gap-1">
+                    <User className="h-3 w-3" />
+                    Assigned To
+                  </Label>
+                  <Select
+                    value={getAssignmentForStation(station.id) || 'none'}
+                    onValueChange={(value) => 
+                      upsertAssignment.mutate({ 
+                        stationId: station.id, 
+                        userId: value === 'none' ? null : value 
+                      })
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Unassigned" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Unassigned</SelectItem>
+                      {teamMembers.map((member) => (
+                        <SelectItem key={member.user_id} value={member.user_id}>
+                          {member.full_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                
                 <Button
                   variant="outline"
                   className="w-full mt-2"
