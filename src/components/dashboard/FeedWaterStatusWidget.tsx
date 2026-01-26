@@ -74,12 +74,13 @@ export function FeedWaterStatusWidget() {
         return;
       }
 
-      // Fetch today's completed duties that match these stations
+      // Fetch today's completed duties that match these stations (by station_id or housing_id)
       const { data: completedDuties } = await supabase
         .from('duty_instances')
         .select(`
           id,
           related_housing_id,
+          related_station_id,
           completed_at,
           completed_by_user_id,
           notes,
@@ -93,8 +94,10 @@ export function FeedWaterStatusWidget() {
       // Map stations to their completion status
       const stationStatuses: StationStatus[] = stations.map((station) => {
         const housingData = station.housing as { name: string } | null;
+        // Match by station ID first, then fall back to housing ID
         const matchingDuty = completedDuties?.find(
-          (d) => d.related_housing_id === station.housing_id
+          (d) => d.related_station_id === station.id || 
+                 (d.related_housing_id === station.housing_id && station.housing_id)
         );
         
         return {

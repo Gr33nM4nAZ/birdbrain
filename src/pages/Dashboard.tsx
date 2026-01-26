@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle, Sparkles } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 import { FeedWaterStatusWidget } from '@/components/dashboard/FeedWaterStatusWidget';
+import { TeamDutyOverview } from '@/components/dashboard/TeamDutyOverview';
 import { differenceInDays } from 'date-fns';
 
 interface DashboardStats {
@@ -400,8 +401,11 @@ export default function Dashboard() {
           </Card>
         )}
 
-        {/* Feed & Water Status Widget */}
-        <FeedWaterStatusWidget />
+        {/* Feed & Water Status + Team Overview */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <FeedWaterStatusWidget />
+          <TeamDutyOverview />
+        </div>
 
         {/* Stats Cards */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

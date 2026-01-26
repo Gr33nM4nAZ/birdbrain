@@ -786,6 +786,7 @@ export type Database = {
           related_flock_id: string | null
           related_housing_id: string | null
           related_incubator_id: string | null
+          related_station_id: string | null
           scheduled_for_date: string
           scheduled_time: string | null
           started_at: string | null
@@ -809,6 +810,7 @@ export type Database = {
           related_flock_id?: string | null
           related_housing_id?: string | null
           related_incubator_id?: string | null
+          related_station_id?: string | null
           scheduled_for_date: string
           scheduled_time?: string | null
           started_at?: string | null
@@ -832,6 +834,7 @@ export type Database = {
           related_flock_id?: string | null
           related_housing_id?: string | null
           related_incubator_id?: string | null
+          related_station_id?: string | null
           scheduled_for_date?: string
           scheduled_time?: string | null
           started_at?: string | null
@@ -900,6 +903,13 @@ export type Database = {
             columns: ["related_incubator_id"]
             isOneToOne: false
             referencedRelation: "incubators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_station_id_fkey"
+            columns: ["related_station_id"]
+            isOneToOne: false
+            referencedRelation: "feed_water_stations"
             referencedColumns: ["id"]
           },
         ]
@@ -3727,6 +3737,58 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      station_duty_assignments: {
+        Row: {
+          assigned_user_id: string | null
+          created_at: string | null
+          farm_id: string
+          id: string
+          is_active: boolean | null
+          station_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          assigned_user_id?: string | null
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          is_active?: boolean | null
+          station_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          assigned_user_id?: string | null
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          is_active?: boolean | null
+          station_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "station_duty_assignments_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "station_duty_assignments_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "station_duty_assignments_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: true
+            referencedRelation: "feed_water_stations"
             referencedColumns: ["id"]
           },
         ]
