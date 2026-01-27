@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Download, Printer, Loader2 } from 'lucide-react';
+import { Download, Printer, Loader2, FileText } from 'lucide-react';
+import jsPDF from 'jspdf';
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,8 @@ interface GenerateQRDialogProps {
   defaultLabel?: string;
 }
 
+const SCAN_INSTRUCTION = 'Scan with BirdBrain.site app';
+
 export function GenerateQRDialog({
   open,
   onOpenChange,
@@ -39,6 +42,12 @@ export function GenerateQRDialog({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (defaultLabel) {
+      setLabel(defaultLabel);
+    }
+  }, [defaultLabel]);
+
   const handleGenerate = async () => {
     setGenerating(true);
     const code = await getOrCreateQRCode(assetType, assetId, label || defaultLabel);
@@ -47,8 +56,9 @@ export function GenerateQRDialog({
   };
 
   const qrUrl = qrCode ? getQRCodeUrl(qrCode.code_data) : '';
+  const displayLabel = qrCode?.label || label || assetType;
 
-  const handleDownload = () => {
+  const handleDownloadPNG = () => {
     const svg = document.querySelector('#qr-dialog-svg');
     if (!svg) return;
 
@@ -56,39 +66,88 @@ export function GenerateQRDialog({
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const img = new Image();
-    
-    const displayLabel = qrCode?.label || label || assetType;
 
-    // Make canvas taller to fit label + QR + instructions
     canvas.width = 400;
     canvas.height = 480;
 
     img.onload = () => {
       if (!ctx) return;
       
-      // White background
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       
-      // Draw label at top
       ctx.fillStyle = '#333333';
       ctx.font = 'bold 24px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(displayLabel, 200, 35);
       
-      // Draw QR code (offset down for label)
       ctx.drawImage(img, 0, 50, 400, 400);
       
-      // Draw instructions at bottom
       ctx.fillStyle = '#666666';
       ctx.font = '14px system-ui, sans-serif';
-      ctx.fillText('Scan with BirdBrain app', 200, 465);
+      ctx.fillText(SCAN_INSTRUCTION, 200, 465);
       
       const pngFile = canvas.toDataURL('image/png');
       const downloadLink = document.createElement('a');
       downloadLink.download = `qr-${displayLabel.replace(/\s+/g, '-').toLowerCase()}.png`;
       downloadLink.href = pngFile;
       downloadLink.click();
+    };
+
+    img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+  };
+
+  const handleDownloadPDF = () => {
+    const svg = document.querySelector('#qr-dialog-svg');
+    if (!svg) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+
+    canvas.width = 400;
+    canvas.height = 400;
+
+    img.onload = () => {
+      if (!ctx) return;
+      
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, 400, 400);
+      
+      const imgData = canvas.toDataURL('image/png');
+      
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const qrSize = 80;
+      const xPos = (pageWidth - qrSize) / 2;
+      
+      // Add label at top
+      pdf.setFontSize(18);
+      pdf.setFont('helvetica', 'bold');
+      pdf.text(displayLabel, pageWidth / 2, 30, { align: 'center' });
+      
+      // Add QR code
+      pdf.addImage(imgData, 'PNG', xPos, 40, qrSize, qrSize);
+      
+      // Add instruction below
+      pdf.setFontSize(12);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setTextColor(100);
+      pdf.text(SCAN_INSTRUCTION, pageWidth / 2, 130, { align: 'center' });
+      
+      // Add dashed border around content
+      pdf.setDrawColor(200);
+      pdf.setLineDashPattern([3, 3], 0);
+      pdf.rect(xPos - 15, 15, qrSize + 30, 125, 'S');
+      
+      pdf.save(`qr-${displayLabel.replace(/\s+/g, '-').toLowerCase()}.pdf`);
     };
 
     img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
@@ -102,7 +161,6 @@ export function GenerateQRDialog({
     if (!svg) return;
 
     const svgData = new XMLSerializer().serializeToString(svg);
-    const displayLabel = qrCode?.label || label || assetType;
 
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -142,7 +200,7 @@ export function GenerateQRDialog({
           <div class="qr-container">
             ${svgData}
             <div class="label">${displayLabel}</div>
-            <div class="instructions">Scan with BirdBrain app</div>
+            <div class="instructions">${SCAN_INSTRUCTION}</div>
           </div>
           <script>
             window.onload = () => {
@@ -162,7 +220,10 @@ export function GenerateQRDialog({
         <DialogHeader>
           <DialogTitle>QR Code</DialogTitle>
           <DialogDescription>
-            Print this QR code and place it on your {assetType.toLowerCase().replace('_', ' ')} for quick scanning.
+            {qrCode ? 
+              'Your QR code is ready. Download or print it for your station.' :
+              `Generate a QR code for your ${assetType.toLowerCase().replace('_', ' ')}.`
+            }
           </DialogDescription>
         </DialogHeader>
 
@@ -170,7 +231,7 @@ export function GenerateQRDialog({
           {generating || loading ? (
             <div className="flex items-center gap-2 py-12">
               <Loader2 className="h-6 w-6 animate-spin" />
-              <span>Generating QR code...</span>
+              <span>Loading QR code...</span>
             </div>
           ) : qrCode ? (
             <>
@@ -186,22 +247,34 @@ export function GenerateQRDialog({
                 />
               </div>
 
+              <p className="text-sm text-muted-foreground text-center">
+                {SCAN_INSTRUCTION}
+              </p>
+
               <div className="w-full space-y-2">
-                <Label htmlFor="qr-label">Label (optional)</Label>
+                <Label htmlFor="qr-label">Label</Label>
                 <Input
                   id="qr-label"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
-                  placeholder="e.g., Coop A - Box 1"
+                  placeholder="e.g., Coop A - Feeder"
+                  disabled
                 />
+                <p className="text-xs text-muted-foreground">
+                  Label is set when the QR code is first created.
+                </p>
               </div>
 
-              <div className="flex gap-3 w-full">
-                <Button variant="outline" className="flex-1" onClick={handleDownload}>
+              <div className="flex flex-wrap gap-2 w-full justify-center">
+                <Button variant="outline" onClick={handleDownloadPNG}>
                   <Download className="h-4 w-4 mr-2" />
-                  Download
+                  PNG
                 </Button>
-                <Button className="flex-1" onClick={handlePrint}>
+                <Button variant="outline" onClick={handleDownloadPDF}>
+                  <FileText className="h-4 w-4 mr-2" />
+                  PDF
+                </Button>
+                <Button onClick={handlePrint}>
                   <Printer className="h-4 w-4 mr-2" />
                   Print
                 </Button>
@@ -213,7 +286,7 @@ export function GenerateQRDialog({
             </>
           ) : (
             <div className="py-8 text-muted-foreground">
-              Failed to generate QR code. Please try again.
+              Failed to load QR code. Please try again.
             </div>
           )}
         </div>
