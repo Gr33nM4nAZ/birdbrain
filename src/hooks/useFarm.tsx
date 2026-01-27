@@ -70,13 +70,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       const savedFarm = savedFarmId ? data?.find(f => f.id === savedFarmId) : null;
       
       if (savedFarm) {
-        // Restore the saved farm selection
-        setCurrentFarmState(savedFarm);
+        // Restore the saved farm - use setCurrentFarm for consistency
+        setCurrentFarm(savedFarm);
       } else if (data && data.length > 0) {
-        // Fallback: auto-select first farm if no saved selection or saved farm not found
-        if (!currentFarm || !data.some(f => f.id === currentFarm.id)) {
-          setCurrentFarm(data[0]);
-        }
+        // No saved selection, default to first farm
+        setCurrentFarm(data[0]);
       } else {
         setCurrentFarmState(null);
       }
