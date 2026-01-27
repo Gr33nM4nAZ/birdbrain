@@ -1,112 +1,92 @@
 
 
-## Plan: Preserve QR Code Destination Across Sign-In
+## Plan: Fix Farm Persistence + Voice Recording Issues
 
-### Problem
-When a user scans a QR code while not signed in, they are prompted to sign in. After successfully signing in, they are redirected to the dashboard instead of being taken back to the scanned QR code action. This forces users to re-scan the QR code.
+### Problem 1: Farm Selection Not Persisting Across Sessions
 
-### Solution
-Store the QR code URL in localStorage before redirecting to auth, then check for it after successful sign-in and redirect back to the original destination.
+**Root Cause Analysis:**
+In `useFarm.tsx`, there are two issues:
+1. Line 74 uses `setCurrentFarmState(savedFarm)` when restoring - this should use `setCurrentFarm(savedFarm)` to ensure consistency
+2. The logic on line 77-79 references `currentFarm` which is a stale closure - it's always null on initial load because the function is defined before state is populated
 
----
-
-### Part 1: Store Destination Before Auth Redirect
-
-**File: `src/pages/ScanHandler.tsx`**
-
-When the user is not authenticated, store the current QR code path before showing the sign-in prompt.
-
-| Change | Reason |
-|--------|--------|
-| Save QR path to localStorage on auth redirect | Preserve the intended destination across the auth flow |
-| Update the "Sign In" button to store before navigating | Ensure the path is saved when user clicks sign in |
-
+**Current Code (lines 68-82):**
 ```typescript
-// In the error state where !user
-const handleSignInRedirect = () => {
-  // Store the current scan URL so we can return after auth
-  localStorage.setItem('birdbrain_return_to', `/scan/${codeData}`);
-  navigate('/auth');
-};
+const savedFarmId = localStorage.getItem(SELECTED_FARM_KEY);
+const savedFarm = savedFarmId ? data?.find(f => f.id === savedFarmId) : null;
 
-// Update button
-<Button onClick={handleSignInRedirect}>Sign In</Button>
-```
-
----
-
-### Part 2: Check for Return URL After Auth
-
-**File: `src/pages/Auth.tsx`**
-
-After successful authentication, check if there's a stored return URL and redirect there instead of the dashboard.
-
-| Change | Reason |
-|--------|--------|
-| Check localStorage for `birdbrain_return_to` after login | Redirect to the stored QR scan URL if present |
-| Clear the stored URL after using it | Prevent stale redirects on future logins |
-
-```typescript
-// In useEffect that handles post-auth redirect
-useEffect(() => {
-  if (user && !isResetMode) {
-    // Check for stored return URL (e.g., from QR scan)
-    const returnTo = localStorage.getItem('birdbrain_return_to');
-    if (returnTo) {
-      localStorage.removeItem('birdbrain_return_to');
-      navigate(returnTo);
-    } else {
-      navigate('/dashboard');
-    }
+if (savedFarm) {
+  setCurrentFarmState(savedFarm);  // <-- Uses wrong setter
+} else if (data && data.length > 0) {
+  if (!currentFarm || !data.some(f => f.id === currentFarm.id)) {  // <-- Stale closure
+    setCurrentFarm(data[0]);
   }
-}, [user, navigate, isResetMode]);
+}
+```
+
+**Fix:**
+Simplify the logic - use `setCurrentFarm` consistently and remove the stale closure reference:
+
+```typescript
+const savedFarmId = localStorage.getItem(SELECTED_FARM_KEY);
+const savedFarm = savedFarmId ? data?.find(f => f.id === savedFarmId) : null;
+
+if (savedFarm) {
+  // Restore the saved farm - use setCurrentFarm for consistency
+  setCurrentFarm(savedFarm);
+} else if (data && data.length > 0) {
+  // No saved selection, default to first farm
+  setCurrentFarm(data[0]);
+} else {
+  setCurrentFarmState(null);
+}
 ```
 
 ---
 
-### Part 3: Handle Google OAuth Redirect
+### Problem 2: Voice Recording Stops Too Soon + Still Duplicates
 
-**File: `src/hooks/useAuth.tsx`**
+**Root Cause Analysis:**
+Looking at `useVoiceInput.tsx`:
+- Line 117-121: Silence timeout is still 3 seconds, not 5 seconds as previously planned
+- The 5-second timeout was not applied in the previous implementation
 
-For Google OAuth, the redirect happens externally. We need to ensure the return URL is checked after the OAuth callback.
+**Fix:**
+Update line 117-121 to use 5000ms instead of 3000ms:
 
-| Change | Reason |
-|--------|--------|
-| No change needed in hook | The Auth.tsx useEffect will handle this after Google OAuth completes |
-
-The existing flow works because:
-1. User clicks "Sign In" → localStorage stores return URL
-2. User chooses Google OAuth → redirects to Google
-3. Google redirects back to origin → Auth.tsx loads
-4. Auth.tsx useEffect detects user → checks localStorage → redirects to QR scan URL
+```typescript
+// Set silence timeout - stop after 5 seconds of no speech (allows natural pauses)
+silenceTimeoutRef.current = setTimeout(() => {
+  if (recognitionRef.current) {
+    recognitionRef.current.stop();
+  }
+}, 5000);  // Was 3000
+```
 
 ---
 
-### Files Summary
+### Files to Modify
 
 | File | Change |
 |------|--------|
-| `src/pages/ScanHandler.tsx` | Store QR path in localStorage before auth redirect |
-| `src/pages/Auth.tsx` | Check for and use stored return URL after authentication |
+| `src/hooks/useFarm.tsx` | Fix farm restoration logic to use `setCurrentFarm` consistently and remove stale closure |
+| `src/hooks/useVoiceInput.tsx` | Increase silence timeout from 3s to 5s |
 
 ---
 
-### User Flow After Fix
+### Expected Behavior After Fix
 
-1. User scans QR code at `/scan/abc123`
-2. Not signed in → sees "Please sign in" with button
-3. Clicks "Sign In" → stores `/scan/abc123` in localStorage
-4. Completes sign-in (email/password or Google)
-5. Auth.tsx detects user, finds stored return URL
-6. Automatically redirects to `/scan/abc123`
-7. QR code processing continues seamlessly
+**Farm Selection:**
+1. User selects "Farm B" from dropdown
+2. Farm B ID is saved to localStorage
+3. User logs out and logs back in
+4. On login, localStorage is checked
+5. Farm B is found in the returned farms list
+6. Farm B is set as current (not the first/most recent farm)
 
----
-
-### Edge Cases Handled
-
-- **Google OAuth**: Works because localStorage persists across the OAuth redirect flow
-- **Stale return URLs**: Cleared after use to prevent unexpected redirects on future logins
-- **No return URL**: Falls back to normal dashboard redirect
-- **Password reset mode**: Excluded from this logic (already handled separately)
+**Voice Recording:**
+1. User taps mic button
+2. Says "I noticed the water was low"
+3. Pauses for 3 seconds to think
+4. Can continue speaking without recording stopping
+5. Recording only stops after 5 seconds of silence
 
