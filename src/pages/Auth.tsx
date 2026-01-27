@@ -57,7 +57,14 @@ export default function Auth() {
   useEffect(() => {
     // Only redirect if user is logged in AND we're not in reset mode
     if (user && !isResetMode) {
-      navigate('/dashboard');
+      // Check for stored return URL (e.g., from QR scan)
+      const returnTo = localStorage.getItem('birdbrain_return_to');
+      if (returnTo) {
+        localStorage.removeItem('birdbrain_return_to');
+        navigate(returnTo);
+      } else {
+        navigate('/dashboard');
+      }
     }
   }, [user, navigate, isResetMode]);
 
