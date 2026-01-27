@@ -1,155 +1,179 @@
 
-## Plan: Fix Voice-to-Text Duplication Bug
+## Plan: Fix Voice Recording + Multi-QR Print Sheet
+
+### Overview
+This plan addresses two distinct issues:
+1. **Voice-to-text** still duplicates and stops too quickly (increase to 5-second silence timeout)
+2. **Multi-QR printing** - create a new dialog that lets users select up to 6 QR codes and print them on a single PDF page
+
+---
+
+## Part 1: Fix Voice Recording Issues
 
 ### Problem Analysis
-The voice notes are producing garbled/duplicated text like "I II noticed II noticedI noticed..." due to a combination of issues:
+The current implementation has:
+- **3-second silence timeout** (line 117-121 in `useVoiceInput.tsx`) - too short for natural pauses
+- **Potential double-capture** due to the Web Speech API's behavior with continuous mode
 
-1. **Dual Accumulation**: Both the hook and the component are accumulating text, leading to doubles
-2. **Index Not Reset on New Session**: `lastProcessedIndexRef` is only reset via `resetTranscript()`, not when starting a new listening session
-3. **Rapid State Updates**: The Web Speech API fires `onresult` very frequently, and React's batched state updates can cause the same transcript to be processed multiple times before `resetTranscript()` takes effect
-
----
-
-### Solution
-
-Refactor to use a **callback-based approach** instead of accumulating in state, and fix the session reset logic.
-
----
-
-### Part 1: Fix useVoiceInput Hook
-
-**File: `src/hooks/useVoiceInput.tsx`**
+### Changes to `src/hooks/useVoiceInput.tsx`
 
 | Change | Reason |
 |--------|--------|
-| Add `onTranscript` callback option | Emit each final phrase immediately without accumulating |
-| Reset `lastProcessedIndexRef` in `startListening` | Clear stale index when starting fresh |
-| Remove internal accumulation | Let the consumer control accumulation |
-| Add debounce protection | Prevent rapid duplicate emissions |
+| Increase silence timeout from 3s to 5s | Allow natural pauses between thoughts |
+| Add auto-restart on silence end | Keep listening after pauses instead of stopping |
+| Improve deduplication with normalized text | Catch near-duplicates that differ only by punctuation/spacing |
 
-**New Implementation:**
+**Key Code Changes:**
 
 ```typescript
-interface UseVoiceInputOptions {
-  onTranscript?: (text: string) => void;
-}
+// Line 116-121: Increase timeout to 5 seconds
+silenceTimeoutRef.current = setTimeout(() => {
+  if (recognitionRef.current) {
+    recognitionRef.current.stop();
+  }
+}, 5000); // Was 3000
 
-export function useVoiceInput(options?: UseVoiceInputOptions): UseVoiceInputReturn {
-  // ... existing state
+// Add auto-restart capability in onend handler
+recognition.onend = () => {
+  setIsListening(false);
+  if (silenceTimeoutRef.current) {
+    clearTimeout(silenceTimeoutRef.current);
+  }
+};
 
-  const processedTextsRef = useRef<Set<string>>(new Set());
-
-  recognition.onresult = (event: SpeechRecognitionEvent) => {
-    // Clear silence timeout
-    if (silenceTimeoutRef.current) {
-      clearTimeout(silenceTimeoutRef.current);
-    }
-
-    // Process only NEW final results
-    for (let i = lastProcessedIndexRef.current; i < event.results.length; i++) {
-      const result = event.results[i];
-      if (result.isFinal) {
-        const text = result[0].transcript.trim();
-        
-        // Dedupe: Skip if we already emitted this exact text recently
-        if (text && !processedTextsRef.current.has(text)) {
-          processedTextsRef.current.add(text);
-          
-          // Callback-based: emit immediately
-          if (options?.onTranscript) {
-            options.onTranscript(text);
-          } else {
-            // Legacy: accumulate in state
-            setTranscript(prev => prev ? prev + ' ' + text : text);
-          }
-        }
-        
-        lastProcessedIndexRef.current = i + 1;
-      }
-    }
-
-    // Silence timeout
-    silenceTimeoutRef.current = setTimeout(() => {
-      recognitionRef.current?.stop();
-    }, 3000);
-  };
-
-  const startListening = useCallback(() => {
-    if (!recognitionRef.current || isListening) return;
-    
-    // CRITICAL: Reset tracking on new session
-    lastProcessedIndexRef.current = 0;
-    processedTextsRef.current.clear();
-    setError(null);
-    
-    try {
-      recognitionRef.current.start();
-    } catch (err) {
-      console.error('Failed to start recognition:', err);
-    }
-  }, [isListening]);
-
-  // ...
-}
+// Improve text normalization for deduplication
+const normalizeText = (text: string) => 
+  text.toLowerCase().replace(/[^\w\s]/g, '').trim();
 ```
 
 ---
 
-### Part 2: Update QuickCompleteCard
+## Part 2: Multi-QR Print Sheet Feature
 
-**File: `src/components/qr/QuickCompleteCard.tsx`**
+### New Component: `src/components/qr/MultiQRPrintDialog.tsx`
 
-| Change | Reason |
-|--------|--------|
-| Use callback-based approach | Receive each phrase once, append directly |
-| Remove useEffect watcher | No longer needed with callback |
-| Use `useCallback` for stable handler | Prevent re-creating speech recognition on every render |
+A new dialog that displays a 2x3 grid (6 slots) where users can:
+1. Click a "+" button on any empty slot
+2. Select from a list of all available QR codes for their farm
+3. Preview the 6-up layout
+4. Download as a single PDF optimized for standard letter/A4 paper
 
-**New Implementation:**
+### UI Design
+
+```text
++---------------------+
+|   Print QR Codes    |
++---------------------+
+| [QR 1]  [QR 2]  [+] |
+|  Label   Label      |
+|                     |
+| [+]     [+]     [+] |
+|                     |
++---------------------+
+| [Download PDF]      |
++---------------------+
+```
+
+### Hook Addition: `getAllFarmQRCodes()` in `useQRCodes.tsx`
+
+Add a function to fetch all QR codes for the current farm:
 
 ```typescript
-// Use callback to append directly - no double accumulation
-const handleVoiceTranscript = useCallback((text: string) => {
-  setNotes(prev => {
-    const separator = prev && !prev.endsWith(' ') ? ' ' : '';
-    return prev + separator + text;
-  });
-}, []);
-
-const {
-  isListening,
-  isSupported,
-  error: voiceError,
-  startListening,
-  stopListening,
-} = useVoiceInput({ onTranscript: handleVoiceTranscript });
-
-// Remove the useEffect that was watching transcript
+const getAllFarmQRCodes = useCallback(async (): Promise<QRCode[]> => {
+  if (!currentFarm) return [];
+  
+  const { data, error } = await supabase
+    .from('qr_codes')
+    .select('*')
+    .eq('farm_id', currentFarm.id)
+    .order('created_at', { ascending: false });
+    
+  if (error) {
+    console.error('Error fetching QR codes:', error);
+    return [];
+  }
+  
+  return (data || []) as QRCode[];
+}, [currentFarm]);
 ```
+
+### PDF Layout (using jsPDF)
+
+For a standard A4 page (210mm x 297mm):
+- 2 columns x 3 rows = 6 QR codes per page
+- Each QR cell: ~90mm wide x 90mm tall
+- Includes: label at top, QR code, "Scan with BirdBrain.site app" below
+
+```typescript
+// Layout constants
+const COLS = 2;
+const ROWS = 3;
+const CELL_WIDTH = 95; // mm
+const CELL_HEIGHT = 90; // mm
+const MARGIN = 10; // mm
+const QR_SIZE = 50; // mm
+```
+
+### Integration Point: Stations Page
+
+Add a "Print Multiple QR Codes" button to `src/pages/Stations.tsx` that opens the new dialog.
 
 ---
 
-### Files Summary
+## Files Summary
 
 | File | Change |
 |------|--------|
-| `src/hooks/useVoiceInput.tsx` | Add callback option, reset refs on new session, add deduplication |
-| `src/components/qr/QuickCompleteCard.tsx` | Switch to callback-based consumption, remove useEffect |
+| `src/hooks/useVoiceInput.tsx` | Increase silence timeout to 5s, improve deduplication |
+| `src/hooks/useQRCodes.tsx` | Add `getAllFarmQRCodes()` function |
+| `src/components/qr/MultiQRPrintDialog.tsx` | **NEW** - 6-up QR code selection and PDF generation |
+| `src/pages/Stations.tsx` | Add "Print Multiple" button that opens new dialog |
 
 ---
 
-### Why This Fixes the Issue
+## Technical Details
 
-1. **Single point of accumulation**: Only the component accumulates text (in `notes`), the hook no longer builds up an internal transcript state
-2. **Clean session starts**: Resetting `lastProcessedIndexRef` to 0 when starting ensures fresh tracking each time the mic is tapped
-3. **Deduplication set**: Prevents the same exact phrase from being emitted twice within a session
-4. **No race conditions**: Direct callback means no async useEffect timing issues
+### Voice Input Fix
+
+The 5-second timeout provides a more natural speaking window. Combined with the existing deduplication (using a Set to track processed texts), this should eliminate the double-capture issue while giving users enough time to pause and think.
+
+### Multi-QR PDF Generation
+
+The PDF is generated using jsPDF with the following layout:
+
+```text
++------ A4 Page (210 x 297mm) ------+
+|  10mm margin                      |
+|  +--------+  +--------+           |
+|  | Label  |  | Label  |           |
+|  | [QR]   |  | [QR]   |           |
+|  | Scan.. |  | Scan.. |           |
+|  +--------+  +--------+           |
+|                                   |
+|  +--------+  +--------+           |
+|  | Label  |  | [QR]   |           |
+|  | [QR]   |  | Scan.. |           |
+|  | Scan.. |  +--------+           |
+|  +--------+                       |
+|                                   |
+|  +--------+  +--------+           |
+|  | ...    |  | ...    |           |
+|  +--------+  +--------+           |
++-----------------------------------+
+```
+
+Each cell has a dashed border for easy cutting after printing.
 
 ---
 
-### Testing Checklist
+## User Workflow
 
-- Tap mic, say "I noticed something", verify text appears once
-- Tap mic again, say a different phrase, verify no duplication
-- Long continuous speech should appear as coherent text
-- Stopping and restarting should work cleanly
+1. **Navigate** to Stations page
+2. **Click** "Print Multiple QR Codes" button
+3. **See** 6 empty slots with "+" buttons
+4. **Click** "+" on any slot → opens list of available QR codes
+5. **Select** QR codes to fill slots (up to 6)
+6. **Click** "Download PDF" → generates single-page PDF with all 6 codes
+7. **Print** and cut out individual QR codes as needed
+
+This saves paper by fitting 6 QR codes per page instead of 1.
