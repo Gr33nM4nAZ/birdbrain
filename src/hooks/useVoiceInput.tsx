@@ -1,5 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
+interface UseVoiceInputOptions {
+  onTranscript?: (text: string) => void;
+}
+
 interface UseVoiceInputReturn {
   isListening: boolean;
   isSupported: boolean;
@@ -41,13 +45,20 @@ declare global {
   }
 }
 
-export function useVoiceInput(): UseVoiceInputReturn {
+export function useVoiceInput(options?: UseVoiceInputOptions): UseVoiceInputReturn {
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const silenceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastProcessedIndexRef = useRef<number>(0);
+  const processedTextsRef = useRef<Set<string>>(new Set());
+  const optionsRef = useRef(options);
+
+  // Keep options ref up to date
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
 
   // Check browser support
   const isSupported = typeof window !== 'undefined' && 
@@ -75,25 +86,31 @@ export function useVoiceInput(): UseVoiceInputReturn {
         clearTimeout(silenceTimeoutRef.current);
       }
 
-      let finalTranscript = '';
-
-      // Only process NEW results (from lastProcessedIndex onwards)
+      // Process only NEW final results (from lastProcessedIndex onwards)
       for (let i = lastProcessedIndexRef.current; i < event.results.length; i++) {
         const result = event.results[i];
         if (result.isFinal) {
-          finalTranscript += result[0].transcript;
+          const text = result[0].transcript.trim();
+          
+          // Dedupe: Skip if we already emitted this exact text in this session
+          if (text && !processedTextsRef.current.has(text)) {
+            processedTextsRef.current.add(text);
+            
+            // Callback-based: emit immediately to consumer
+            if (optionsRef.current?.onTranscript) {
+              optionsRef.current.onTranscript(text);
+            } else {
+              // Legacy: accumulate in internal state
+              setTranscript(prev => {
+                if (!prev) return text;
+                return prev + ' ' + text;
+              });
+            }
+          }
+          
           // Mark this index as processed
           lastProcessedIndexRef.current = i + 1;
         }
-      }
-
-      // Update transcript only with genuinely new final results
-      if (finalTranscript) {
-        setTranscript(prev => {
-          const newText = finalTranscript.trim();
-          if (!prev) return newText;
-          return prev + ' ' + newText;
-        });
       }
 
       // Set silence timeout - stop after 3 seconds of no speech
@@ -146,7 +163,11 @@ export function useVoiceInput(): UseVoiceInputReturn {
   const startListening = useCallback(() => {
     if (!recognitionRef.current || isListening) return;
     
+    // CRITICAL: Reset tracking on new session
+    lastProcessedIndexRef.current = 0;
+    processedTextsRef.current.clear();
     setError(null);
+    
     try {
       recognitionRef.current.start();
     } catch (err) {
@@ -169,6 +190,7 @@ export function useVoiceInput(): UseVoiceInputReturn {
     setTranscript('');
     setError(null);
     lastProcessedIndexRef.current = 0;
+    processedTextsRef.current.clear();
   }, []);
 
   return {
