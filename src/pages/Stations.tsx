@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Droplets, Utensils, Plus, QrCode, Trash2, MapPin, Loader2, Building2, User } from 'lucide-react';
+import { Droplets, Utensils, Plus, QrCode, Trash2, MapPin, Loader2, Building2, User, Camera } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -7,6 +7,7 @@ import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from '@/hooks/use-toast';
 import { useStationAssignments } from '@/hooks/useStationAssignments';
+import { useQRCodes, QRCode as QRCodeType } from '@/hooks/useQRCodes';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,14 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { GenerateQRDialog } from '@/components/qr/GenerateQRDialog';
+import { StationMediaUpload } from '@/components/stations/StationMediaUpload';
+
+interface StationMedia {
+  id: string;
+  storage_url: string;
+  media_type: 'photo' | 'video';
+  is_primary: boolean;
+}
 
 interface Station {
   id: string;
@@ -51,6 +60,12 @@ interface Station {
   notes: string | null;
   created_at: string;
   housing?: { name: string } | null;
+  station_media?: StationMedia[];
+}
+
+interface TeamMember {
+  user_id: string;
+  full_name: string | null;
 }
 
 interface TeamMember {
@@ -63,10 +78,12 @@ export default function Stations() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { getAssignmentForStation, upsertAssignment } = useStationAssignments();
+  const { getQRCodeForAsset } = useQRCodes();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteStation, setDeleteStation] = useState<Station | null>(null);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
+  const [editingStation, setEditingStation] = useState<Station | null>(null);
 
   // Form state
   const [name, setName] = useState('');
@@ -75,14 +92,14 @@ export default function Stations() {
   const [locationDescription, setLocationDescription] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Fetch stations
+  // Fetch stations with media
   const { data: stations = [], isLoading } = useQuery({
     queryKey: ['feed-water-stations', currentFarm?.id],
     queryFn: async () => {
       if (!currentFarm?.id) return [];
       const { data, error } = await supabase
         .from('feed_water_stations')
-        .select('*, housing:housing_id(name)')
+        .select('*, housing:housing_id(name), station_media(*)')
         .eq('farm_id', currentFarm.id)
         .order('station_type', { ascending: true })
         .order('name', { ascending: true });
@@ -90,6 +107,21 @@ export default function Stations() {
       return data as Station[];
     },
     enabled: !!currentFarm?.id,
+  });
+
+  // Track which stations have existing QR codes
+  const { data: stationQRCodes = {} } = useQuery({
+    queryKey: ['station-qr-codes', currentFarm?.id, stations.map(s => s.id).join(',')],
+    queryFn: async () => {
+      if (!currentFarm?.id || stations.length === 0) return {};
+      const results: Record<string, QRCodeType | null> = {};
+      for (const station of stations) {
+        const assetType = station.station_type === 'FEED' ? 'FEED_STATION' : 'WATER_STATION';
+        results[station.id] = await getQRCodeForAsset(assetType as any, station.id);
+      }
+      return results;
+    },
+    enabled: !!currentFarm?.id && stations.length > 0,
   });
 
   // Fetch housing for dropdown
@@ -422,13 +454,25 @@ export default function Stations() {
                   </Select>
                 </div>
                 
+                {/* QR Code Button - shows different text based on whether QR exists */}
                 <Button
                   variant="outline"
                   className="w-full mt-2"
                   onClick={() => handleGenerateQR(station)}
                 >
                   <QrCode className="h-4 w-4 mr-2" />
-                  Generate QR Code
+                  {stationQRCodes[station.id] ? 'View/Print QR Code' : 'Generate QR Code'}
+                </Button>
+
+                {/* Edit Station Button */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setEditingStation(station)}
+                >
+                  <Camera className="h-4 w-4 mr-2" />
+                  Manage Photos
                 </Button>
               </CardContent>
             </Card>
@@ -467,7 +511,30 @@ export default function Stations() {
           defaultLabel={selectedStation.name}
         />
       )}
+
+      {/* Station Media Dialog */}
+      <Dialog open={!!editingStation} onOpenChange={(open) => !open && setEditingStation(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingStation?.name}</DialogTitle>
+            <DialogDescription>
+              Add photos or videos for this {editingStation?.station_type?.toLowerCase()} station.
+            </DialogDescription>
+          </DialogHeader>
+          {editingStation && (
+            <StationMediaUpload
+              stationId={editingStation.id}
+              farmId={editingStation.farm_id}
+              media={(editingStation.station_media || []) as StationMedia[]}
+              onMediaChange={() => {
+                queryClient.invalidateQueries({ queryKey: ['feed-water-stations'] });
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       </div>
     </AppLayout>
   );
 }
+export { Stations };

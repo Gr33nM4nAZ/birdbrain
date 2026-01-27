@@ -1,9 +1,12 @@
 import { useState, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Download, Printer, Copy, Check } from 'lucide-react';
+import { Download, Printer, Copy, Check, FileText } from 'lucide-react';
+import jsPDF from 'jspdf';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+
+const SCAN_INSTRUCTION = 'Scan with BirdBrain.site app';
 
 interface QRCodeDisplayProps {
   url: string;
@@ -28,7 +31,7 @@ export function QRCodeDisplay({ url, label, size = 200, showActions = true }: QR
     }
   };
 
-  const handleDownload = () => {
+  const handleDownloadPNG = () => {
     const svg = qrRef.current?.querySelector('svg');
     if (!svg) return;
 
@@ -47,6 +50,58 @@ export function QRCodeDisplay({ url, label, size = 200, showActions = true }: QR
       downloadLink.download = `qr-${label || 'code'}.png`;
       downloadLink.href = pngFile;
       downloadLink.click();
+    };
+
+    img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+  };
+
+  const handleDownloadPDF = () => {
+    const svg = qrRef.current?.querySelector('svg');
+    if (!svg) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+
+    canvas.width = 400;
+    canvas.height = 400;
+
+    img.onload = () => {
+      if (!ctx) return;
+      
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, 400, 400);
+      
+      const imgData = canvas.toDataURL('image/png');
+      
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const qrSize = 80;
+      const xPos = (pageWidth - qrSize) / 2;
+      
+      pdf.setFontSize(18);
+      pdf.setFont('helvetica', 'bold');
+      pdf.text(label || 'QR Code', pageWidth / 2, 30, { align: 'center' });
+      
+      pdf.addImage(imgData, 'PNG', xPos, 40, qrSize, qrSize);
+      
+      pdf.setFontSize(12);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setTextColor(100);
+      pdf.text(SCAN_INSTRUCTION, pageWidth / 2, 130, { align: 'center' });
+      
+      pdf.setDrawColor(200);
+      pdf.setLineDashPattern([3, 3], 0);
+      pdf.rect(xPos - 15, 15, qrSize + 30, 125, 'S');
+      
+      pdf.save(`qr-${(label || 'code').replace(/\s+/g, '-').toLowerCase()}.pdf`);
     };
 
     img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
@@ -104,7 +159,7 @@ export function QRCodeDisplay({ url, label, size = 200, showActions = true }: QR
           <div class="qr-container">
             ${svgData}
             ${label ? `<div class="label">${label}</div>` : ''}
-            <div class="instructions">Scan with BirdBrain app</div>
+            <div class="instructions">${SCAN_INSTRUCTION}</div>
           </div>
           <script>
             window.onload = () => {
@@ -136,12 +191,15 @@ export function QRCodeDisplay({ url, label, size = 200, showActions = true }: QR
         </div>
 
         {showActions && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap justify-center">
             <Button variant="outline" size="sm" onClick={handleCopy}>
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             </Button>
-            <Button variant="outline" size="sm" onClick={handleDownload}>
+            <Button variant="outline" size="sm" onClick={handleDownloadPNG}>
               <Download className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleDownloadPDF}>
+              <FileText className="h-4 w-4" />
             </Button>
             <Button variant="outline" size="sm" onClick={handlePrint}>
               <Printer className="h-4 w-4" />

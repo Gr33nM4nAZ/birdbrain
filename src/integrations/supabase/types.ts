@@ -3793,6 +3793,76 @@ export type Database = {
           },
         ]
       }
+      station_media: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          id: string
+          is_primary: boolean | null
+          media_type: string
+          position_x: number | null
+          position_y: number | null
+          sort_order: number | null
+          station_id: string
+          storage_url: string
+          updated_at: string | null
+          uploaded_by_user_id: string
+          zoom: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          is_primary?: boolean | null
+          media_type: string
+          position_x?: number | null
+          position_y?: number | null
+          sort_order?: number | null
+          station_id: string
+          storage_url: string
+          updated_at?: string | null
+          uploaded_by_user_id: string
+          zoom?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          is_primary?: boolean | null
+          media_type?: string
+          position_x?: number | null
+          position_y?: number | null
+          sort_order?: number | null
+          station_id?: string
+          storage_url?: string
+          updated_at?: string | null
+          uploaded_by_user_id?: string
+          zoom?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "station_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "station_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "station_media_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: false
+            referencedRelation: "feed_water_stations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscription_plans: {
         Row: {
           created_at: string | null
