@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { CheckCircle2, Droplets, Utensils, Clock, User, Loader2, Mic, MicOff } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -41,26 +41,21 @@ export function QuickCompleteCard({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   
+  // Use callback to append directly - no double accumulation
+  const handleVoiceTranscript = useCallback((text: string) => {
+    setNotes(prev => {
+      const separator = prev && !prev.endsWith(' ') ? ' ' : '';
+      return prev + separator + text;
+    });
+  }, []);
+
   const {
     isListening,
     isSupported,
-    transcript,
     error: voiceError,
     startListening,
     stopListening,
-    resetTranscript,
-  } = useVoiceInput();
-
-  // Append voice transcript to notes
-  useEffect(() => {
-    if (transcript) {
-      setNotes(prev => {
-        const separator = prev && !prev.endsWith(' ') ? ' ' : '';
-        return prev + separator + transcript;
-      });
-      resetTranscript();
-    }
-  }, [transcript, resetTranscript]);
+  } = useVoiceInput({ onTranscript: handleVoiceTranscript });
 
   const handleComplete = async () => {
     setIsSubmitting(true);
