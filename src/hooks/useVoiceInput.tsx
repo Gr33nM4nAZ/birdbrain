@@ -113,12 +113,12 @@ export function useVoiceInput(options?: UseVoiceInputOptions): UseVoiceInputRetu
         }
       }
 
-      // Set silence timeout - stop after 3 seconds of no speech
+      // Set silence timeout - stop after 5 seconds of no speech (allows natural pauses)
       silenceTimeoutRef.current = setTimeout(() => {
         if (recognitionRef.current) {
           recognitionRef.current.stop();
         }
-      }, 3000);
+      }, 5000);
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
