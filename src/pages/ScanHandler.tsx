@@ -497,7 +497,11 @@ export default function ScanHandler() {
             {!user ? (
               <div className="space-y-2">
                 <p className="text-sm">Please sign in to use QR code features.</p>
-                <Button onClick={() => navigate('/auth')}>Sign In</Button>
+                <Button onClick={() => {
+                  // Store the current scan URL so we can return after auth
+                  localStorage.setItem('birdbrain_return_to', `/scan/${codeData}`);
+                  navigate('/auth');
+                }}>Sign In</Button>
               </div>
             ) : (
               <Button onClick={() => navigate('/dashboard')}>Go to Dashboard</Button>
