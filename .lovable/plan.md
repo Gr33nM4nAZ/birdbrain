@@ -1,179 +1,112 @@
 
-## Plan: Fix Voice Recording + Multi-QR Print Sheet
 
-### Overview
-This plan addresses two distinct issues:
-1. **Voice-to-text** still duplicates and stops too quickly (increase to 5-second silence timeout)
-2. **Multi-QR printing** - create a new dialog that lets users select up to 6 QR codes and print them on a single PDF page
+## Plan: Preserve QR Code Destination Across Sign-In
+
+### Problem
+When a user scans a QR code while not signed in, they are prompted to sign in. After successfully signing in, they are redirected to the dashboard instead of being taken back to the scanned QR code action. This forces users to re-scan the QR code.
+
+### Solution
+Store the QR code URL in localStorage before redirecting to auth, then check for it after successful sign-in and redirect back to the original destination.
 
 ---
 
-## Part 1: Fix Voice Recording Issues
+### Part 1: Store Destination Before Auth Redirect
 
-### Problem Analysis
-The current implementation has:
-- **3-second silence timeout** (line 117-121 in `useVoiceInput.tsx`) - too short for natural pauses
-- **Potential double-capture** due to the Web Speech API's behavior with continuous mode
+**File: `src/pages/ScanHandler.tsx`**
 
-### Changes to `src/hooks/useVoiceInput.tsx`
+When the user is not authenticated, store the current QR code path before showing the sign-in prompt.
 
 | Change | Reason |
 |--------|--------|
-| Increase silence timeout from 3s to 5s | Allow natural pauses between thoughts |
-| Add auto-restart on silence end | Keep listening after pauses instead of stopping |
-| Improve deduplication with normalized text | Catch near-duplicates that differ only by punctuation/spacing |
-
-**Key Code Changes:**
+| Save QR path to localStorage on auth redirect | Preserve the intended destination across the auth flow |
+| Update the "Sign In" button to store before navigating | Ensure the path is saved when user clicks sign in |
 
 ```typescript
-// Line 116-121: Increase timeout to 5 seconds
-silenceTimeoutRef.current = setTimeout(() => {
-  if (recognitionRef.current) {
-    recognitionRef.current.stop();
-  }
-}, 5000); // Was 3000
-
-// Add auto-restart capability in onend handler
-recognition.onend = () => {
-  setIsListening(false);
-  if (silenceTimeoutRef.current) {
-    clearTimeout(silenceTimeoutRef.current);
-  }
+// In the error state where !user
+const handleSignInRedirect = () => {
+  // Store the current scan URL so we can return after auth
+  localStorage.setItem('birdbrain_return_to', `/scan/${codeData}`);
+  navigate('/auth');
 };
 
-// Improve text normalization for deduplication
-const normalizeText = (text: string) => 
-  text.toLowerCase().replace(/[^\w\s]/g, '').trim();
+// Update button
+<Button onClick={handleSignInRedirect}>Sign In</Button>
 ```
 
 ---
 
-## Part 2: Multi-QR Print Sheet Feature
+### Part 2: Check for Return URL After Auth
 
-### New Component: `src/components/qr/MultiQRPrintDialog.tsx`
+**File: `src/pages/Auth.tsx`**
 
-A new dialog that displays a 2x3 grid (6 slots) where users can:
-1. Click a "+" button on any empty slot
-2. Select from a list of all available QR codes for their farm
-3. Preview the 6-up layout
-4. Download as a single PDF optimized for standard letter/A4 paper
+After successful authentication, check if there's a stored return URL and redirect there instead of the dashboard.
 
-### UI Design
-
-```text
-+---------------------+
-|   Print QR Codes    |
-+---------------------+
-| [QR 1]  [QR 2]  [+] |
-|  Label   Label      |
-|                     |
-| [+]     [+]     [+] |
-|                     |
-+---------------------+
-| [Download PDF]      |
-+---------------------+
-```
-
-### Hook Addition: `getAllFarmQRCodes()` in `useQRCodes.tsx`
-
-Add a function to fetch all QR codes for the current farm:
+| Change | Reason |
+|--------|--------|
+| Check localStorage for `birdbrain_return_to` after login | Redirect to the stored QR scan URL if present |
+| Clear the stored URL after using it | Prevent stale redirects on future logins |
 
 ```typescript
-const getAllFarmQRCodes = useCallback(async (): Promise<QRCode[]> => {
-  if (!currentFarm) return [];
-  
-  const { data, error } = await supabase
-    .from('qr_codes')
-    .select('*')
-    .eq('farm_id', currentFarm.id)
-    .order('created_at', { ascending: false });
-    
-  if (error) {
-    console.error('Error fetching QR codes:', error);
-    return [];
+// In useEffect that handles post-auth redirect
+useEffect(() => {
+  if (user && !isResetMode) {
+    // Check for stored return URL (e.g., from QR scan)
+    const returnTo = localStorage.getItem('birdbrain_return_to');
+    if (returnTo) {
+      localStorage.removeItem('birdbrain_return_to');
+      navigate(returnTo);
+    } else {
+      navigate('/dashboard');
+    }
   }
-  
-  return (data || []) as QRCode[];
-}, [currentFarm]);
+}, [user, navigate, isResetMode]);
 ```
-
-### PDF Layout (using jsPDF)
-
-For a standard A4 page (210mm x 297mm):
-- 2 columns x 3 rows = 6 QR codes per page
-- Each QR cell: ~90mm wide x 90mm tall
-- Includes: label at top, QR code, "Scan with BirdBrain.site app" below
-
-```typescript
-// Layout constants
-const COLS = 2;
-const ROWS = 3;
-const CELL_WIDTH = 95; // mm
-const CELL_HEIGHT = 90; // mm
-const MARGIN = 10; // mm
-const QR_SIZE = 50; // mm
-```
-
-### Integration Point: Stations Page
-
-Add a "Print Multiple QR Codes" button to `src/pages/Stations.tsx` that opens the new dialog.
 
 ---
 
-## Files Summary
+### Part 3: Handle Google OAuth Redirect
+
+**File: `src/hooks/useAuth.tsx`**
+
+For Google OAuth, the redirect happens externally. We need to ensure the return URL is checked after the OAuth callback.
+
+| Change | Reason |
+|--------|--------|
+| No change needed in hook | The Auth.tsx useEffect will handle this after Google OAuth completes |
+
+The existing flow works because:
+1. User clicks "Sign In" → localStorage stores return URL
+2. User chooses Google OAuth → redirects to Google
+3. Google redirects back to origin → Auth.tsx loads
+4. Auth.tsx useEffect detects user → checks localStorage → redirects to QR scan URL
+
+---
+
+### Files Summary
 
 | File | Change |
 |------|--------|
-| `src/hooks/useVoiceInput.tsx` | Increase silence timeout to 5s, improve deduplication |
-| `src/hooks/useQRCodes.tsx` | Add `getAllFarmQRCodes()` function |
-| `src/components/qr/MultiQRPrintDialog.tsx` | **NEW** - 6-up QR code selection and PDF generation |
-| `src/pages/Stations.tsx` | Add "Print Multiple" button that opens new dialog |
+| `src/pages/ScanHandler.tsx` | Store QR path in localStorage before auth redirect |
+| `src/pages/Auth.tsx` | Check for and use stored return URL after authentication |
 
 ---
 
-## Technical Details
+### User Flow After Fix
 
-### Voice Input Fix
-
-The 5-second timeout provides a more natural speaking window. Combined with the existing deduplication (using a Set to track processed texts), this should eliminate the double-capture issue while giving users enough time to pause and think.
-
-### Multi-QR PDF Generation
-
-The PDF is generated using jsPDF with the following layout:
-
-```text
-+------ A4 Page (210 x 297mm) ------+
-|  10mm margin                      |
-|  +--------+  +--------+           |
-|  | Label  |  | Label  |           |
-|  | [QR]   |  | [QR]   |           |
-|  | Scan.. |  | Scan.. |           |
-|  +--------+  +--------+           |
-|                                   |
-|  +--------+  +--------+           |
-|  | Label  |  | [QR]   |           |
-|  | [QR]   |  | Scan.. |           |
-|  | Scan.. |  +--------+           |
-|  +--------+                       |
-|                                   |
-|  +--------+  +--------+           |
-|  | ...    |  | ...    |           |
-|  +--------+  +--------+           |
-+-----------------------------------+
-```
-
-Each cell has a dashed border for easy cutting after printing.
+1. User scans QR code at `/scan/abc123`
+2. Not signed in → sees "Please sign in" with button
+3. Clicks "Sign In" → stores `/scan/abc123` in localStorage
+4. Completes sign-in (email/password or Google)
+5. Auth.tsx detects user, finds stored return URL
+6. Automatically redirects to `/scan/abc123`
+7. QR code processing continues seamlessly
 
 ---
 
-## User Workflow
+### Edge Cases Handled
 
-1. **Navigate** to Stations page
-2. **Click** "Print Multiple QR Codes" button
-3. **See** 6 empty slots with "+" buttons
-4. **Click** "+" on any slot → opens list of available QR codes
-5. **Select** QR codes to fill slots (up to 6)
-6. **Click** "Download PDF" → generates single-page PDF with all 6 codes
-7. **Print** and cut out individual QR codes as needed
+- **Google OAuth**: Works because localStorage persists across the OAuth redirect flow
+- **Stale return URLs**: Cleared after use to prevent unexpected redirects on future logins
+- **No return URL**: Falls back to normal dashboard redirect
+- **Password reset mode**: Excluded from this logic (already handled separately)
 
-This saves paper by fitting 6 QR codes per page instead of 1.
