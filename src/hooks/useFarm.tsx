@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext, ReactNode, useCallback } from 'react';
+import { useState, useEffect, createContext, useContext, ReactNode, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 
@@ -32,6 +32,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [farms, setFarms] = useState<Farm[]>([]);
   const [currentFarm, setCurrentFarmState] = useState<Farm | null>(null);
   const [loading, setLoading] = useState(true);
+  
+  // Track which user we've initialized for to prevent duplicate fetches
+  const initializedForUserId = useRef<string | null>(null);
 
   // Wrapper to persist farm selection
   const setCurrentFarm = useCallback((farm: Farm | null) => {
@@ -43,12 +46,18 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const fetchFarms = async () => {
+  const fetchFarms = useCallback(async () => {
     if (!user) {
       setFarms([]);
       setCurrentFarmState(null);
       localStorage.removeItem(SELECTED_FARM_KEY);
       setLoading(false);
+      initializedForUserId.current = null;
+      return;
+    }
+
+    // Prevent duplicate fetches for the same user
+    if (initializedForUserId.current === user.id) {
       return;
     }
 
@@ -70,24 +79,33 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       const savedFarm = savedFarmId ? data?.find(f => f.id === savedFarmId) : null;
       
       if (savedFarm) {
-        // Restore the saved farm - use setCurrentFarm for consistency
-        setCurrentFarm(savedFarm);
+        // Restore the saved farm
+        setCurrentFarmState(savedFarm);
       } else if (data && data.length > 0) {
-        // No saved selection, default to first farm
+        // No saved selection, default to first farm and save it
         setCurrentFarm(data[0]);
       } else {
         setCurrentFarmState(null);
       }
+      
+      // Mark as initialized for this user
+      initializedForUserId.current = user.id;
     }
     setLoading(false);
-  };
+  }, [user, setCurrentFarm]);
 
   useEffect(() => {
     fetchFarms();
-  }, [user]);
+  }, [fetchFarms]);
+
+  // Manual refetch that bypasses the initialization guard
+  const refetch = useCallback(async () => {
+    initializedForUserId.current = null;
+    await fetchFarms();
+  }, [fetchFarms]);
 
   return (
-    <FarmContext.Provider value={{ farms, currentFarm, setCurrentFarm, loading, refetch: fetchFarms }}>
+    <FarmContext.Provider value={{ farms, currentFarm, setCurrentFarm, loading, refetch }}>
       {children}
     </FarmContext.Provider>
   );
