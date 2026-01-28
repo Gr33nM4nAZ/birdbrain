@@ -1,48 +1,78 @@
 
 
-## Plan: Fix Farm Selection Persistence on Page Refresh
+## Plan: Add "Set as Default Farm" Feature
 
-### Problem Identified
-When you refresh the page, it keeps selecting the most recently created farm instead of the farm you were actually using. This happens because of two issues:
+### What You'll Get
+- A "Set as Default" button on each farm card on the Farms page
+- A star icon indicator showing which farm is your default
+- On login/refresh, the app will automatically select your **default farm** (not just the last one used)
+- If no default is set, it falls back to the last selected farm
 
-1. **Race Condition**: The authentication system sets the user state twice on page load (once from the auth listener, once from checking the existing session), causing the farm fetching to run twice
-2. **Stale Function Reference**: The farm fetching effect doesn't properly track its dependencies, causing it to use outdated functions
+### Technical Implementation
 
-### Solution
-Fix the `useFarm.tsx` hook to:
-1. Add proper dependencies to the useEffect to prevent stale closures
-2. Add a guard to prevent the fetch from running multiple times unnecessarily
-3. Ensure localStorage restoration always happens correctly on first load
+**1. Database Migration - Add default_farm_id to profiles**
 
-### Technical Changes
-
-**File: `src/hooks/useFarm.tsx`**
-
-```text
-Changes needed:
-
-1. Add a `hasInitialized` ref to prevent duplicate fetches:
-   - const hasInitialized = useRef(false);
-
-2. Update the useEffect to only run once per user session:
-   - Check if we've already initialized for this user
-   - Set the flag after successful initialization
-   - Reset the flag when user logs out
-
-3. Fix the dependency array to include setCurrentFarm:
-   - useEffect depends on [user, setCurrentFarm]
-   
-4. Add the user?.id to the initialization check to prevent re-runs
+```sql
+ALTER TABLE public.profiles
+ADD COLUMN default_farm_id UUID REFERENCES public.farms(id) ON DELETE SET NULL;
 ```
 
-### Why This Works
-- The `hasInitialized` ref ensures `fetchFarms` only runs once per login session
-- When the page refreshes, it loads the user from the stored session, runs `fetchFarms` once, properly reads from localStorage, and restores your previously selected farm
-- The duplicate user state updates from `useAuth` won't trigger multiple fetches
+**2. Update `src/hooks/useFarm.tsx`**
 
-### Expected Behavior After Fix
-1. You select "Farm A" from the dropdown
-2. You refresh the page
-3. You're still on "Farm A" (not the newest farm)
-4. Switching between farms and refreshing always maintains your selection
+Modify the farm initialization logic to:
+- Fetch the user's `default_farm_id` from their profile
+- Priority order: **Default Farm** → localStorage saved → first farm in list
+
+```text
+Current flow:
+1. Check localStorage for saved farm
+2. Fall back to first farm
+
+New flow:
+1. Check profile.default_farm_id
+2. Fall back to localStorage saved farm
+3. Fall back to first farm
+```
+
+**3. Add `setDefaultFarm` function to useFarm hook**
+
+- Add a new function `setDefaultFarm(farmId)` that updates the user's profile
+- Expose this in the context so any component can use it
+
+**4. Update `src/pages/Farms.tsx`**
+
+Add to each farm card:
+- A "Set as Default" button (star icon)
+- Visual indicator (filled star) if it's the current default
+- Toast confirmation when default is changed
+
+### Files to Modify
+
+| File | Changes |
+|------|---------|
+| Database Migration | Add `default_farm_id` column to `profiles` |
+| `src/hooks/useFarm.tsx` | Add `defaultFarmId` state, `setDefaultFarm` function, update init logic |
+| `src/pages/Farms.tsx` | Add star button to each card, show default indicator |
+
+### UI Preview
+
+Each farm card will show:
+```text
+┌──────────────────────────────────┐
+│  Farm Name                    ★ ⚙ │  ← Star shows default
+│  Location                         │
+│  ─────────────────────────────── │
+│  Description...                   │
+│  🕐 Eastern (ET)                  │
+│  ┌──────────────┐ ┌────────────┐ │
+│  │ Select Farm  │ │ Set Default│ │
+│  └──────────────┘ └────────────┘ │
+└──────────────────────────────────┘
+```
+
+### Expected Behavior
+1. Go to Farms page
+2. Click "Set as Default" on your preferred farm
+3. Refresh or log out/in
+4. App automatically opens to your default farm
 
