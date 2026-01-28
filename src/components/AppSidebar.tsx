@@ -192,8 +192,22 @@ export function AppSidebar() {
     return section.items.some(item => isActive(item.url));
   };
 
+  // Accordion behavior: only one section open at a time
   const toggleSection = (title: string) => {
-    setOpenSections(prev => ({ ...prev, [title]: !prev[title] }));
+    setOpenSections(prev => {
+      const isCurrentlyOpen = prev[title];
+      // Close all sections, then open the clicked one (if it was closed)
+      const newState: Record<string, boolean> = {};
+      navSections.forEach(section => {
+        if (section.collapsible) {
+          newState[section.title] = false;
+        }
+      });
+      if (!isCurrentlyOpen) {
+        newState[title] = true;
+      }
+      return newState;
+    });
   };
 
   // Theme toggle button for sidebar
