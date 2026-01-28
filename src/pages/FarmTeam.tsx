@@ -80,10 +80,19 @@ export default function FarmTeam() {
   const canInvite = canAddMoreTeamMembers(teamMembers.length);
 
   useEffect(() => {
-    if (currentFarm) {
+    if (currentFarm && user) {
+      // Set owner status immediately (synchronous check)
+      const ownerStatus = currentFarm.owner_user_id === user.id;
+      setIsOwner(ownerStatus);
+      
+      if (ownerStatus) {
+        setIsAdmin(true);
+      } else {
+        // Only need async check for non-owners
+        checkUserRole();
+      }
       fetchTeamData();
-      checkUserRole();
-    } else {
+    } else if (!currentFarm) {
       // No farm selected - stop loading and reset state
       setLoading(false);
       setTeamMembers([]);
@@ -96,24 +105,13 @@ export default function FarmTeam() {
   const checkUserRole = async () => {
     if (!currentFarm || !user) return;
     
-    // Check if owner first
-    const ownerStatus = currentFarm.owner_user_id === user.id;
-    setIsOwner(ownerStatus);
-    
-    // If owner, they're automatically admin-level
-    if (ownerStatus) {
-      setIsAdmin(true);
-      return;
-    }
-    
-    // Otherwise check farm_users role
     const { data } = await supabase
       .from('farm_users')
       .select('role')
       .eq('farm_id', currentFarm.id)
       .eq('user_id', user.id)
       .eq('is_active', true)
-      .single();
+      .maybeSingle();
     
     setIsAdmin(data?.role === 'admin');
   };
