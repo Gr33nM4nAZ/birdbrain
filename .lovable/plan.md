@@ -1,85 +1,142 @@
 
-## Plan: Fix Team Management Invite Button Visibility
+## Plan: Add Lock Icons with Pricing Hover Pop-ups for Free Accounts
 
-### Problem Identified
-The "Invite Member" button on the Team Management page is not appearing. After investigating the code, I found a **race condition and initialization issue**:
+### What You'll Get
+- **Lock icons** displayed next to Team, Hatchery Hub, and Commercial sections in the sidebar for free tier users
+- **Hover pop-ups** showing dynamic pricing pulled from your admin panel's `upgrade_pricing` table
+- Founding Members and Alpha Founding Members will NOT see lock icons (full access)
 
-1. The `isOwner` and `isAdmin` states initialize as `false`
-2. The `checkUserRole()` function runs asynchronously after the component renders
-3. The invite button only renders when `canManageTeam = isOwner || isAdmin` is true
-4. Until `checkUserRole()` completes and sets the states, the button doesn't render
-5. If there's any async delay or error, the button may never appear
+### Sections to Lock
 
-### Solution
-Fix the initialization and role checking logic to:
-1. Show a loading state for the invite button area while role is being determined
-2. Ensure owner status is checked synchronously from already-loaded data when possible
-3. Add error handling to `checkUserRole` to prevent silent failures
+| Section | Feature Key | Current Admin Pricing |
+|---------|-------------|----------------------|
+| Team (in Overview) | `team_members` | $1/mo per user or $9/yr |
+| Hatchery Hub | `incubation` | $3/mo or $24/yr |
+| Commercial | `sales` | $3/mo or $24/yr |
 
-### Technical Changes
+### Technical Implementation
 
-**File: `src/pages/FarmTeam.tsx`**
+**1. Import Dependencies**
 
-1. **Move owner check to be synchronous** (lines 96-119)
-   - Since `currentFarm.owner_user_id` and `user.id` are already available, check owner status immediately when these values are set, not in an async function
+Add to `src/components/AppSidebar.tsx`:
+- Import `Lock` icon from lucide-react
+- Import `useUpgradePricing` hook
+- Import `HoverCard`, `HoverCardTrigger`, `HoverCardContent` from ui/hover-card
+- Import `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` from ui/tooltip
 
-2. **Update the useEffect dependency** (lines 82-94)
-   - Set `isOwner` synchronously inside the effect based on available data
-   - Only run async `checkUserRole` for non-owners to check if they're admin
+**2. Add Feature Key Mapping**
 
-3. **Add loading indicator for the button area** (around line 282)
-   - While roles are being determined, show a skeleton or disabled button
-   - This prevents the confusing experience of no button appearing
-
-### Code Changes
-
-```text
-// Line 82-94 - Update useEffect to set isOwner synchronously
-useEffect(() => {
-  if (currentFarm && user) {
-    // Set owner status immediately (synchronous check)
-    const ownerStatus = currentFarm.owner_user_id === user.id;
-    setIsOwner(ownerStatus);
-    if (ownerStatus) {
-      setIsAdmin(true);
-    } else {
-      // Only need async check for non-owners
-      checkUserRole();
-    }
-    fetchTeamData();
-  } else {
-    setLoading(false);
-    setTeamMembers([]);
-    setPendingInvitations([]);
-    setIsOwner(false);
-    setIsAdmin(false);
-  }
-}, [currentFarm, user]);
-
-// Line 96-119 - Simplify checkUserRole to only check admin status
-const checkUserRole = async () => {
-  if (!currentFarm || !user) return;
-  
-  const { data } = await supabase
-    .from('farm_users')
-    .select('role')
-    .eq('farm_id', currentFarm.id)
-    .eq('user_id', user.id)
-    .eq('is_active', true)
-    .single();
-  
-  setIsAdmin(data?.role === 'admin');
+Create a mapping of section titles to their corresponding feature keys:
+```typescript
+const sectionFeatureKeys: Record<string, string> = {
+  'Team': 'team_members',
+  'Hatchery Hub': 'incubation',
+  'Commercial': 'sales',
 };
 ```
 
-### Expected Behavior After Fix
-1. Navigate to Team Management page
-2. Owner status is determined immediately (no async delay)
-3. Invite button appears instantly for farm owners
-4. Non-owners wait for role check, then see button if they're admin
+**3. Create Lock Icon with Hover Component**
+
+Build a small component that:
+- Shows a Lock icon for free tier users
+- On hover, displays a HoverCard with:
+  - Feature name
+  - Monthly price
+  - Yearly price
+  - Description (if available)
+  - Link to /apply page
+
+**4. Modify Navigation Rendering**
+
+Update both:
+- **Non-collapsible sections** (Overview → Team item): Add lock icon next to "Team" nav item
+- **Collapsible sections** (Hatchery Hub, Commercial): Add lock icon next to section header
+
+**5. Conditional Display Logic**
+
+```typescript
+const shouldShowLock = (featureKey: string): boolean => {
+  // Don't show locks for founding members
+  if (isAlphaFoundingMember || isFoundingMember) return false;
+  // Only show for free tier
+  return isFreeTier;
+};
+```
+
+### UI Preview
+
+**Sidebar Section with Lock:**
+```text
+┌──────────────────────────────────┐
+│ HATCHERY HUB  🔒 >              │  ← Lock icon on hover shows pricing
+└──────────────────────────────────┘
+```
+
+**Hover Pop-up Content:**
+```text
+┌────────────────────────────────────┐
+│ 🔒 Incubation & Hatching          │
+│                                    │
+│ Track incubation batches and      │
+│ hatch rates                        │
+│                                    │
+│ Starts at $3/mo or $24/yr         │
+│                                    │
+│ [Apply for Founding Tester]       │
+└────────────────────────────────────┘
+```
 
 ### Files to Modify
 
 | File | Changes |
 |------|---------|
-| `src/pages/FarmTeam.tsx` | Move owner check to synchronous, simplify role check |
+| `src/components/AppSidebar.tsx` | Add lock icons, hover cards, pricing integration |
+
+### Implementation Details
+
+1. **Get pricing from hook**:
+   ```typescript
+   const { getPricing, getFeatureName } = useUpgradePricing();
+   const { isFreeTier, isFoundingMember, isAlphaFoundingMember } = useSubscription();
+   ```
+
+2. **Lock icon component with HoverCard**:
+   ```typescript
+   const LockedFeatureIndicator = ({ featureKey }: { featureKey: string }) => {
+     const pricing = getPricing(featureKey);
+     const featureName = getFeatureName(featureKey);
+     
+     return (
+       <HoverCard>
+         <HoverCardTrigger asChild>
+           <Lock className="h-3 w-3 text-muted-foreground cursor-help" />
+         </HoverCardTrigger>
+         <HoverCardContent>
+           <div className="space-y-2">
+             <h4 className="font-semibold">{featureName}</h4>
+             <p className="text-sm text-muted-foreground">
+               Starts at {pricing?.monthly} or {pricing?.yearly}
+             </p>
+             <Button asChild size="sm">
+               <Link to="/apply">Apply for Free Access</Link>
+             </Button>
+           </div>
+         </HoverCardContent>
+       </HoverCard>
+     );
+   };
+   ```
+
+3. **Add to Team nav item** (non-collapsible section):
+   - Check if item.title === 'Team' and shouldShowLock('team_members')
+   - Render lock icon next to the Team link
+
+4. **Add to section headers** (Hatchery Hub, Commercial):
+   - Check if section has a feature key and shouldShowLock
+   - Render lock icon in the collapsible trigger button
+
+### Expected Behavior
+1. **Free tier users** see lock icons on Team, Hatchery Hub, and Commercial
+2. **Hovering** on lock icon shows pricing from your admin panel
+3. **Founding Members** see no lock icons (full access)
+4. **Pricing updates** in admin panel are reflected automatically in hover pop-ups
