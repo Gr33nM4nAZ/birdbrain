@@ -5,7 +5,9 @@ import { Plus, DollarSign, ShoppingBag, TrendingUp, Trash2, Edit, User, Tag, Pac
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
+import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -52,6 +54,7 @@ const createEmptyLineItem = (): LineItem => ({
 export default function Sales() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
+  const { isFreeTier, isFoundingMember, isAlphaFoundingMember } = useSubscription();
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSale, setEditingSale] = useState<any>(null);
@@ -474,6 +477,18 @@ export default function Sales() {
     return (
       <AppLayout>
         <div className="text-muted-foreground">Please select a farm first.</div>
+      </AppLayout>
+    );
+  }
+
+  // Gate for free tier users
+  if (isFreeTier && !isFoundingMember && !isAlphaFoundingMember) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Sales"
+          featureDescription="Track and manage your farm sales. This feature is available on paid plans."
+        />
       </AppLayout>
     );
   }

@@ -20,7 +20,6 @@ export default function Apply() {
   const [form, setForm] = useState({
     email: "",
     full_name: "",
-    reason: "",
     how_found: "",
   });
 
@@ -64,7 +63,7 @@ export default function Apply() {
       .insert({
         email: form.email.toLowerCase().trim(),
         full_name: form.full_name.trim(),
-        reason: form.reason.trim() || null,
+        reason: null,
         how_found: form.how_found.trim() || null,
       });
 
@@ -200,17 +199,6 @@ export default function Apply() {
                       required
                     />
                   </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="reason">Why do you want to be a Founding Member?</Label>
-                  <Textarea
-                    id="reason"
-                    placeholder="Tell us about your farm, your flock, and what features you're most excited about..."
-                    value={form.reason}
-                    onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                    rows={3}
-                  />
                 </div>
 
                 <div className="space-y-2">
