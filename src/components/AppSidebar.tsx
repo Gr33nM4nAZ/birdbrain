@@ -209,8 +209,38 @@ export function AppSidebar() {
         .eq('id', user.id)
         .single();
       
+      // Get list of collapsible section titles
+      const collapsibleSections = navSections
+        .filter(s => s.collapsible)
+        .map(s => s.title);
+      
       if (data?.sidebar_state && typeof data.sidebar_state === 'object') {
-        setOpenSections(data.sidebar_state as Record<string, boolean>);
+        const savedState = data.sidebar_state as Record<string, boolean>;
+        
+        // Enforce accordion behavior: only keep first open section
+        const openSectionKeys = Object.entries(savedState)
+          .filter(([, value]) => value === true)
+          .map(([key]) => key);
+        
+        // Find the first collapsible section that was open
+        const firstOpenCollapsible = openSectionKeys.find(key => 
+          collapsibleSections.includes(key)
+        );
+        
+        // Create sanitized state with at most one section open
+        const sanitizedState: Record<string, boolean> = {};
+        collapsibleSections.forEach(title => {
+          sanitizedState[title] = title === firstOpenCollapsible;
+        });
+        
+        setOpenSections(sanitizedState);
+      } else {
+        // No saved state - default all sections to closed
+        const defaultState: Record<string, boolean> = {};
+        collapsibleSections.forEach(title => {
+          defaultState[title] = false;
+        });
+        setOpenSections(defaultState);
       }
       setIsLoaded(true);
     };
