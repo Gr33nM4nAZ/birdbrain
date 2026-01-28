@@ -1,78 +1,85 @@
 
+## Plan: Fix Team Management Invite Button Visibility
 
-## Plan: Add "Set as Default Farm" Feature
+### Problem Identified
+The "Invite Member" button on the Team Management page is not appearing. After investigating the code, I found a **race condition and initialization issue**:
 
-### What You'll Get
-- A "Set as Default" button on each farm card on the Farms page
-- A star icon indicator showing which farm is your default
-- On login/refresh, the app will automatically select your **default farm** (not just the last one used)
-- If no default is set, it falls back to the last selected farm
+1. The `isOwner` and `isAdmin` states initialize as `false`
+2. The `checkUserRole()` function runs asynchronously after the component renders
+3. The invite button only renders when `canManageTeam = isOwner || isAdmin` is true
+4. Until `checkUserRole()` completes and sets the states, the button doesn't render
+5. If there's any async delay or error, the button may never appear
 
-### Technical Implementation
+### Solution
+Fix the initialization and role checking logic to:
+1. Show a loading state for the invite button area while role is being determined
+2. Ensure owner status is checked synchronously from already-loaded data when possible
+3. Add error handling to `checkUserRole` to prevent silent failures
 
-**1. Database Migration - Add default_farm_id to profiles**
+### Technical Changes
 
-```sql
-ALTER TABLE public.profiles
-ADD COLUMN default_farm_id UUID REFERENCES public.farms(id) ON DELETE SET NULL;
-```
+**File: `src/pages/FarmTeam.tsx`**
 
-**2. Update `src/hooks/useFarm.tsx`**
+1. **Move owner check to be synchronous** (lines 96-119)
+   - Since `currentFarm.owner_user_id` and `user.id` are already available, check owner status immediately when these values are set, not in an async function
 
-Modify the farm initialization logic to:
-- Fetch the user's `default_farm_id` from their profile
-- Priority order: **Default Farm** → localStorage saved → first farm in list
+2. **Update the useEffect dependency** (lines 82-94)
+   - Set `isOwner` synchronously inside the effect based on available data
+   - Only run async `checkUserRole` for non-owners to check if they're admin
+
+3. **Add loading indicator for the button area** (around line 282)
+   - While roles are being determined, show a skeleton or disabled button
+   - This prevents the confusing experience of no button appearing
+
+### Code Changes
 
 ```text
-Current flow:
-1. Check localStorage for saved farm
-2. Fall back to first farm
+// Line 82-94 - Update useEffect to set isOwner synchronously
+useEffect(() => {
+  if (currentFarm && user) {
+    // Set owner status immediately (synchronous check)
+    const ownerStatus = currentFarm.owner_user_id === user.id;
+    setIsOwner(ownerStatus);
+    if (ownerStatus) {
+      setIsAdmin(true);
+    } else {
+      // Only need async check for non-owners
+      checkUserRole();
+    }
+    fetchTeamData();
+  } else {
+    setLoading(false);
+    setTeamMembers([]);
+    setPendingInvitations([]);
+    setIsOwner(false);
+    setIsAdmin(false);
+  }
+}, [currentFarm, user]);
 
-New flow:
-1. Check profile.default_farm_id
-2. Fall back to localStorage saved farm
-3. Fall back to first farm
+// Line 96-119 - Simplify checkUserRole to only check admin status
+const checkUserRole = async () => {
+  if (!currentFarm || !user) return;
+  
+  const { data } = await supabase
+    .from('farm_users')
+    .select('role')
+    .eq('farm_id', currentFarm.id)
+    .eq('user_id', user.id)
+    .eq('is_active', true)
+    .single();
+  
+  setIsAdmin(data?.role === 'admin');
+};
 ```
 
-**3. Add `setDefaultFarm` function to useFarm hook**
-
-- Add a new function `setDefaultFarm(farmId)` that updates the user's profile
-- Expose this in the context so any component can use it
-
-**4. Update `src/pages/Farms.tsx`**
-
-Add to each farm card:
-- A "Set as Default" button (star icon)
-- Visual indicator (filled star) if it's the current default
-- Toast confirmation when default is changed
+### Expected Behavior After Fix
+1. Navigate to Team Management page
+2. Owner status is determined immediately (no async delay)
+3. Invite button appears instantly for farm owners
+4. Non-owners wait for role check, then see button if they're admin
 
 ### Files to Modify
 
 | File | Changes |
 |------|---------|
-| Database Migration | Add `default_farm_id` column to `profiles` |
-| `src/hooks/useFarm.tsx` | Add `defaultFarmId` state, `setDefaultFarm` function, update init logic |
-| `src/pages/Farms.tsx` | Add star button to each card, show default indicator |
-
-### UI Preview
-
-Each farm card will show:
-```text
-┌──────────────────────────────────┐
-│  Farm Name                    ★ ⚙ │  ← Star shows default
-│  Location                         │
-│  ─────────────────────────────── │
-│  Description...                   │
-│  🕐 Eastern (ET)                  │
-│  ┌──────────────┐ ┌────────────┐ │
-│  │ Select Farm  │ │ Set Default│ │
-│  └──────────────┘ └────────────┘ │
-└──────────────────────────────────┘
-```
-
-### Expected Behavior
-1. Go to Farms page
-2. Click "Set as Default" on your preferred farm
-3. Refresh or log out/in
-4. App automatically opens to your default farm
-
+| `src/pages/FarmTeam.tsx` | Move owner check to synchronous, simplify role check |
