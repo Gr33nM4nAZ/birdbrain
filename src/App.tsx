@@ -38,6 +38,7 @@ import DutyTemplates from "./pages/DutyTemplates";
 import Expenses from "./pages/Expenses";
 import Sales from "./pages/Sales";
 import Presales from "./pages/Presales";
+import ShareTemplates from "./pages/ShareTemplates";
 import Features from "./pages/Features";
 import AccountSettings from "./pages/AccountSettings";
 import AcceptInvitation from "./pages/AcceptInvitation";
@@ -124,6 +125,7 @@ const App = () => (
                     <Route path="/stations" element={<ProtectedRoute><Stations /></ProtectedRoute>} />
                     <Route path="/sales" element={<ProtectedRoute><Sales /></ProtectedRoute>} />
                     <Route path="/presales" element={<ProtectedRoute><Presales /></ProtectedRoute>} />
+                    <Route path="/share-templates" element={<ProtectedRoute><ShareTemplates /></ProtectedRoute>} />
                     {/* Features page hidden for MVP launch - credit system under legal review */}
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                     <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />

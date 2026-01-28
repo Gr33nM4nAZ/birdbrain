@@ -5,7 +5,9 @@ import { Plus, DollarSign, TrendingDown, Calendar, Tag, Trash2, Edit, Settings, 
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
+import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -51,6 +53,7 @@ type ExpenseCategory = {
 export default function Expenses() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
+  const { isFreeTier, isFoundingMember, isAlphaFoundingMember } = useSubscription();
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
@@ -286,6 +289,18 @@ export default function Expenses() {
     return (
       <AppLayout>
         <div className="text-muted-foreground">Please select a farm first.</div>
+      </AppLayout>
+    );
+  }
+
+  // Gate for free tier users
+  if (isFreeTier && !isFoundingMember && !isAlphaFoundingMember) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Expenses"
+          featureDescription="Track and manage farm expenses. This feature is available on paid plans."
+        />
       </AppLayout>
     );
   }
