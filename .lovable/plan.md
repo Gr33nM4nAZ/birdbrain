@@ -1,135 +1,93 @@
 
-## Plan: Fix Farm Creation "Saving..." Hang Issue
+
+## Plan: Fix Sidebar Accordion State for Existing Users
 
 ### Problem Identified
-When users try to create a new farm, the "Create" button stays on "Saving..." indefinitely even though the farm is actually created in the database. Investigation revealed:
+When free users sign in, all sidebar sections appear open because:
 
-1. **Farms ARE being created** - Database shows duplicate farms created ~0.3 seconds apart, indicating users clicked multiple times while waiting
-2. **The issue is in error handling** - The `handleSubmit` function has no try-catch wrapper, so any unhandled exception prevents `setLoading(false)` from being called
-3. **Potential RLS timing issue** - The `.select().single()` after INSERT may have intermittent issues reading back the newly created row
-
-### Root Causes
-
-1. **No try-catch around async operations**: If any await statement throws (insert, referral RPC, or refetch), the loading state never resets
-2. **Missing await on refetch()**: While `setLoading(false)` is called after, if `refetch()` throws it could leave the component in a broken state  
-3. **No double-click prevention**: The button is disabled when `loading=true`, but there's a brief window between click and state update where double-clicks can occur
+1. **Old saved state exists** - The database shows users have `sidebar_state` with multiple sections set to `true` (e.g., `{"Flock Management": true, "Farm Infrastructure": true, "Farm Duties": true, ...}`)
+2. **State loaded on mount** - When the sidebar loads, it restores this old state from the database
+3. **Accordion logic only runs on click** - The `toggleSection` function (which closes other sections) only runs when users click a section header, not on initial load
 
 ### Solution
+Enforce accordion behavior when loading saved state from the database. If multiple sections are marked as open, keep only the first one open (or none).
 
-**File: `src/pages/Farms.tsx`**
+### Technical Changes
 
-1. **Wrap handleSubmit in try-catch-finally**
-   - Ensures `setLoading(false)` is ALWAYS called, even if an exception occurs
-   - Move `setLoading(false)` to a `finally` block
+**File: `src/components/AppSidebar.tsx`**
 
-2. **Add await to refetch()**
-   - Ensure farm list is refreshed before moving on
-   - Better error handling if refetch fails
-
-3. **Add defensive coding for edge cases**
-   - Handle case where insert succeeds but select returns no data
-
-### Code Changes
+1. **Sanitize loaded sidebar state** - When loading from database, ensure at most one collapsible section is open:
 
 ```typescript
-const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!user) return;
-
-  setLoading(true);
-
-  try {
-    if (editingFarm) {
-      const { error } = await supabase
-        .from('farms')
-        .update({
-          farm_name: formData.farm_name,
-          description: formData.description || null,
-          location: formData.location || null,
-          timezone: formData.timezone,
-        })
-        .eq('id', editingFarm.id);
-
-      if (error) {
-        toast({ variant: 'destructive', title: 'Error', description: error.message });
-        return; // Early return, finally will still run
-      }
+// Load sidebar state from database on mount
+useEffect(() => {
+  const loadSidebarState = async () => {
+    if (!user?.id) return;
+    
+    const { data } = await supabase
+      .from('profiles')
+      .select('sidebar_state')
+      .eq('id', user.id)
+      .single();
+    
+    if (data?.sidebar_state && typeof data.sidebar_state === 'object') {
+      const savedState = data.sidebar_state as Record<string, boolean>;
       
-      toast({ title: 'Success', description: 'Farm updated successfully' });
-      setIsDialogOpen(false);
-      await refetch();
+      // Enforce accordion behavior: only keep first open section
+      const openSectionKeys = Object.entries(savedState)
+        .filter(([key, value]) => value === true)
+        .map(([key]) => key);
+      
+      // Find the first collapsible section that was open
+      const collapsibleSections = navSections
+        .filter(s => s.collapsible)
+        .map(s => s.title);
+      const firstOpenCollapsible = openSectionKeys.find(key => 
+        collapsibleSections.includes(key)
+      );
+      
+      // Create sanitized state with at most one section open
+      const sanitizedState: Record<string, boolean> = {};
+      collapsibleSections.forEach(title => {
+        sanitizedState[title] = title === firstOpenCollapsible;
+      });
+      
+      setOpenSections(sanitizedState);
     } else {
-      const { data: newFarm, error } = await supabase.from('farms').insert({
-        owner_user_id: user.id,
-        farm_name: formData.farm_name,
-        description: formData.description || null,
-        location: formData.location || null,
-        timezone: formData.timezone,
-      }).select().single();
-
-      if (error) {
-        toast({ variant: 'destructive', title: 'Error', description: error.message });
-        return;
-      }
-      
-      // Process referral if code exists (non-blocking)
-      const storedReferralCode = localStorage.getItem('birdbrain_referral_code');
-      if (storedReferralCode && newFarm) {
-        try {
-          const { data: referralResult } = await supabase.rpc('process_referral', {
-            _new_farm_id: newFarm.id,
-            _referral_code: storedReferralCode,
-          });
-          
-          const result = referralResult as { success?: boolean } | null;
-          if (result?.success) {
-            toast({ 
-              title: 'Referral Applied!', 
-              description: 'You and your referrer both earned credits!' 
-            });
-          }
-        } catch (referralError) {
-          console.error('Referral processing failed:', referralError);
-          // Don't block farm creation if referral fails
+      // No saved state - default all sections to closed
+      const defaultState: Record<string, boolean> = {};
+      navSections.forEach(section => {
+        if (section.collapsible) {
+          defaultState[section.title] = false;
         }
-        localStorage.removeItem('birdbrain_referral_code');
-      }
-      
-      toast({ title: 'Success', description: 'Farm created successfully' });
-      setIsDialogOpen(false);
-      await refetch();
+      });
+      setOpenSections(defaultState);
     }
-  } catch (error) {
-    console.error('Farm operation failed:', error);
-    toast({ 
-      variant: 'destructive', 
-      title: 'Error', 
-      description: 'Something went wrong. Please try again.' 
-    });
-  } finally {
-    setLoading(false); // Always runs, even if error occurs
-  }
-};
+    setIsLoaded(true);
+  };
+  
+  loadSidebarState();
+}, [user?.id]);
 ```
 
-### Additional Improvements
+2. **Set explicit default state for new users** - When no sidebar state exists, initialize all collapsible sections to closed instead of relying on `?? false`.
 
-1. **Add farm limit check before insert** (for Free tier enforcement):
-   - Check `canAddMoreFarms(farms.length)` before attempting to create
-   - Show upgrade dialog if limit reached
+### Expected Behavior After Fix
 
-2. **Clean up duplicate farms** (optional admin task):
-   - User `408a2598-...` has 2 duplicate "Testity test test" farms
-   - Can be cleaned up via database
+| Scenario | Before | After |
+|----------|--------|-------|
+| New user first login | Multiple sections open (undefined state) | All sections closed |
+| Existing user with old state (all open) | Multiple sections open | Only first section open (or all closed) |
+| User clicks section | Accordion works | Accordion works (no change) |
 
 ### Files to Modify
 
 | File | Changes |
 |------|---------|
-| `src/pages/Farms.tsx` | Wrap handleSubmit in try-catch-finally, add await to refetch, add inner try-catch for referral processing |
+| `src/components/AppSidebar.tsx` | Sanitize loaded sidebar state to enforce accordion behavior, add explicit default state for new users |
 
-### Expected Behavior After Fix
-1. Click "Create" button
-2. If successful: toast shows, dialog closes, farm list refreshes, button resets
-3. If error: error toast shows, button resets to "Create" (not stuck on "Saving...")
-4. No more duplicate farm creation from impatient clicks
+### Edge Cases Handled
+- **New users** - Explicit default state (all closed)
+- **Users with legacy state** - Sanitized to keep only first open section
+- **Users who already have correct state** - No change
+
