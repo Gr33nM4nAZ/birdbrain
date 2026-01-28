@@ -1,142 +1,135 @@
 
-## Plan: Add Lock Icons with Pricing Hover Pop-ups for Free Accounts
+## Plan: Fix Farm Creation "Saving..." Hang Issue
 
-### What You'll Get
-- **Lock icons** displayed next to Team, Hatchery Hub, and Commercial sections in the sidebar for free tier users
-- **Hover pop-ups** showing dynamic pricing pulled from your admin panel's `upgrade_pricing` table
-- Founding Members and Alpha Founding Members will NOT see lock icons (full access)
+### Problem Identified
+When users try to create a new farm, the "Create" button stays on "Saving..." indefinitely even though the farm is actually created in the database. Investigation revealed:
 
-### Sections to Lock
+1. **Farms ARE being created** - Database shows duplicate farms created ~0.3 seconds apart, indicating users clicked multiple times while waiting
+2. **The issue is in error handling** - The `handleSubmit` function has no try-catch wrapper, so any unhandled exception prevents `setLoading(false)` from being called
+3. **Potential RLS timing issue** - The `.select().single()` after INSERT may have intermittent issues reading back the newly created row
 
-| Section | Feature Key | Current Admin Pricing |
-|---------|-------------|----------------------|
-| Team (in Overview) | `team_members` | $1/mo per user or $9/yr |
-| Hatchery Hub | `incubation` | $3/mo or $24/yr |
-| Commercial | `sales` | $3/mo or $24/yr |
+### Root Causes
 
-### Technical Implementation
+1. **No try-catch around async operations**: If any await statement throws (insert, referral RPC, or refetch), the loading state never resets
+2. **Missing await on refetch()**: While `setLoading(false)` is called after, if `refetch()` throws it could leave the component in a broken state  
+3. **No double-click prevention**: The button is disabled when `loading=true`, but there's a brief window between click and state update where double-clicks can occur
 
-**1. Import Dependencies**
+### Solution
 
-Add to `src/components/AppSidebar.tsx`:
-- Import `Lock` icon from lucide-react
-- Import `useUpgradePricing` hook
-- Import `HoverCard`, `HoverCardTrigger`, `HoverCardContent` from ui/hover-card
-- Import `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` from ui/tooltip
+**File: `src/pages/Farms.tsx`**
 
-**2. Add Feature Key Mapping**
+1. **Wrap handleSubmit in try-catch-finally**
+   - Ensures `setLoading(false)` is ALWAYS called, even if an exception occurs
+   - Move `setLoading(false)` to a `finally` block
 
-Create a mapping of section titles to their corresponding feature keys:
+2. **Add await to refetch()**
+   - Ensure farm list is refreshed before moving on
+   - Better error handling if refetch fails
+
+3. **Add defensive coding for edge cases**
+   - Handle case where insert succeeds but select returns no data
+
+### Code Changes
+
 ```typescript
-const sectionFeatureKeys: Record<string, string> = {
-  'Team': 'team_members',
-  'Hatchery Hub': 'incubation',
-  'Commercial': 'sales',
+const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!user) return;
+
+  setLoading(true);
+
+  try {
+    if (editingFarm) {
+      const { error } = await supabase
+        .from('farms')
+        .update({
+          farm_name: formData.farm_name,
+          description: formData.description || null,
+          location: formData.location || null,
+          timezone: formData.timezone,
+        })
+        .eq('id', editingFarm.id);
+
+      if (error) {
+        toast({ variant: 'destructive', title: 'Error', description: error.message });
+        return; // Early return, finally will still run
+      }
+      
+      toast({ title: 'Success', description: 'Farm updated successfully' });
+      setIsDialogOpen(false);
+      await refetch();
+    } else {
+      const { data: newFarm, error } = await supabase.from('farms').insert({
+        owner_user_id: user.id,
+        farm_name: formData.farm_name,
+        description: formData.description || null,
+        location: formData.location || null,
+        timezone: formData.timezone,
+      }).select().single();
+
+      if (error) {
+        toast({ variant: 'destructive', title: 'Error', description: error.message });
+        return;
+      }
+      
+      // Process referral if code exists (non-blocking)
+      const storedReferralCode = localStorage.getItem('birdbrain_referral_code');
+      if (storedReferralCode && newFarm) {
+        try {
+          const { data: referralResult } = await supabase.rpc('process_referral', {
+            _new_farm_id: newFarm.id,
+            _referral_code: storedReferralCode,
+          });
+          
+          const result = referralResult as { success?: boolean } | null;
+          if (result?.success) {
+            toast({ 
+              title: 'Referral Applied!', 
+              description: 'You and your referrer both earned credits!' 
+            });
+          }
+        } catch (referralError) {
+          console.error('Referral processing failed:', referralError);
+          // Don't block farm creation if referral fails
+        }
+        localStorage.removeItem('birdbrain_referral_code');
+      }
+      
+      toast({ title: 'Success', description: 'Farm created successfully' });
+      setIsDialogOpen(false);
+      await refetch();
+    }
+  } catch (error) {
+    console.error('Farm operation failed:', error);
+    toast({ 
+      variant: 'destructive', 
+      title: 'Error', 
+      description: 'Something went wrong. Please try again.' 
+    });
+  } finally {
+    setLoading(false); // Always runs, even if error occurs
+  }
 };
 ```
 
-**3. Create Lock Icon with Hover Component**
+### Additional Improvements
 
-Build a small component that:
-- Shows a Lock icon for free tier users
-- On hover, displays a HoverCard with:
-  - Feature name
-  - Monthly price
-  - Yearly price
-  - Description (if available)
-  - Link to /apply page
+1. **Add farm limit check before insert** (for Free tier enforcement):
+   - Check `canAddMoreFarms(farms.length)` before attempting to create
+   - Show upgrade dialog if limit reached
 
-**4. Modify Navigation Rendering**
-
-Update both:
-- **Non-collapsible sections** (Overview → Team item): Add lock icon next to "Team" nav item
-- **Collapsible sections** (Hatchery Hub, Commercial): Add lock icon next to section header
-
-**5. Conditional Display Logic**
-
-```typescript
-const shouldShowLock = (featureKey: string): boolean => {
-  // Don't show locks for founding members
-  if (isAlphaFoundingMember || isFoundingMember) return false;
-  // Only show for free tier
-  return isFreeTier;
-};
-```
-
-### UI Preview
-
-**Sidebar Section with Lock:**
-```text
-┌──────────────────────────────────┐
-│ HATCHERY HUB  🔒 >              │  ← Lock icon on hover shows pricing
-└──────────────────────────────────┘
-```
-
-**Hover Pop-up Content:**
-```text
-┌────────────────────────────────────┐
-│ 🔒 Incubation & Hatching          │
-│                                    │
-│ Track incubation batches and      │
-│ hatch rates                        │
-│                                    │
-│ Starts at $3/mo or $24/yr         │
-│                                    │
-│ [Apply for Founding Tester]       │
-└────────────────────────────────────┘
-```
+2. **Clean up duplicate farms** (optional admin task):
+   - User `408a2598-...` has 2 duplicate "Testity test test" farms
+   - Can be cleaned up via database
 
 ### Files to Modify
 
 | File | Changes |
 |------|---------|
-| `src/components/AppSidebar.tsx` | Add lock icons, hover cards, pricing integration |
+| `src/pages/Farms.tsx` | Wrap handleSubmit in try-catch-finally, add await to refetch, add inner try-catch for referral processing |
 
-### Implementation Details
-
-1. **Get pricing from hook**:
-   ```typescript
-   const { getPricing, getFeatureName } = useUpgradePricing();
-   const { isFreeTier, isFoundingMember, isAlphaFoundingMember } = useSubscription();
-   ```
-
-2. **Lock icon component with HoverCard**:
-   ```typescript
-   const LockedFeatureIndicator = ({ featureKey }: { featureKey: string }) => {
-     const pricing = getPricing(featureKey);
-     const featureName = getFeatureName(featureKey);
-     
-     return (
-       <HoverCard>
-         <HoverCardTrigger asChild>
-           <Lock className="h-3 w-3 text-muted-foreground cursor-help" />
-         </HoverCardTrigger>
-         <HoverCardContent>
-           <div className="space-y-2">
-             <h4 className="font-semibold">{featureName}</h4>
-             <p className="text-sm text-muted-foreground">
-               Starts at {pricing?.monthly} or {pricing?.yearly}
-             </p>
-             <Button asChild size="sm">
-               <Link to="/apply">Apply for Free Access</Link>
-             </Button>
-           </div>
-         </HoverCardContent>
-       </HoverCard>
-     );
-   };
-   ```
-
-3. **Add to Team nav item** (non-collapsible section):
-   - Check if item.title === 'Team' and shouldShowLock('team_members')
-   - Render lock icon next to the Team link
-
-4. **Add to section headers** (Hatchery Hub, Commercial):
-   - Check if section has a feature key and shouldShowLock
-   - Render lock icon in the collapsible trigger button
-
-### Expected Behavior
-1. **Free tier users** see lock icons on Team, Hatchery Hub, and Commercial
-2. **Hovering** on lock icon shows pricing from your admin panel
-3. **Founding Members** see no lock icons (full access)
-4. **Pricing updates** in admin panel are reflected automatically in hover pop-ups
+### Expected Behavior After Fix
+1. Click "Create" button
+2. If successful: toast shows, dialog closes, farm list refreshes, button resets
+3. If error: error toast shows, button resets to "Create" (not stuck on "Saving...")
+4. No more duplicate farm creation from impatient clicks
