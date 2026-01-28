@@ -99,62 +99,77 @@ export default function Farms() {
 
     setLoading(true);
 
-    if (editingFarm) {
-      const { error } = await supabase
-        .from('farms')
-        .update({
+    try {
+      if (editingFarm) {
+        const { error } = await supabase
+          .from('farms')
+          .update({
+            farm_name: formData.farm_name,
+            description: formData.description || null,
+            location: formData.location || null,
+            timezone: formData.timezone,
+          })
+          .eq('id', editingFarm.id);
+
+        if (error) {
+          toast({ variant: 'destructive', title: 'Error', description: error.message });
+          return;
+        }
+        
+        toast({ title: 'Success', description: 'Farm updated successfully' });
+        setIsDialogOpen(false);
+        await refetch();
+      } else {
+        const { data: newFarm, error } = await supabase.from('farms').insert({
+          owner_user_id: user.id,
           farm_name: formData.farm_name,
           description: formData.description || null,
           location: formData.location || null,
           timezone: formData.timezone,
-        })
-        .eq('id', editingFarm.id);
+        }).select().single();
 
-      if (error) {
-        toast({ variant: 'destructive', title: 'Error', description: error.message });
-      } else {
-        toast({ title: 'Success', description: 'Farm updated successfully' });
-        setIsDialogOpen(false);
-        refetch();
-      }
-    } else {
-      const { data: newFarm, error } = await supabase.from('farms').insert({
-        owner_user_id: user.id,
-        farm_name: formData.farm_name,
-        description: formData.description || null,
-        location: formData.location || null,
-        timezone: formData.timezone,
-      }).select().single();
-
-      if (error) {
-        toast({ variant: 'destructive', title: 'Error', description: error.message });
-      } else {
-        // Check for stored referral code and process it
+        if (error) {
+          toast({ variant: 'destructive', title: 'Error', description: error.message });
+          return;
+        }
+        
+        // Process referral if code exists (non-blocking)
         const storedReferralCode = localStorage.getItem('birdbrain_referral_code');
         if (storedReferralCode && newFarm) {
-          const { data: referralResult } = await supabase.rpc('process_referral', {
-            _new_farm_id: newFarm.id,
-            _referral_code: storedReferralCode,
-          });
-          
-          const result = referralResult as { success?: boolean } | null;
-          if (result?.success) {
-            toast({ 
-              title: 'Referral Applied!', 
-              description: 'You and your referrer both earned credits!' 
+          try {
+            const { data: referralResult } = await supabase.rpc('process_referral', {
+              _new_farm_id: newFarm.id,
+              _referral_code: storedReferralCode,
             });
+            
+            const result = referralResult as { success?: boolean } | null;
+            if (result?.success) {
+              toast({ 
+                title: 'Referral Applied!', 
+                description: 'You and your referrer both earned credits!' 
+              });
+            }
+          } catch (referralError) {
+            console.error('Referral processing failed:', referralError);
+            // Don't block farm creation if referral fails
           }
-          // Clear the referral code after use
           localStorage.removeItem('birdbrain_referral_code');
         }
         
         toast({ title: 'Success', description: 'Farm created successfully' });
         setIsDialogOpen(false);
-        refetch();
+        await refetch();
       }
+    } catch (error) {
+      console.error('Farm operation failed:', error);
+      toast({ 
+        variant: 'destructive', 
+        title: 'Error', 
+        description: 'Something went wrong. Please try again.' 
+      });
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const openDeleteDialog = (farm: Farm) => {
