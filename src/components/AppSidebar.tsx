@@ -7,13 +7,14 @@ import {
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
   MessageSquareText, Moon, Sun, Crown, Star, Shield,
-  Droplets, Utensils
+  Droplets, Lock
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useSuperAdmin } from '@/hooks/useSuperAdmin';
+import { useUpgradePricing } from '@/hooks/useUpgradePricing';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Sidebar,
@@ -39,8 +40,20 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from '@/components/ui/hover-card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+
+// Feature key mapping for locked sections
+const sectionFeatureKeys: Record<string, string> = {
+  'Team': 'team_members',
+  'Hatchery Hub': 'incubation',
+  'Commercial': 'sales',
+};
 
 interface NavSection {
   title: string;
@@ -131,15 +144,59 @@ const navSections: NavSection[] = [
   },
 ];
 
+// Locked Feature Indicator Component
+const LockedFeatureIndicator = ({ featureKey }: { featureKey: string }) => {
+  const { getPricing, getFeatureName } = useUpgradePricing();
+  const pricing = getPricing(featureKey);
+  const featureName = getFeatureName(featureKey);
+  
+  return (
+    <HoverCard openDelay={200} closeDelay={100}>
+      <HoverCardTrigger asChild>
+        <span className="inline-flex cursor-help" onClick={(e) => e.stopPropagation()}>
+          <Lock className="h-3 w-3 text-muted-foreground/70" />
+        </span>
+      </HoverCardTrigger>
+      <HoverCardContent side="right" align="start" className="w-64 z-50">
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 text-primary" />
+            <h4 className="font-semibold text-sm">{featureName}</h4>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Unlock this feature to access advanced capabilities.
+          </p>
+          {pricing && (
+            <p className="text-sm font-medium">
+              Starts at {pricing.monthly} or {pricing.yearly}
+            </p>
+          )}
+          <Button asChild size="sm" className="w-full">
+            <Link to="/apply">Apply for Free Access</Link>
+          </Button>
+        </div>
+      </HoverCardContent>
+    </HoverCard>
+  );
+};
+
 export function AppSidebar() {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
-  const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
+  const { isAlphaFoundingMember, isFoundingMember, isFreeTier } = useSubscription();
   const { isSuperAdmin } = useSuperAdmin();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [isLoaded, setIsLoaded] = useState(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Check if a section should show lock icon
+  const shouldShowLock = (featureKey: string): boolean => {
+    // Don't show locks for founding members
+    if (isAlphaFoundingMember || isFoundingMember) return false;
+    // Only show for free tier
+    return isFreeTier;
+  };
 
   // Load sidebar state from database on mount
   useEffect(() => {
@@ -308,6 +365,9 @@ export function AppSidebar() {
                         <section.icon className={`h-3.5 w-3.5 ${section.highlight ? 'animate-pulse' : ''}`} />
                       )}
                       {section.title}
+                      {sectionFeatureKeys[section.title] && shouldShowLock(sectionFeatureKeys[section.title]) && (
+                        <LockedFeatureIndicator featureKey={sectionFeatureKeys[section.title]} />
+                      )}
                       {section.badge && (
                         <Badge variant="secondary" className="h-4 px-1 text-[10px] bg-farm-terracotta/20 text-farm-terracotta">
                           {section.badge}
@@ -363,7 +423,12 @@ export function AppSidebar() {
                         >
                           <Link to={item.url} className="flex items-center gap-3">
                             <item.icon className="h-5 w-5" />
-                            <span>{item.title}</span>
+                            <span className="flex items-center gap-2">
+                              {item.title}
+                              {sectionFeatureKeys[item.title] && shouldShowLock(sectionFeatureKeys[item.title]) && (
+                                <LockedFeatureIndicator featureKey={sectionFeatureKeys[item.title]} />
+                              )}
+                            </span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
