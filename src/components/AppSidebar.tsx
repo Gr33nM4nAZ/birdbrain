@@ -101,11 +101,11 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    title: 'Egg Production',
+    title: 'Egg Storage',
     icon: Egg,
     collapsible: true,
     items: [
-      { title: 'Egg Storage', url: '/cartons', icon: Box },
+      { title: 'Cartons', url: '/cartons', icon: Box },
     ],
   },
   {
