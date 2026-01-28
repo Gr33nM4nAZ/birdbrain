@@ -3236,6 +3236,7 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string | null
+          default_farm_id: string | null
           duty_streak_best: number | null
           duty_streak_current: number | null
           duty_streak_last_date: string | null
@@ -3249,6 +3250,7 @@ export type Database = {
         Insert: {
           avatar_url?: string | null
           created_at?: string | null
+          default_farm_id?: string | null
           duty_streak_best?: number | null
           duty_streak_current?: number | null
           duty_streak_last_date?: string | null
@@ -3262,6 +3264,7 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           created_at?: string | null
+          default_farm_id?: string | null
           duty_streak_best?: number | null
           duty_streak_current?: number | null
           duty_streak_last_date?: string | null
@@ -3272,7 +3275,22 @@ export type Database = {
           total_duty_points?: number | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_default_farm_id_fkey"
+            columns: ["default_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_default_farm_id_fkey"
+            columns: ["default_farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       qr_codes: {
         Row: {

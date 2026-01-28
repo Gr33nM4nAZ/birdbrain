@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Pencil, Trash2, Building, Clock, UserPlus } from 'lucide-react';
+import { Plus, Pencil, Trash2, Building, Clock, UserPlus, Star } from 'lucide-react';
 import { DeleteFarmDialog } from '@/components/DeleteFarmDialog';
 import { InviteTeamMemberDialog } from '@/components/InviteTeamMemberDialog';
 
@@ -52,7 +52,7 @@ const TIMEZONES = [
 
 export default function Farms() {
   const { user } = useAuth();
-  const { farms, refetch, setCurrentFarm } = useFarm();
+  const { farms, refetch, setCurrentFarm, defaultFarmId, setDefaultFarm } = useFarm();
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingFarm, setEditingFarm] = useState<Farm | null>(null);
@@ -293,18 +293,33 @@ export default function Farms() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {farms.map((farm) => {
               const isOwner = user?.id === farm.owner_user_id;
+              const isDefault = defaultFarmId === farm.id;
               return (
                 <Card key={farm.id} className="shadow-warm hover:shadow-warm-lg transition-shadow">
                   <CardHeader>
                     <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="font-heading">{farm.farm_name}</CardTitle>
-                        {farm.location && (
-                          <CardDescription>{farm.location}</CardDescription>
+                      <div className="flex items-center gap-2">
+                        {isDefault && (
+                          <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
                         )}
+                        <div>
+                          <CardTitle className="font-heading">{farm.farm_name}</CardTitle>
+                          {farm.location && (
+                            <CardDescription>{farm.location}</CardDescription>
+                          )}
+                        </div>
                       </div>
                       {isOwner && (
                         <div className="flex gap-1">
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            onClick={() => setDefaultFarm(farm.id)} 
+                            title={isDefault ? "Default Farm" : "Set as Default"}
+                            disabled={isDefault}
+                          >
+                            <Star className={`h-4 w-4 ${isDefault ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                          </Button>
                           <Button variant="ghost" size="icon" onClick={() => openInviteDialog(farm)} title="Invite Team Member">
                             <UserPlus className="h-4 w-4" />
                           </Button>
