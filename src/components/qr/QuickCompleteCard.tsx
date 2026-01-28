@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { useVoiceInput } from '@/hooks/useVoiceInput';
+import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
+import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import { cn } from '@/lib/utils';
 
 interface DutyMatch {
@@ -41,7 +42,7 @@ export function QuickCompleteCard({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  // Use callback to append directly - no double accumulation
+  // Use ElevenLabs for voice transcription
   const handleVoiceTranscript = useCallback((text: string) => {
     setNotes(prev => {
       const separator = prev && !prev.endsWith(' ') ? ' ' : '';
@@ -51,11 +52,12 @@ export function QuickCompleteCard({
 
   const {
     isListening,
-    isSupported,
+    isConnecting,
     error: voiceError,
     startListening,
     stopListening,
-  } = useVoiceInput({ onTranscript: handleVoiceTranscript });
+    partialTranscript,
+  } = useElevenLabsVoice({ onTranscript: handleVoiceTranscript });
 
   const handleComplete = async () => {
     setIsSubmitting(true);
@@ -76,6 +78,11 @@ export function QuickCompleteCard({
 
   const StationIcon = stationInfo.stationType === 'WATER' ? Droplets : Utensils;
   const stationColor = stationInfo.stationType === 'WATER' ? 'text-blue-500' : 'text-amber-500';
+
+  // Show partial transcript while listening
+  const displayNotes = isListening && partialTranscript 
+    ? notes + (notes && !notes.endsWith(' ') ? ' ' : '') + partialTranscript
+    : notes;
 
   return (
     <Card className="max-w-md w-full mx-auto border-2 shadow-lg">
@@ -149,7 +156,7 @@ export function QuickCompleteCard({
             <Textarea
               id="notes"
               placeholder={isListening ? "Listening..." : "e.g., Feeder was nearly empty, refilled completely..."}
-              value={notes}
+              value={displayNotes}
               onChange={(e) => setNotes(e.target.value)}
               className={cn(
                 "min-h-[80px] text-base flex-1",
@@ -157,26 +164,26 @@ export function QuickCompleteCard({
               )}
               disabled={isSubmitting || isLoading}
             />
-            {isSupported && (
-              <Button
-                type="button"
-                variant={isListening ? "destructive" : "outline"}
-                size="icon"
-                onClick={handleMicToggle}
-                disabled={isSubmitting || isLoading}
-                className={cn(
-                  "h-[80px] w-14 shrink-0",
-                  isListening && "animate-pulse"
-                )}
-                aria-label={isListening ? "Stop listening" : "Start voice input"}
-              >
-                {isListening ? (
-                  <MicOff className="h-6 w-6" />
-                ) : (
-                  <Mic className="h-6 w-6" />
-                )}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant={isListening ? "destructive" : "outline"}
+              size="icon"
+              onClick={handleMicToggle}
+              disabled={isSubmitting || isLoading || isConnecting}
+              className={cn(
+                "h-[80px] w-14 shrink-0",
+                isListening && "animate-pulse"
+              )}
+              aria-label={isListening ? "Stop listening" : "Start voice input"}
+            >
+              {isConnecting ? (
+                <Loader2 className="h-6 w-6 animate-spin" />
+              ) : isListening ? (
+                <MicOff className="h-6 w-6" />
+              ) : (
+                <Mic className="h-6 w-6" />
+              )}
+            </Button>
           </div>
           {isListening && (
             <p className="text-sm text-destructive font-medium animate-pulse">
@@ -186,10 +193,8 @@ export function QuickCompleteCard({
           {voiceError && (
             <p className="text-sm text-destructive">{voiceError}</p>
           )}
-          {isSupported && !isListening && (
-            <p className="text-xs text-muted-foreground">
-              Tap the mic to speak your notes
-            </p>
+          {!isListening && !voiceError && (
+            <ElevenLabsBadge className="mt-1" />
           )}
         </div>
 

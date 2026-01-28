@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.generate-daily-duties]
 verify_jwt = false
+
+[functions.elevenlabs-scribe-token]
+verify_jwt = false
