@@ -304,16 +304,8 @@ export default function ScanHandler() {
           
           if (createError) {
             console.error('Error creating duty instance:', createError);
-          } else if (newDuty) {
-            // Log the completion
-            await supabase.from('duty_completion_logs').insert({
-              instance_id: newDuty.id,
-              farm_id: qrCode.farm_id,
-              user_id: user.id,
-              action: 'completed',
-              notes: notes || `Auto-created via QR scan at ${stationInfo.name}`,
-            });
           }
+          // Note: Completion log is now handled by database trigger (handle_duty_insert_completed)
         }
       }
 
