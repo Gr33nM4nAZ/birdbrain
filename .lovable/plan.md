@@ -1,161 +1,181 @@
 
 
-## Plan: Consolidate Egg Collection UI and Add "Mark for Sale"
+## Plan: Add "Farm Consumption" Egg Destination Option
 
-### Problems Identified
+### Problem
 
-1. **Empty "Advanced Options" dropdown**: The Advanced Options in `EggCollectionMode.tsx` only shows a bird selector, which is hidden when no layer birds exist. This leaves an empty collapsible section.
+Currently, egg collection UI only offers two options:
+1. **Incubation** - eggs go to hatching pipeline
+2. **Sale** (implicit default) - eggs are available for marketplace
 
-2. **Missing "Mark for Sale" option**: Currently only "Mark for Incubation" exists. Eggs that are NOT for incubation should be marketable ("Available for Sale").
+But farmers also need a third option:
+3. **Farm Consumption** - personal stash for the household (not tracked for sale)
 
-3. **Two separate UIs for the same task**:
-   - `EggCollectionMode.tsx` (882 lines) - Used from Duties page
-   - `EggCollectionDialog.tsx` (547 lines) - Used from Nesting Boxes page
-   
-   This creates ~1400 lines of duplicated logic, feature inconsistencies, and confusing workflows.
-
----
-
-### Solution: Consolidate to Single Component
-
-**Goal:** Create ONE unified egg collection component that can be used as:
-- A full-page mode (for duties)
-- A dialog mode (for quick collection from nesting boxes)
+The Technical Deep-Dive already specifies eggs should have status: `'AVAILABLE', 'INCUBATING', 'SOLD', 'FARM_CONSUMPTION', 'DISCARDED'` - but the "Farm Consumption" option is missing from the UI.
 
 ---
 
-### Phase 1: Fix Immediate Issues
+### Solution: Three-Way Egg Destination Selector
 
-**1.1 Add "Mark for Sale" Toggle to EggCollectionMode**
-
-Add alongside "Mark for Incubation" - they are mutually exclusive:
-- If incubation is ON, egg goes to hatching pipeline
-- If incubation is OFF (default), egg is "Available" for sale
-
-Actually, the current logic already handles this - eggs default to `is_for_incubation: false` which means they're available. But we should make this clearer in the UI by adding an explicit "Available for Sale" indicator.
-
-**1.2 Populate Advanced Options in EggCollectionMode**
-
-Move Size, Weight, and Incubation controls INTO the Advanced Options to match EggCollectionDialog:
+Replace the binary incubation toggle with a clear 3-option selector:
 
 ```
-Advanced Options (currently empty when no birds)
-├── Size selector (Small/Medium/Large/XL/Jumbo)
-├── Weight in grams (optional)
-└── Override: Assign to Specific Bird (existing)
-```
-
-**1.3 Keep "Mark for Incubation" Prominent**
-
-The incubation toggle is correctly prominent - it's the main decision farmers make. Add visual clarity that NOT checking it means eggs are for sale.
-
----
-
-### Phase 2: Consolidate Components (Future)
-
-**Create shared component architecture:**
-
-```
-src/components/eggs/
-├── EggCollector.tsx          # Unified core component
-├── EggCollectorDialog.tsx    # Dialog wrapper
-├── EggCollectorPage.tsx      # Full-page wrapper (for duties)
-├── EggColorPicker.tsx        # Color buttons + voice
-├── CartonGrid.tsx            # Visual carton display
-└── EggAdvancedOptions.tsx    # Size, weight, bird selection
-```
-
-**Shared hook for all egg collection logic:**
-```typescript
-// useEggCollector.ts
-export function useEggCollector(config: {
-  farmId: string;
-  housingId?: string;
-  flockId?: string;
-  dutyId?: string;
-}) {
-  // All collection logic in one place
-  // Returns: collectEgg, removeEgg, toggleIncubation, etc.
-}
+Egg Destination
+┌─────────────────────────────────────────────────────────────┐
+│  🏪 For Sale        │  🔥 For Hatching    │  🏠 For Home    │
+│  (default)          │                     │                 │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-### Changes Summary
+### Changes Required
 
-| File | Change | Priority |
-|------|--------|----------|
-| `EggCollectionMode.tsx` | Add Size/Weight to Advanced Options | High |
-| `EggCollectionMode.tsx` | Add "Available for Sale" clarity text | High |
-| `EggCollectionMode.tsx` | Always show Advanced Options content (not just bird selector) | High |
-| Future | Consolidate both components into shared architecture | Medium |
+| File | Change |
+|------|--------|
+| `EggCollectionMode.tsx` | Replace incubation toggle with 3-way selector |
+| `EggCollectionMode.tsx` | Add `destination` state: `'sale' \| 'incubation' \| 'farm_consumption'` |
+| `EggCollectionMode.tsx` | Update egg insert to set appropriate status and `is_for_incubation` |
+| `EggCollectionDialog.tsx` | Same changes for consistency |
+| `Cartons.tsx` | Add "Farm Consumption" toggle alongside existing toggles |
 
 ---
 
-### Technical Details
+### Technical Implementation
 
-**Updated Advanced Options section in EggCollectionMode:**
+**New state in EggCollectionMode:**
 
 ```typescript
-<CollapsibleContent>
-  <CardContent className="space-y-4">
-    {/* Egg Size */}
-    <div className="space-y-2">
-      <Label>Egg Size</Label>
-      <Select value={eggSize} onValueChange={setEggSize}>
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'].map(size => (
-            <SelectItem key={size} value={size}>{size}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-    
-    {/* Weight (optional) */}
-    <div className="space-y-2">
-      <Label>Weight (grams)</Label>
-      <Input 
-        type="number" 
-        value={weightG} 
-        onChange={(e) => setWeightG(e.target.value)}
-        placeholder="Optional"
-      />
-    </div>
-    
-    {/* Bird Selector - existing code */}
-    {layerBirds.length > 0 && (
-      <div className="space-y-2">
-        <Label>Override: Assign to Specific Bird</Label>
-        {/* ... existing bird selector ... */}
-      </div>
-    )}
-  </CardContent>
-</CollapsibleContent>
+type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
+const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
 ```
 
-**Clarity for sale status:**
+**Mapping destination to database:**
 
-Update the incubation toggle card to show what happens when NOT checked:
+| Destination | `is_for_incubation` | `status` after collection |
+|------------|---------------------|---------------------------|
+| `sale` | `false` | `'in_carton'` (available for marketplace) |
+| `incubation` | `true` | `'in_carton'` (tagged for hatching) |
+| `farm_consumption` | `false` | `'farm_consumption'` (removed from sale inventory) |
+
+**UI Component - ToggleGroup:**
 
 ```typescript
-<p className="text-sm text-muted-foreground">
-  {markForIncubation 
-    ? "Eggs will go to incubation batch" 
-    : "Eggs will be available for sale"}
-</p>
+<ToggleGroup 
+  type="single" 
+  value={eggDestination} 
+  onValueChange={(v) => v && setEggDestination(v as EggDestination)}
+  className="w-full"
+>
+  <ToggleGroupItem value="sale" className="flex-1 gap-2">
+    <ShoppingCart className="h-4 w-4" />
+    For Sale
+  </ToggleGroupItem>
+  <ToggleGroupItem value="incubation" className="flex-1 gap-2">
+    <FlameKindling className="h-4 w-4" />
+    For Hatching
+  </ToggleGroupItem>
+  <ToggleGroupItem value="farm_consumption" className="flex-1 gap-2">
+    <Home className="h-4 w-4" />
+    For Home
+  </ToggleGroupItem>
+</ToggleGroup>
 ```
 
 ---
 
-### Why Consolidate Later?
+### Database Considerations
 
-The immediate fix (adding Size/Weight to Advanced Options) can be done quickly. Full consolidation requires:
-1. Creating shared hooks
-2. Testing both entry points
-3. Ensuring no regression in either workflow
+The eggs table already has a `status` field that can hold `'farm_consumption'`. No migration needed - just need to write that value when appropriate.
 
-This is a good candidate for a separate focused sprint after MVP stabilizes.
+The current status values observed in the codebase:
+- `'in_carton'` - freshly collected, in storage
+- `'in_incubator'` - moved to incubation batch
+- `'sold'` - sold to customer
+- `'farm_consumption'` - set aside for household use (NEW in UI)
+- `'discarded'` - thrown away (cracked, expired, etc.)
+
+---
+
+### Voice Command Support
+
+Update `useEggVoiceCommands.tsx` to parse destination commands:
+
+```typescript
+// "three brown for home"
+// "two white for hatching"
+// "one blue for sale"
+
+const DESTINATION_PATTERNS: Record<string, EggDestination> = {
+  'for home': 'farm_consumption',
+  'for us': 'farm_consumption',
+  'personal': 'farm_consumption',
+  'keep': 'farm_consumption',
+  'for hatching': 'incubation',
+  'for incubation': 'incubation',
+  'to hatch': 'incubation',
+  'for sale': 'sale',
+  'to sell': 'sale',
+};
+```
+
+---
+
+### UI Preview
+
+**Before (current):**
+```
+┌──────────────────────────────────────────┐
+│ 🔥 Mark for Incubation         [ OFF ]   │
+│    Eggs will be available for sale       │
+└──────────────────────────────────────────┘
+```
+
+**After (proposed):**
+```
+┌──────────────────────────────────────────┐
+│ Egg Destination                          │
+│                                          │
+│ ┌────────┐ ┌────────────┐ ┌──────────┐   │
+│ │🏪 Sale │ │🔥 Hatching │ │🏠 Home  │   │
+│ │(active)│ │            │ │          │   │
+│ └────────┘ └────────────┘ └──────────┘   │
+│                                          │
+│ These eggs will be available for sale    │
+└──────────────────────────────────────────┘
+```
+
+---
+
+### Cartons Page Update
+
+Add a third toggle for "Farm Use" alongside existing Sale and Incubation toggles:
+
+```typescript
+<div className="flex items-center justify-between">
+  <Label htmlFor="is_for_farm_use" className="flex items-center gap-2">
+    <Home className="h-4 w-4" />
+    For Farm/Home Use
+  </Label>
+  <Switch 
+    id="is_for_farm_use" 
+    checked={form.is_for_farm_use} 
+    onCheckedChange={(checked) => setForm({...form, is_for_farm_use: checked})} 
+  />
+</div>
+```
+
+Note: The cartons table may need a new `is_for_farm_use` boolean column added via migration, OR we could use the egg-level status instead of carton-level flags.
+
+---
+
+### Summary
+
+| Priority | Change | Effort |
+|----------|--------|--------|
+| 1 | Add 3-way destination selector to `EggCollectionMode.tsx` | Medium |
+| 2 | Set `status: 'farm_consumption'` for home eggs | Low |
+| 3 | Same UI changes to `EggCollectionDialog.tsx` | Low |
+| 4 | Add voice command parsing for destinations | Low |
+| 5 | Add "Farm Use" badge/toggle to Cartons page | Low |
 
