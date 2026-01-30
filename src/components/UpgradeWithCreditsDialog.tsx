@@ -98,18 +98,19 @@ export function UpgradeComingSoonDialog({
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="text-center space-y-3">
+              {/* Credit system hidden for MVP - tracking continues in backend */}
               {/* Credit Balance Display */}
-              {!creditsLoading && (
+              {/* {!creditsLoading && (
                 <div className="flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
                   <Coins className="h-4 w-4 text-amber-500" />
                   <span className="text-sm font-medium text-amber-600 dark:text-amber-400">
                     Your balance: {balance} credits
                   </span>
                 </div>
-              )}
+              )} */}
 
-              {/* Credit Unlock Option */}
-              {creditCost > 0 && (
+              {/* Credit Unlock Option - Hidden for MVP */}
+              {/* {creditCost > 0 && (
                 <div className="py-3 border-b border-border">
                   <p className="text-sm mb-2">
                     Unlock <span className="font-medium text-foreground">{featureName}</span> for{' '}
@@ -131,7 +132,7 @@ export function UpgradeComingSoonDialog({
                       : `Need ${creditCost - balance} more credits`}
                   </Button>
                 </div>
-              )}
+              )} */}
 
               {/* Paid Plans Info */}
               <p className="text-sm">

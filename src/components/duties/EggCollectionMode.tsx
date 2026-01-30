@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { useLocationBreedColors, getGuessedSource } from '@/hooks/useLocationBreedColors';
+import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
+import { useEggVoiceCommands } from '@/hooks/useEggVoiceCommands';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,11 +18,13 @@ import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { 
   ArrowLeft, Trophy, CheckCircle2, Egg, Plus, Package,
-  Sparkles, MessageSquare, X, ChevronDown, Bird, FlameKindling
+  Sparkles, MessageSquare, X, ChevronDown, Bird, FlameKindling,
+  Mic, MicOff, Loader2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { EggIcon } from '@/components/EggIcon';
 import { PointsEarned } from '@/components/duties/PointsEarned';
+import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 
@@ -134,6 +138,47 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Determine which colors to show - DYNAMIC from location breeds, with fallback
   const displayColors = dynamicColors.length > 0 ? dynamicColors : FALLBACK_COLORS;
   const quickColors = showAllColors ? ALL_COLORS : displayColors.slice(0, 6);
+
+  // Voice commands hook
+  const { parseTranscript } = useEggVoiceCommands(quickColors);
+
+  // Voice input with ElevenLabs - collectEgg is defined below so we use a ref pattern
+  const handleVoiceTranscript = useCallback((text: string) => {
+    const commands = parseTranscript(text);
+    if (commands.length > 0) {
+      // Process each command
+      let totalCollected = 0;
+      for (const cmd of commands) {
+        if (cmd.action === 'collect' && cmd.color) {
+          // Collect eggs based on count
+          for (let i = 0; i < cmd.count; i++) {
+            collectEggRef.current?.(cmd.color);
+            totalCollected++;
+          }
+        }
+      }
+      if (totalCollected > 0) {
+        toast({
+          title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} added`,
+          description: commands.map(c => `${c.count} ${c.color}`).join(', '),
+        });
+      }
+    }
+  }, [parseTranscript, toast]);
+
+  const {
+    isListening,
+    isConnecting,
+    startListening,
+    stopListening,
+    partialTranscript,
+  } = useElevenLabsVoice({
+    onTranscript: handleVoiceTranscript,
+    onError: (error) => toast({ variant: 'destructive', title: 'Voice Error', description: error }),
+  });
+
+  // Ref to allow collectEgg to be called from voice handler
+  const collectEggRef = React.useRef<((color: string) => Promise<void>) | null>(null);
 
   // Fetch nesting boxes, cartons, today's eggs, and layer birds
   const fetchData = useCallback(async () => {
@@ -371,6 +416,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       toast({ title: 'Carton full!', description: 'Started new carton' });
     }
   };
+
+  // Assign ref for voice handler
+  collectEggRef.current = collectEgg;
 
   // Toggle incubation flag on active carton
   const toggleCartonIncubation = async (value: boolean) => {
@@ -661,13 +709,41 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         {/* Quick Color Picker - DYNAMIC COLORS FROM LOCATION BREEDS */}
         <Card className="shadow-warm border-2 border-primary/20">
           <CardHeader className="pb-2">
-            <CardTitle className="font-heading text-lg text-center">
-              Tap to Collect! 🥚
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="font-heading text-lg">
+                Tap to Collect! 🥚
+              </CardTitle>
+              {/* Voice Input Button - Prominent */}
+              <Button
+                variant={isListening ? "destructive" : "outline"}
+                size="sm"
+                className={cn(
+                  "gap-2 transition-all",
+                  isListening && "animate-pulse"
+                )}
+                onClick={isListening ? stopListening : startListening}
+                disabled={isConnecting}
+              >
+                {isConnecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isListening ? (
+                  <MicOff className="h-4 w-4" />
+                ) : (
+                  <Mic className="h-4 w-4" />
+                )}
+                {isConnecting ? 'Connecting...' : isListening ? 'Stop' : 'Voice'}
+              </Button>
+            </div>
             {dynamicColors.length > 0 && (
-              <p className="text-xs text-center text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Colors from birds in this location
               </p>
+            )}
+            {/* Partial transcript display */}
+            {partialTranscript && (
+              <div className="mt-2 p-2 bg-primary/10 rounded-md text-sm animate-pulse">
+                🎤 {partialTranscript}...
+              </div>
             )}
           </CardHeader>
           <CardContent>
@@ -688,14 +764,22 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 </Button>
               ))}
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full mt-2"
-              onClick={() => setShowAllColors(!showAllColors)}
-            >
-              {showAllColors ? 'Show Less' : 'More Colors...'}
-            </Button>
+            <div className="flex items-center justify-between mt-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowAllColors(!showAllColors)}
+              >
+                {showAllColors ? 'Show Less' : 'More Colors...'}
+              </Button>
+              <ElevenLabsBadge />
+            </div>
+            {/* Voice hint */}
+            {!isListening && (
+              <p className="text-xs text-center text-muted-foreground mt-2">
+                Say "three brown, two white" to collect eggs by voice
+              </p>
+            )}
           </CardContent>
         </Card>
 

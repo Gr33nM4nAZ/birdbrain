@@ -61,7 +61,8 @@ import Apply from "./pages/Apply";
 import FoundingTesters from "./pages/FoundingTesters";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
-import CreditsHistory from "./pages/CreditsHistory";
+// Credits history hidden for MVP - import preserved for future use
+// import CreditsHistory from "./pages/CreditsHistory";
 import Notifications from "./pages/Notifications";
 import ScanHandler from "./pages/ScanHandler";
 import Stations from "./pages/Stations";
@@ -129,7 +130,8 @@ const App = () => (
                     {/* Features page hidden for MVP launch - credit system under legal review */}
                     <Route path="/features" element={<ProtectedRoute><Features /></ProtectedRoute>} />
                     <Route path="/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
-                    <Route path="/credits" element={<ProtectedRoute><CreditsHistory /></ProtectedRoute>} />
+                    {/* Credits route hidden for MVP - keep tracking active in backend */}
+                    {/* <Route path="/credits" element={<ProtectedRoute><CreditsHistory /></ProtectedRoute>} */}
                     <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
                     {/* Referrals route hidden for MVP launch */}
                     {/* <Route path="/referrals" element={<ProtectedRoute><Referrals /></ProtectedRoute>} */}
