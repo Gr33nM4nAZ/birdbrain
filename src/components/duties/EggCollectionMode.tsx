@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -131,6 +132,10 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   
   // Mark for incubation - NOW PROMINENT
   const [markForIncubation, setMarkForIncubation] = useState(false);
+  
+  // Egg size and weight for advanced options
+  const [eggSize, setEggSize] = useState<string>('Large');
+  const [weightG, setWeightG] = useState<string>('');
 
   const points = duty.farm_duty.point_value || 1;
   const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Egg Collection';
@@ -382,7 +387,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         nesting_box_id: selectedBox?.id || null,
         carton_id: activeCarton.id,
         shell_color: color,
-        egg_size: 'Large',
+        egg_size: eggSize,
+        weight_g: weightG ? parseFloat(weightG) : null,
         laid_date: new Date().toISOString().split('T')[0],
         status: 'in_carton',
         collection_log_id: collectionLog?.id || null,
@@ -568,7 +574,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                     Mark for Incubation
                   </Label>
                   <p className="text-sm text-muted-foreground">
-                    Tag these eggs for hatching
+                    {markForIncubation 
+                      ? "Eggs will go to incubation batch" 
+                      : "Eggs will be available for sale"}
                   </p>
                 </div>
               </div>
@@ -802,6 +810,32 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             </CollapsibleTrigger>
             <CollapsibleContent>
               <CardContent className="space-y-4">
+                {/* Egg Size */}
+                <div className="space-y-2">
+                  <Label>Egg Size</Label>
+                  <Select value={eggSize} onValueChange={setEggSize}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'].map(size => (
+                        <SelectItem key={size} value={size}>{size}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Weight (optional) */}
+                <div className="space-y-2">
+                  <Label>Weight (grams)</Label>
+                  <Input 
+                    type="number" 
+                    value={weightG} 
+                    onChange={(e) => setWeightG(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+
                 {/* Bird Selector */}
                 {layerBirds.length > 0 && (
                   <div className="space-y-2">
