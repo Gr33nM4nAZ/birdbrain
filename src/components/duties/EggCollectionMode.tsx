@@ -20,8 +20,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { 
   ArrowLeft, Trophy, CheckCircle2, Egg, Plus, Package,
   Sparkles, MessageSquare, X, ChevronDown, Bird, FlameKindling,
-  Mic, MicOff, Loader2
+  Mic, MicOff, Loader2, ShoppingCart, Home
 } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Link } from 'react-router-dom';
 import { EggIcon } from '@/components/EggIcon';
 import { PointsEarned } from '@/components/duties/PointsEarned';
@@ -130,8 +131,12 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const [layerBirds, setLayerBirds] = useState<LayerBird[]>([]);
   const [selectedBird, setSelectedBird] = useState<LayerBird | null>(null);
   
-  // Mark for incubation - NOW PROMINENT
-  const [markForIncubation, setMarkForIncubation] = useState(false);
+  // Egg destination: 'sale' | 'incubation' | 'farm_consumption'
+  type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
+  const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
+  
+  // Derive incubation flag from destination
+  const markForIncubation = eggDestination === 'incubation';
   
   // Egg size and weight for advanced options
   const [eggSize, setEggSize] = useState<string>('Large');
@@ -390,7 +395,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         egg_size: eggSize,
         weight_g: weightG ? parseFloat(weightG) : null,
         laid_date: new Date().toISOString().split('T')[0],
-        status: 'in_carton',
+        status: eggDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
         collection_log_id: collectionLog?.id || null,
         bird_id: finalBirdId,
         is_for_incubation: markForIncubation,
@@ -426,16 +431,20 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Assign ref for voice handler
   collectEggRef.current = collectEgg;
 
-  // Toggle incubation flag on active carton
-  const toggleCartonIncubation = async (value: boolean) => {
-    setMarkForIncubation(value);
+  // Handle destination change and update active carton incubation flag
+  const handleDestinationChange = async (value: string) => {
+    if (!value) return;
+    const newDestination = value as EggDestination;
+    setEggDestination(newDestination);
+    
+    const isIncubation = newDestination === 'incubation';
     if (activeCarton) {
       await supabase
         .from('cartons')
-        .update({ is_for_incubation: value })
+        .update({ is_for_incubation: isIncubation })
         .eq('id', activeCarton.id);
       
-      setActiveCarton({ ...activeCarton, is_for_incubation: value });
+      setActiveCarton({ ...activeCarton, is_for_incubation: isIncubation });
     }
   };
 
@@ -557,35 +566,56 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           </CardContent>
         </Card>
 
-        {/* PROMINENT: Mark for Incubation Toggle */}
+        {/* Egg Destination Selector - 3-way toggle */}
         <Card className={cn(
           "shadow-warm transition-colors",
-          markForIncubation && "bg-amber-50 dark:bg-amber-900/20 border-amber-300"
+          eggDestination === 'incubation' && "bg-amber-50 dark:bg-amber-900/20 border-amber-300",
+          eggDestination === 'farm_consumption' && "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-300"
         )}>
-          <CardContent className="py-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <FlameKindling className={cn(
-                  "h-6 w-6 transition-colors",
-                  markForIncubation ? "text-amber-600" : "text-muted-foreground"
-                )} />
-                <div>
-                  <Label htmlFor="incubation-toggle" className="text-base font-medium cursor-pointer">
-                    Mark for Incubation
-                  </Label>
-                  <p className="text-sm text-muted-foreground">
-                    {markForIncubation 
-                      ? "Eggs will go to incubation batch" 
-                      : "Eggs will be available for sale"}
-                  </p>
-                </div>
-              </div>
-              <Switch
-                id="incubation-toggle"
-                checked={markForIncubation}
-                onCheckedChange={toggleCartonIncubation}
-              />
-            </div>
+          <CardContent className="py-4 space-y-3">
+            <Label className="text-sm font-medium">Egg Destination</Label>
+            <ToggleGroup 
+              type="single" 
+              value={eggDestination} 
+              onValueChange={handleDestinationChange}
+              className="w-full grid grid-cols-3"
+            >
+              <ToggleGroupItem 
+                value="sale" 
+                className={cn(
+                  "flex-1 gap-2 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                )}
+              >
+                <ShoppingCart className="h-4 w-4" />
+                <span className="hidden sm:inline">For Sale</span>
+                <span className="sm:hidden">Sale</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="incubation" 
+                className={cn(
+                  "flex-1 gap-2 data-[state=on]:bg-amber-500 data-[state=on]:text-white"
+                )}
+              >
+                <FlameKindling className="h-4 w-4" />
+                <span className="hidden sm:inline">For Hatching</span>
+                <span className="sm:hidden">Hatch</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="farm_consumption" 
+                className={cn(
+                  "flex-1 gap-2 data-[state=on]:bg-emerald-600 data-[state=on]:text-white"
+                )}
+              >
+                <Home className="h-4 w-4" />
+                <span className="hidden sm:inline">For Home</span>
+                <span className="sm:hidden">Home</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <p className="text-xs text-muted-foreground text-center">
+              {eggDestination === 'sale' && "Eggs will be available for marketplace sale"}
+              {eggDestination === 'incubation' && "Eggs will go to incubation batch for hatching"}
+              {eggDestination === 'farm_consumption' && "Eggs are for personal/farm use only"}
+            </p>
           </CardContent>
         </Card>
 
