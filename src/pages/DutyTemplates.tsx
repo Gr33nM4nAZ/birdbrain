@@ -187,7 +187,11 @@ export default function DutyTemplates() {
     // First create or find a farm_duty from this template
     let farmDutyId: string;
 
-    const existingDuty = farmDuties.find(d => d.template_id === selectedTemplate.id);
+    // Check by template_id OR custom_name to prevent duplicate key constraint violation
+    const existingDuty = farmDuties.find(
+      d => d.template_id === selectedTemplate.id || 
+           d.custom_name === selectedTemplate.template_name
+    );
     
     if (existingDuty) {
       farmDutyId = existingDuty.id;
