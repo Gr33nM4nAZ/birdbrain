@@ -1,88 +1,161 @@
 
 
-## Plan: Fix Duplicate Duty Creation Error
+## Plan: Consolidate Egg Collection UI and Add "Mark for Sale"
 
-### Problem Analysis
+### Problems Identified
 
-The error `duplicate key value violates unique constraint "farm_duties_farm_id_custom_name_key"` occurs because:
+1. **Empty "Advanced Options" dropdown**: The Advanced Options in `EggCollectionMode.tsx` only shows a bird selector, which is hidden when no layer birds exist. This leaves an empty collapsible section.
 
-1. **Database Constraint**: The `farm_duties` table has a unique index on `(farm_id, custom_name)` - each farm can only have ONE duty per name.
+2. **Missing "Mark for Sale" option**: Currently only "Mark for Incubation" exists. Eggs that are NOT for incubation should be marketable ("Available for Sale").
 
-2. **Code Logic Mismatch**: The current code (line 190) looks for existing duties by `template_id`:
-   ```typescript
-   const existingDuty = farmDuties.find(d => d.template_id === selectedTemplate.id);
-   ```
-   But the database constraint is on `custom_name`, not `template_id`.
+3. **Two separate UIs for the same task**:
+   - `EggCollectionMode.tsx` (882 lines) - Used from Duties page
+   - `EggCollectionDialog.tsx` (547 lines) - Used from Nesting Boxes page
+   
+   This creates ~1400 lines of duplicated logic, feature inconsistencies, and confusing workflows.
 
-3. **Scenario That Fails**: 
-   - User clicks "Schedule" on a template
-   - A `farm_duty` with that name already exists (maybe from a previous session, or the state is stale)
-   - The code doesn't find it by `template_id` (if template_id differs or is null)
-   - Tries to INSERT a new row with the same `custom_name` causing the constraint violation
+---
 
-### Solution
+### Solution: Consolidate to Single Component
 
-Change the lookup to check by `custom_name` OR use an `upsert` pattern.
+**Goal:** Create ONE unified egg collection component that can be used as:
+- A full-page mode (for duties)
+- A dialog mode (for quick collection from nesting boxes)
 
-**Option A (Recommended):** Check by `custom_name` in addition to `template_id`
+---
 
-```typescript
-// Find by template_id OR by matching custom_name
-const existingDuty = farmDuties.find(
-  d => d.template_id === selectedTemplate.id || 
-       d.custom_name === selectedTemplate.template_name
-);
+### Phase 1: Fix Immediate Issues
+
+**1.1 Add "Mark for Sale" Toggle to EggCollectionMode**
+
+Add alongside "Mark for Incubation" - they are mutually exclusive:
+- If incubation is ON, egg goes to hatching pipeline
+- If incubation is OFF (default), egg is "Available" for sale
+
+Actually, the current logic already handles this - eggs default to `is_for_incubation: false` which means they're available. But we should make this clearer in the UI by adding an explicit "Available for Sale" indicator.
+
+**1.2 Populate Advanced Options in EggCollectionMode**
+
+Move Size, Weight, and Incubation controls INTO the Advanced Options to match EggCollectionDialog:
+
+```
+Advanced Options (currently empty when no birds)
+├── Size selector (Small/Medium/Large/XL/Jumbo)
+├── Weight in grams (optional)
+└── Override: Assign to Specific Bird (existing)
 ```
 
-**Option B:** Use Supabase upsert with the unique constraint
+**1.3 Keep "Mark for Incubation" Prominent**
 
-```typescript
-const { data: newDuty, error: dutyError } = await supabase
-  .from('farm_duties')
-  .upsert({
-    farm_id: currentFarm.id,
-    template_id: selectedTemplate.id,
-    custom_name: selectedTemplate.template_name,
-    // ...other fields
-  }, { 
-    onConflict: 'farm_id,custom_name',
-    ignoreDuplicates: false  // Updates existing row
-  })
-  .select()
-  .single();
+The incubation toggle is correctly prominent - it's the main decision farmers make. Add visual clarity that NOT checking it means eggs are for sale.
+
+---
+
+### Phase 2: Consolidate Components (Future)
+
+**Create shared component architecture:**
+
+```
+src/components/eggs/
+├── EggCollector.tsx          # Unified core component
+├── EggCollectorDialog.tsx    # Dialog wrapper
+├── EggCollectorPage.tsx      # Full-page wrapper (for duties)
+├── EggColorPicker.tsx        # Color buttons + voice
+├── CartonGrid.tsx            # Visual carton display
+└── EggAdvancedOptions.tsx    # Size, weight, bird selection
 ```
 
-### Implementation
-
-| File | Change |
-|------|--------|
-| `src/pages/DutyTemplates.tsx` | Update line 190 to check by both `template_id` AND `custom_name` |
-
-### Code Change
-
+**Shared hook for all egg collection logic:**
 ```typescript
-// Line 190 - Before:
-const existingDuty = farmDuties.find(d => d.template_id === selectedTemplate.id);
-
-// After:
-const existingDuty = farmDuties.find(
-  d => d.template_id === selectedTemplate.id || 
-       d.custom_name === selectedTemplate.template_name
-);
+// useEggCollector.ts
+export function useEggCollector(config: {
+  farmId: string;
+  housingId?: string;
+  flockId?: string;
+  dutyId?: string;
+}) {
+  // All collection logic in one place
+  // Returns: collectEgg, removeEgg, toggleIncubation, etc.
+}
 ```
 
-This ensures we find the existing duty whether it was created from this template OR if there's already a duty with the same name (preventing the constraint violation).
+---
 
-### Why This Is Safe
+### Changes Summary
 
-- Free users CAN create duties - this fix ensures they can schedule from templates without errors
-- The unique constraint protects data integrity (no duplicate duty names per farm)
-- This fix aligns the code logic with the database constraint
+| File | Change | Priority |
+|------|--------|----------|
+| `EggCollectionMode.tsx` | Add Size/Weight to Advanced Options | High |
+| `EggCollectionMode.tsx` | Add "Available for Sale" clarity text | High |
+| `EggCollectionMode.tsx` | Always show Advanced Options content (not just bird selector) | High |
+| Future | Consolidate both components into shared architecture | Medium |
 
-### Testing
+---
 
-1. Go to `/duty-templates`
-2. Try to schedule any template that already exists as a farm duty
-3. Should succeed without the duplicate key error
-4. Schedule a new template - should create a new farm_duty and instance
+### Technical Details
+
+**Updated Advanced Options section in EggCollectionMode:**
+
+```typescript
+<CollapsibleContent>
+  <CardContent className="space-y-4">
+    {/* Egg Size */}
+    <div className="space-y-2">
+      <Label>Egg Size</Label>
+      <Select value={eggSize} onValueChange={setEggSize}>
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'].map(size => (
+            <SelectItem key={size} value={size}>{size}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+    
+    {/* Weight (optional) */}
+    <div className="space-y-2">
+      <Label>Weight (grams)</Label>
+      <Input 
+        type="number" 
+        value={weightG} 
+        onChange={(e) => setWeightG(e.target.value)}
+        placeholder="Optional"
+      />
+    </div>
+    
+    {/* Bird Selector - existing code */}
+    {layerBirds.length > 0 && (
+      <div className="space-y-2">
+        <Label>Override: Assign to Specific Bird</Label>
+        {/* ... existing bird selector ... */}
+      </div>
+    )}
+  </CardContent>
+</CollapsibleContent>
+```
+
+**Clarity for sale status:**
+
+Update the incubation toggle card to show what happens when NOT checked:
+
+```typescript
+<p className="text-sm text-muted-foreground">
+  {markForIncubation 
+    ? "Eggs will go to incubation batch" 
+    : "Eggs will be available for sale"}
+</p>
+```
+
+---
+
+### Why Consolidate Later?
+
+The immediate fix (adding Size/Weight to Advanced Options) can be done quickly. Full consolidation requires:
+1. Creating shared hooks
+2. Testing both entry points
+3. Ensuring no regression in either workflow
+
+This is a good candidate for a separate focused sprint after MVP stabilizes.
 
