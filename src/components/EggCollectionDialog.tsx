@@ -11,7 +11,8 @@ import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useToast } from '@/hooks/use-toast';
 import { EggIcon } from '@/components/EggIcon';
-import { X, ChevronDown, ChevronRight, PlusCircle, Check, Package, Undo2 } from 'lucide-react';
+import { X, ChevronDown, ChevronRight, PlusCircle, Check, Package, Undo2, ShoppingCart, FlameKindling, Home } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import confetti from 'canvas-confetti';
 
@@ -80,7 +81,12 @@ export function EggCollectionDialog({
   // Advanced options
   const [eggSize, setEggSize] = useState('Large');
   const [weightG, setWeightG] = useState('');
-  const [markForIncubation, setMarkForIncubation] = useState(false);
+  
+  // Egg destination: 'sale' | 'incubation' | 'farm_consumption'
+  type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
+  const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
+  // Derive incubation flag from destination
+  const markForIncubation = eggDestination === 'incubation';
 
   // Get eggs for the active carton from shared hook
   const cartonEggs = activeCartonId ? getCartonEggs(activeCartonId) : [];
@@ -95,7 +101,7 @@ export function EggCollectionDialog({
       setShowAllColors(false);
       setEggSize('Large');
       setWeightG('');
-      setMarkForIncubation(false);
+      setEggDestination('sale');
       setLastEgg(null);
       // Refresh eggs data
       refetchEggs();
@@ -208,7 +214,7 @@ export function EggCollectionDialog({
         egg_size: eggSize,
         carton_slot_number: targetSlot,
         laid_date: new Date().toISOString().split('T')[0],
-        status: 'in_carton',
+        status: eggDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
         is_for_incubation: markForIncubation,
         weight_g: weightG ? parseFloat(weightG) : null,
         collection_log_id: collectionLog?.id || null
@@ -529,9 +535,37 @@ export function EggCollectionDialog({
                   className="h-8 text-sm"
                 />
               </div>
-              <div className="flex items-center justify-between">
-                <Label className="text-xs">Mark for Incubation</Label>
-                <Switch checked={markForIncubation} onCheckedChange={setMarkForIncubation} />
+              {/* Egg destination selector */}
+              <div className="space-y-2">
+                <Label className="text-xs">Egg Destination</Label>
+                <ToggleGroup 
+                  type="single" 
+                  value={eggDestination} 
+                  onValueChange={(v) => v && setEggDestination(v as EggDestination)}
+                  className="w-full grid grid-cols-3"
+                >
+                  <ToggleGroupItem 
+                    value="sale" 
+                    className="flex-1 gap-1 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                  >
+                    <ShoppingCart className="h-3 w-3" />
+                    Sale
+                  </ToggleGroupItem>
+                  <ToggleGroupItem 
+                    value="incubation" 
+                    className="flex-1 gap-1 text-xs data-[state=on]:bg-amber-500 data-[state=on]:text-white"
+                  >
+                    <FlameKindling className="h-3 w-3" />
+                    Hatch
+                  </ToggleGroupItem>
+                  <ToggleGroupItem 
+                    value="farm_consumption" 
+                    className="flex-1 gap-1 text-xs data-[state=on]:bg-emerald-600 data-[state=on]:text-white"
+                  >
+                    <Home className="h-3 w-3" />
+                    Home
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
             </CollapsibleContent>
           </Collapsible>

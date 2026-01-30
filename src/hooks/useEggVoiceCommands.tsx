@@ -1,9 +1,12 @@
 import { useCallback, useMemo } from 'react';
 
+export type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
+
 interface EggCommand {
   action: 'collect' | 'remove' | 'unknown';
   count: number;
   color: string | null;
+  destination?: EggDestination;
 }
 
 // Word to number mapping
@@ -44,6 +47,23 @@ const COLOR_SYNONYMS: Record<string, string> = {
   'teal': 'Blue-Green',
   'mint': 'Green',
 };
+// Destination patterns for voice commands
+const DESTINATION_PATTERNS: Record<string, EggDestination> = {
+  'for home': 'farm_consumption',
+  'for us': 'farm_consumption',
+  'for the house': 'farm_consumption',
+  'personal': 'farm_consumption',
+  'keep': 'farm_consumption',
+  'farm use': 'farm_consumption',
+  'home use': 'farm_consumption',
+  'for hatching': 'incubation',
+  'for incubation': 'incubation',
+  'to hatch': 'incubation',
+  'incubate': 'incubation',
+  'for sale': 'sale',
+  'to sell': 'sale',
+  'selling': 'sale',
+};
 
 // All known colors for matching
 const ALL_COLORS = [
@@ -58,10 +78,21 @@ const ALL_COLORS = [
  * - "two white, one blue"
  * - "brown egg"
  * - "5 olive"
+ * - "three brown for home"
+ * - "two white for hatching"
  */
 export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
   const commands: EggCommand[] = [];
   const text = transcript.toLowerCase().trim();
+  
+  // Check for destination pattern in the whole transcript
+  let defaultDestination: EggDestination | undefined;
+  for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
+    if (text.includes(pattern)) {
+      defaultDestination = dest;
+      break;
+    }
+  }
   
   // Remove filler words
   const cleanedText = text
@@ -71,6 +102,21 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
     .replace(/found/gi, '')
     .replace(/please/gi, '')
     .replace(/and/gi, ',')
+    // Remove destination phrases after extracting them
+    .replace(/for home/gi, '')
+    .replace(/for us/gi, '')
+    .replace(/for the house/gi, '')
+    .replace(/personal/gi, '')
+    .replace(/keep/gi, '')
+    .replace(/farm use/gi, '')
+    .replace(/home use/gi, '')
+    .replace(/for hatching/gi, '')
+    .replace(/for incubation/gi, '')
+    .replace(/to hatch/gi, '')
+    .replace(/incubate/gi, '')
+    .replace(/for sale/gi, '')
+    .replace(/to sell/gi, '')
+    .replace(/selling/gi, '')
     .trim();
 
   // Split by comma or periods for multiple commands
@@ -127,6 +173,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
         action: 'collect',
         count,
         color,
+        destination: defaultDestination,
       });
     }
   }
