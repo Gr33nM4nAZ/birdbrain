@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from 'react';
 
+// Egg destination types - exported for use in collection components
 export type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
 
-interface EggCommand {
+export interface EggCommand {
   action: 'collect' | 'remove' | 'unknown';
   count: number;
   color: string | null;
