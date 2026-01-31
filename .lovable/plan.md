@@ -1,181 +1,278 @@
 
 
-## Plan: Add "Farm Consumption" Egg Destination Option
+## Plan: Fix Voice Input Issues and Add Confirmation Before Saving Eggs
 
-### Problem
+### Problems Identified
 
-Currently, egg collection UI only offers two options:
-1. **Incubation** - eggs go to hatching pipeline
-2. **Sale** (implicit default) - eggs are available for marketplace
+Based on code analysis and user feedback:
 
-But farmers also need a third option:
-3. **Farm Consumption** - personal stash for the household (not tracked for sale)
+1. **Voice data not being input correctly**: The `collectEgg` function is called via `collectEggRef.current?.(cmd.color)` but eggs are immediately saved to the database on each call. The voice parsing is working (transcript is captured), but the data flow is immediate-insert rather than staged.
 
-The Technical Deep-Dive already specifies eggs should have status: `'AVAILABLE', 'INCUBATING', 'SOLD', 'FARM_CONSUMPTION', 'DISCARDED'` - but the "Farm Consumption" option is missing from the UI.
+2. **Getting cut off while talking**: The ElevenLabs `CommitStrategy.VAD` (Voice Activity Detection) auto-commits transcripts when it detects silence. This is designed behavior, but it can feel like being "cut off" during natural pauses. Each silence triggers `onCommittedTranscript`, which immediately processes and inserts eggs.
 
----
+3. **No confirmation before eggs are added**: Currently, tapping a color button or speaking immediately inserts eggs into the database. There's no review step.
 
-### Solution: Three-Way Egg Destination Selector
-
-Replace the binary incubation toggle with a clear 3-option selector:
-
-```
-Egg Destination
-┌─────────────────────────────────────────────────────────────┐
-│  🏪 For Sale        │  🔥 For Hatching    │  🏠 For Home    │
-│  (default)          │                     │                 │
-└─────────────────────────────────────────────────────────────┘
-```
+4. **Data saved before "Complete Duty" is clicked**: Eggs are inserted into the `eggs` table immediately upon collection. The "Complete Duty" button only updates the `duty_instances` status - it doesn't control when egg data is persisted.
 
 ---
 
-### Changes Required
+### Solution Architecture: Staged Collection with Preview
 
-| File | Change |
-|------|--------|
-| `EggCollectionMode.tsx` | Replace incubation toggle with 3-way selector |
-| `EggCollectionMode.tsx` | Add `destination` state: `'sale' \| 'incubation' \| 'farm_consumption'` |
-| `EggCollectionMode.tsx` | Update egg insert to set appropriate status and `is_for_incubation` |
-| `EggCollectionDialog.tsx` | Same changes for consistency |
-| `Cartons.tsx` | Add "Farm Consumption" toggle alongside existing toggles |
+Implement a **two-phase collection flow**:
+
+| Phase | Current Behavior | New Behavior |
+|-------|------------------|--------------|
+| **1. Staging** | Egg immediately saved to DB | Egg added to local preview list |
+| **2. Confirmation** | N/A | User reviews and confirms before DB save |
+| **3. Complete** | Only duty status updated | Eggs bulk-inserted, then duty completed |
 
 ---
 
 ### Technical Implementation
 
-**New state in EggCollectionMode:**
+#### 1. Add Staged Eggs State
+
+Replace immediate database inserts with local staging:
 
 ```typescript
-type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
-const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
+// New state for staged eggs (not yet saved to DB)
+interface StagedEgg {
+  id: string; // temporary UUID
+  shell_color: string;
+  egg_size: string;
+  weight_g: number | null;
+  destination: EggDestination;
+  nesting_box_id: string | null;
+  bird_id: string | null;
+  guessed_farm_breed_id: string | null;
+  guessed_bird_id: string | null;
+}
+
+const [stagedEggs, setStagedEggs] = useState<StagedEgg[]>([]);
 ```
 
-**Mapping destination to database:**
+#### 2. Modify `collectEgg` Function
 
-| Destination | `is_for_incubation` | `status` after collection |
-|------------|---------------------|---------------------------|
-| `sale` | `false` | `'in_carton'` (available for marketplace) |
-| `incubation` | `true` | `'in_carton'` (tagged for hatching) |
-| `farm_consumption` | `false` | `'farm_consumption'` (removed from sale inventory) |
-
-**UI Component - ToggleGroup:**
+Instead of inserting to database, add to staged list:
 
 ```typescript
-<ToggleGroup 
-  type="single" 
-  value={eggDestination} 
-  onValueChange={(v) => v && setEggDestination(v as EggDestination)}
-  className="w-full"
->
-  <ToggleGroupItem value="sale" className="flex-1 gap-2">
-    <ShoppingCart className="h-4 w-4" />
-    For Sale
-  </ToggleGroupItem>
-  <ToggleGroupItem value="incubation" className="flex-1 gap-2">
-    <FlameKindling className="h-4 w-4" />
-    For Hatching
-  </ToggleGroupItem>
-  <ToggleGroupItem value="farm_consumption" className="flex-1 gap-2">
-    <Home className="h-4 w-4" />
-    For Home
-  </ToggleGroupItem>
-</ToggleGroup>
-```
-
----
-
-### Database Considerations
-
-The eggs table already has a `status` field that can hold `'farm_consumption'`. No migration needed - just need to write that value when appropriate.
-
-The current status values observed in the codebase:
-- `'in_carton'` - freshly collected, in storage
-- `'in_incubator'` - moved to incubation batch
-- `'sold'` - sold to customer
-- `'farm_consumption'` - set aside for household use (NEW in UI)
-- `'discarded'` - thrown away (cracked, expired, etc.)
-
----
-
-### Voice Command Support
-
-Update `useEggVoiceCommands.tsx` to parse destination commands:
-
-```typescript
-// "three brown for home"
-// "two white for hatching"
-// "one blue for sale"
-
-const DESTINATION_PATTERNS: Record<string, EggDestination> = {
-  'for home': 'farm_consumption',
-  'for us': 'farm_consumption',
-  'personal': 'farm_consumption',
-  'keep': 'farm_consumption',
-  'for hatching': 'incubation',
-  'for incubation': 'incubation',
-  'to hatch': 'incubation',
-  'for sale': 'sale',
-  'to sell': 'sale',
+const collectEgg = async (color: string) => {
+  // ... validation and guessed source logic ...
+  
+  // CREATE STAGED EGG (NOT saved to DB yet)
+  const stagedEgg: StagedEgg = {
+    id: crypto.randomUUID(), // temporary ID
+    shell_color: color,
+    egg_size: eggSize,
+    weight_g: weightG ? parseFloat(weightG) : null,
+    destination: eggDestination,
+    nesting_box_id: selectedBox?.id || null,
+    bird_id: finalBirdId,
+    guessed_farm_breed_id: guessedFarmBreedId,
+    guessed_bird_id: guessedBirdId,
+  };
+  
+  setStagedEggs(prev => [...prev, stagedEgg]);
+  
+  // Animation and streak logic stay the same
 };
 ```
 
----
+#### 3. Add Confirmation Step Before Save
 
-### UI Preview
-
-**Before (current):**
-```
-┌──────────────────────────────────────────┐
-│ 🔥 Mark for Incubation         [ OFF ]   │
-│    Eggs will be available for sale       │
-└──────────────────────────────────────────┘
-```
-
-**After (proposed):**
-```
-┌──────────────────────────────────────────┐
-│ Egg Destination                          │
-│                                          │
-│ ┌────────┐ ┌────────────┐ ┌──────────┐   │
-│ │🏪 Sale │ │🔥 Hatching │ │🏠 Home  │   │
-│ │(active)│ │            │ │          │   │
-│ └────────┘ └────────────┘ └──────────┘   │
-│                                          │
-│ These eggs will be available for sale    │
-└──────────────────────────────────────────┘
-```
-
----
-
-### Cartons Page Update
-
-Add a third toggle for "Farm Use" alongside existing Sale and Incubation toggles:
+Add a preview section showing staged eggs with a "Confirm & Add to Carton" button:
 
 ```typescript
-<div className="flex items-center justify-between">
-  <Label htmlFor="is_for_farm_use" className="flex items-center gap-2">
-    <Home className="h-4 w-4" />
-    For Farm/Home Use
-  </Label>
-  <Switch 
-    id="is_for_farm_use" 
-    checked={form.is_for_farm_use} 
-    onCheckedChange={(checked) => setForm({...form, is_for_farm_use: checked})} 
-  />
-</div>
+{/* Staged Eggs Preview */}
+{stagedEggs.length > 0 && (
+  <Card className="shadow-warm border-2 border-amber-400 bg-amber-50 dark:bg-amber-900/20">
+    <CardHeader className="pb-2">
+      <CardTitle className="font-heading text-lg flex items-center justify-between">
+        <span>📋 Ready to Add ({stagedEggs.length})</span>
+        <Button 
+          variant="ghost" 
+          size="sm"
+          onClick={() => setStagedEggs([])}
+        >
+          Clear All
+        </Button>
+      </CardTitle>
+    </CardHeader>
+    <CardContent>
+      <div className="flex flex-wrap gap-2 mb-4">
+        {stagedEggs.map((egg, idx) => (
+          <Badge 
+            key={egg.id}
+            variant="secondary"
+            className="cursor-pointer hover:bg-destructive/20"
+            onClick={() => setStagedEggs(prev => prev.filter(e => e.id !== egg.id))}
+          >
+            <EggIcon color={egg.shell_color} size="sm" />
+            <span className="ml-1">{egg.shell_color}</span>
+            <X className="h-3 w-3 ml-1" />
+          </Badge>
+        ))}
+      </div>
+      <Button 
+        onClick={confirmAndSaveEggs}
+        className="w-full bg-amber-500 hover:bg-amber-600 text-white"
+      >
+        <CheckCircle2 className="h-4 w-4 mr-2" />
+        Confirm & Add to Carton
+      </Button>
+    </CardContent>
+  </Card>
+)}
 ```
 
-Note: The cartons table may need a new `is_for_farm_use` boolean column added via migration, OR we could use the egg-level status instead of carton-level flags.
+#### 4. Implement `confirmAndSaveEggs` Function
+
+Bulk insert staged eggs to database:
+
+```typescript
+const confirmAndSaveEggs = async () => {
+  if (!currentFarm || !user || !activeCarton || stagedEggs.length === 0) return;
+  
+  const today = new Date().toISOString().split('T')[0];
+  let currentSlot = eggs.filter(e => e.carton_id === activeCarton.id).length + 1;
+  
+  // Prepare all eggs for bulk insert
+  const eggsToInsert = stagedEggs.map((staged, idx) => ({
+    farm_id: currentFarm.id,
+    nesting_box_id: staged.nesting_box_id,
+    carton_id: activeCarton.id,
+    shell_color: staged.shell_color,
+    egg_size: staged.egg_size,
+    weight_g: staged.weight_g,
+    laid_date: today,
+    status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+    bird_id: staged.bird_id,
+    is_for_incubation: staged.destination === 'incubation',
+    guessed_farm_breed_id: staged.guessed_farm_breed_id,
+    guessed_bird_id: staged.guessed_bird_id,
+    carton_slot_number: currentSlot + idx,
+  }));
+  
+  const { data: newEggs, error } = await supabase
+    .from('eggs')
+    .insert(eggsToInsert)
+    .select();
+  
+  if (error) {
+    toast({ variant: 'destructive', title: 'Error saving eggs', description: error.message });
+    return;
+  }
+  
+  // Update local state
+  setEggs(prev => [...prev, ...newEggs]);
+  setSessionEggs(prev => [...prev, ...newEggs]);
+  setStagedEggs([]); // Clear staging area
+  
+  toast({ 
+    title: `${newEggs.length} eggs added!`, 
+    description: `Added to ${activeCarton.carton_number}` 
+  });
+  
+  // Check if carton is full
+  const newCartonCount = eggs.filter(e => e.carton_id === activeCarton.id).length + newEggs.length;
+  if (newCartonCount >= activeCarton.capacity_eggs) {
+    // ... handle full carton ...
+  }
+};
+```
+
+#### 5. Fix Voice "Cut Off" Issue
+
+The VAD strategy works well for quick commands but can interrupt longer sentences. Solutions:
+
+**Option A: Accumulate transcripts before processing** (Recommended)
+
+Instead of processing each committed transcript immediately, accumulate them with a debounce:
+
+```typescript
+const transcriptBufferRef = useRef<string[]>([]);
+const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+const handleVoiceTranscript = useCallback((text: string) => {
+  // Add to buffer
+  transcriptBufferRef.current.push(text);
+  
+  // Clear existing timeout
+  if (processTimeoutRef.current) {
+    clearTimeout(processTimeoutRef.current);
+  }
+  
+  // Process after 1.5 seconds of silence
+  processTimeoutRef.current = setTimeout(() => {
+    const fullTranscript = transcriptBufferRef.current.join(' ');
+    transcriptBufferRef.current = [];
+    
+    const commands = parseTranscript(fullTranscript);
+    if (commands.length > 0) {
+      for (const cmd of commands) {
+        if (cmd.action === 'collect' && cmd.color) {
+          for (let i = 0; i < cmd.count; i++) {
+            collectEggRef.current?.(cmd.color);
+          }
+        }
+      }
+      toast({
+        title: `Voice: ${commands.reduce((sum, c) => sum + c.count, 0)} egg(s) staged`,
+        description: 'Tap "Confirm" to add to carton',
+      });
+    }
+  }, 1500);
+}, [parseTranscript, toast]);
+```
+
+**Option B: Add "Process" voice command**
+
+Allow user to say "done" or "that's all" to trigger processing:
+
+```typescript
+// In parseTranscript, check for trigger phrases
+if (text.toLowerCase().includes('done') || 
+    text.toLowerCase().includes("that's all") ||
+    text.toLowerCase().includes('confirm')) {
+  // Process accumulated transcript
+}
+```
 
 ---
 
-### Summary
+### Files to Modify
 
-| Priority | Change | Effort |
-|----------|--------|--------|
-| 1 | Add 3-way destination selector to `EggCollectionMode.tsx` | Medium |
-| 2 | Set `status: 'farm_consumption'` for home eggs | Low |
-| 3 | Same UI changes to `EggCollectionDialog.tsx` | Low |
-| 4 | Add voice command parsing for destinations | Low |
-| 5 | Add "Farm Use" badge/toggle to Cartons page | Low |
+| File | Changes |
+|------|---------|
+| `EggCollectionMode.tsx` | Add staged eggs state, preview UI, confirmation button, debounced voice processing |
+| `EggCollectionDialog.tsx` | Apply same staging pattern for consistency |
+
+---
+
+### Data Flow Diagram
+
+```text
+USER ACTION                    CURRENT FLOW              NEW FLOW
+─────────────────────────────────────────────────────────────────────
+Tap color button          →   Insert to DB immediately   Stage locally
+                                                          ↓
+Voice: "3 brown"          →   Insert 3 to DB immediately Stage 3 locally
+                                                          ↓
+Tap "Confirm & Add"       →   N/A                       Bulk insert to DB
+                                                          ↓
+Tap "Complete Duty"       →   Update duty status        Update duty status
+```
+
+---
+
+### Summary of Changes
+
+| Issue | Solution |
+|-------|----------|
+| Voice data not input correctly | Eggs are staged but parsing works - fix is staging flow |
+| Getting cut off while talking | Add 1.5s debounce buffer to accumulate transcripts |
+| No confirmation before adding | Add staging area with "Confirm & Add to Carton" button |
+| Data saved before Complete | Eggs only inserted to DB after confirmation step |
+
+This approach gives farmers full control: collect via tap or voice, review what they've staged, confirm to add to carton, then complete the duty when done.
 
