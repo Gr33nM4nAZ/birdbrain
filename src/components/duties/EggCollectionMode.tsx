@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { useLocationBreedColors, getGuessedSource } from '@/hooks/useLocationBreedColors';
 import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
-import { useEggVoiceCommands } from '@/hooks/useEggVoiceCommands';
+import { useEggVoiceCommands, EggDestination } from '@/hooks/useEggVoiceCommands';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,13 +14,12 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { 
   ArrowLeft, Trophy, CheckCircle2, Egg, Plus, Package,
   Sparkles, MessageSquare, X, ChevronDown, Bird, FlameKindling,
-  Mic, MicOff, Loader2, ShoppingCart, Home
+  Mic, MicOff, Loader2, ShoppingCart, Home, Trash2
 } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Link } from 'react-router-dom';
@@ -96,6 +95,19 @@ interface LayerBird {
   };
 }
 
+// Staged egg (not yet saved to DB)
+interface StagedEgg {
+  id: string;
+  shell_color: string;
+  egg_size: string;
+  weight_g: number | null;
+  destination: EggDestination;
+  nesting_box_id: string | null;
+  bird_id: string | null;
+  guessed_farm_breed_id: string | null;
+  guessed_bird_id: string | null;
+}
+
 // Fallback colors when no location-specific birds are found
 const FALLBACK_COLORS = ['Brown', 'White', 'Cream', 'Blue', 'Green', 'Olive'];
 const ALL_COLORS = ['White', 'Cream', 'Brown', 'Light Brown', 'Dark Brown', 'Blue', 'Blue-Green', 'Green', 'Olive', 'Pink-Tinted', 'Speckled'];
@@ -126,13 +138,16 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const [streak, setStreak] = useState(0);
   const [lastCollectTime, setLastCollectTime] = useState<number | null>(null);
   
+  // STAGED EGGS - local collection before confirmation
+  const [stagedEggs, setStagedEggs] = useState<StagedEgg[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  
   // Advanced mode state
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [layerBirds, setLayerBirds] = useState<LayerBird[]>([]);
   const [selectedBird, setSelectedBird] = useState<LayerBird | null>(null);
   
   // Egg destination: 'sale' | 'incubation' | 'farm_consumption'
-  type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
   const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
   
   // Derive incubation flag from destination
@@ -152,28 +167,45 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Voice commands hook
   const { parseTranscript } = useEggVoiceCommands(quickColors);
 
-  // Voice input with ElevenLabs - collectEgg is defined below so we use a ref pattern
+  // Voice transcript buffer for debounced processing
+  const transcriptBufferRef = useRef<string[]>([]);
+  const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Voice input handler with debounce - accumulates transcripts before processing
   const handleVoiceTranscript = useCallback((text: string) => {
-    const commands = parseTranscript(text);
-    if (commands.length > 0) {
-      // Process each command
-      let totalCollected = 0;
-      for (const cmd of commands) {
-        if (cmd.action === 'collect' && cmd.color) {
-          // Collect eggs based on count
-          for (let i = 0; i < cmd.count; i++) {
-            collectEggRef.current?.(cmd.color);
-            totalCollected++;
+    // Add to buffer
+    transcriptBufferRef.current.push(text);
+    
+    // Clear existing timeout
+    if (processTimeoutRef.current) {
+      clearTimeout(processTimeoutRef.current);
+    }
+    
+    // Process after 1.5 seconds of silence
+    processTimeoutRef.current = setTimeout(() => {
+      const fullTranscript = transcriptBufferRef.current.join(' ');
+      transcriptBufferRef.current = [];
+      
+      const commands = parseTranscript(fullTranscript);
+      if (commands.length > 0) {
+        let totalCollected = 0;
+        for (const cmd of commands) {
+          if (cmd.action === 'collect' && cmd.color) {
+            // Stage eggs based on count (with optional destination from voice)
+            for (let i = 0; i < cmd.count; i++) {
+              stageEggRef.current?.(cmd.color, cmd.destination);
+              totalCollected++;
+            }
           }
         }
+        if (totalCollected > 0) {
+          toast({
+            title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged`,
+            description: 'Tap "Confirm & Add" to save to carton',
+          });
+        }
       }
-      if (totalCollected > 0) {
-        toast({
-          title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} added`,
-          description: commands.map(c => `${c.count} ${c.color}`).join(', '),
-        });
-      }
-    }
+    }, 1500);
   }, [parseTranscript, toast]);
 
   const {
@@ -187,8 +219,17 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     onError: (error) => toast({ variant: 'destructive', title: 'Voice Error', description: error }),
   });
 
-  // Ref to allow collectEgg to be called from voice handler
-  const collectEggRef = React.useRef<((color: string) => Promise<void>) | null>(null);
+  // Ref to allow stageEgg to be called from voice handler
+  const stageEggRef = useRef<((color: string, voiceDestination?: EggDestination) => void) | null>(null);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (processTimeoutRef.current) {
+        clearTimeout(processTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Fetch nesting boxes, cartons, today's eggs, and layer birds
   const fetchData = useCallback(async () => {
@@ -292,7 +333,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     toast({ title: `Created ${newNumber}` });
   };
 
-  // Remove egg from carton (tap to remove)
+  // Remove egg from carton (tap to remove) - for already-saved eggs
   const removeEgg = async (eggId: string) => {
     const egg = eggs.find(e => e.id === eggId);
     if (!egg) return;
@@ -327,16 +368,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     return null;
   };
 
-  // Quick collect egg with animation and GUESSED SOURCE LOGIC
-  const collectEgg = async (color: string) => {
-    if (!currentFarm || !user || !activeCarton) {
-      if (!activeCarton) {
-        toast({ variant: 'destructive', title: 'No carton selected', description: 'Create or select a carton first' });
-      }
+  // STAGE egg locally (NOT saved to DB yet)
+  const stageEgg = (color: string, voiceDestination?: EggDestination) => {
+    if (!activeCarton) {
+      toast({ variant: 'destructive', title: 'No carton selected', description: 'Create or select a carton first' });
       return;
     }
 
-    // Streak logic - if collected within 5 seconds, increase streak
+    // Streak logic - if staged within 5 seconds, increase streak
     const now = Date.now();
     if (lastCollectTime && now - lastCollectTime < 5000) {
       setStreak(s => Math.min(s + 1, 10));
@@ -350,86 +389,134 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     setTimeout(() => setAnimatingEgg(null), 500);
 
     // === GUESSED SOURCE LOGIC ===
-    // If user manually selected a bird, use that. Otherwise, use the guessed source.
     let finalBirdId: string | null = selectedBird?.id || null;
     let guessedFarmBreedId: string | null = null;
     let guessedBirdId: string | null = null;
 
     if (!selectedBird && dynamicColors.length > 0) {
-      // Auto-guess based on color and location
       const guessed = getGuessedSource(colorBreedMap, color);
       guessedFarmBreedId = guessed.guessedFarmBreedId;
       guessedBirdId = guessed.guessedBirdId;
       
-      // If we have high confidence (single bird), use it as the actual bird_id
       if (guessedBirdId) {
         finalBirdId = guessedBirdId;
       }
     }
 
-    // Get current carton slot number
-    const currentSlotNumber = eggs.filter(e => e.carton_id === activeCarton.id).length + 1;
+    // Use voice destination if provided, otherwise use UI selection
+    const finalDestination = voiceDestination || eggDestination;
 
-    // Create collection log
-    const { data: collectionLog } = await supabase
-      .from('egg_collection_logs')
-      .insert({
-        farm_id: currentFarm.id,
-        collected_by_user_id: user.id,
-        total_eggs_collected: 1,
-        related_housing_id: selectedBox?.housing_id || null,
-        related_nesting_box_id: selectedBox?.id || null,
-        related_duty_instance_id: duty.id,
-      })
-      .select()
-      .single();
+    // Create staged egg (NOT saved to DB)
+    const stagedEgg: StagedEgg = {
+      id: crypto.randomUUID(),
+      shell_color: color,
+      egg_size: eggSize,
+      weight_g: weightG ? parseFloat(weightG) : null,
+      destination: finalDestination,
+      nesting_box_id: selectedBox?.id || null,
+      bird_id: finalBirdId,
+      guessed_farm_breed_id: guessedFarmBreedId,
+      guessed_bird_id: guessedBirdId,
+    };
 
-    // Insert egg with guessed source columns
-    const { data: newEgg, error } = await supabase
-      .from('eggs')
-      .insert({
-        farm_id: currentFarm.id,
-        nesting_box_id: selectedBox?.id || null,
-        carton_id: activeCarton.id,
-        shell_color: color,
-        egg_size: eggSize,
-        weight_g: weightG ? parseFloat(weightG) : null,
-        laid_date: new Date().toISOString().split('T')[0],
-        status: eggDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
-        collection_log_id: collectionLog?.id || null,
-        bird_id: finalBirdId,
-        is_for_incubation: markForIncubation,
-        guessed_farm_breed_id: guessedFarmBreedId,
-        guessed_bird_id: guessedBirdId,
-        carton_slot_number: currentSlotNumber,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-      return;
-    }
-
-    // Update local state
-    setEggs(prev => [...prev, newEgg]);
-    setSessionEggs(prev => [...prev, newEgg]);
-
-    // Check if carton is full
-    const cartonEggCount = eggs.filter(e => e.carton_id === activeCarton.id).length + 1;
-    if (cartonEggCount >= activeCarton.capacity_eggs) {
-      await supabase
-        .from('cartons')
-        .update({ status: 'full' })
-        .eq('id', activeCarton.id);
-      
-      await createCarton();
-      toast({ title: 'Carton full!', description: 'Started new carton' });
-    }
+    setStagedEggs(prev => [...prev, stagedEgg]);
   };
 
   // Assign ref for voice handler
-  collectEggRef.current = collectEgg;
+  stageEggRef.current = stageEgg;
+
+  // Remove a staged egg (before confirmation)
+  const removeStagedEgg = (stagedId: string) => {
+    setStagedEggs(prev => prev.filter(e => e.id !== stagedId));
+  };
+
+  // Clear all staged eggs
+  const clearStagedEggs = () => {
+    setStagedEggs([]);
+  };
+
+  // CONFIRM AND SAVE staged eggs to database
+  const confirmAndSaveEggs = async () => {
+    if (!currentFarm || !user || !activeCarton || stagedEggs.length === 0) return;
+
+    setIsSaving(true);
+    const today = new Date().toISOString().split('T')[0];
+    
+    // Calculate starting slot number
+    const currentCartonEggCount = eggs.filter(e => e.carton_id === activeCarton.id).length;
+    let currentSlot = currentCartonEggCount + 1;
+
+    try {
+      // Create collection log for this batch
+      const { data: collectionLog } = await supabase
+        .from('egg_collection_logs')
+        .insert({
+          farm_id: currentFarm.id,
+          collected_by_user_id: user.id,
+          total_eggs_collected: stagedEggs.length,
+          related_housing_id: selectedBox?.housing_id || null,
+          related_nesting_box_id: selectedBox?.id || null,
+          related_duty_instance_id: duty.id,
+        })
+        .select()
+        .single();
+
+      // Prepare all eggs for bulk insert
+      const eggsToInsert = stagedEggs.map((staged, idx) => ({
+        farm_id: currentFarm.id,
+        nesting_box_id: staged.nesting_box_id,
+        carton_id: activeCarton.id,
+        shell_color: staged.shell_color,
+        egg_size: staged.egg_size,
+        weight_g: staged.weight_g,
+        laid_date: today,
+        status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+        bird_id: staged.bird_id,
+        is_for_incubation: staged.destination === 'incubation',
+        guessed_farm_breed_id: staged.guessed_farm_breed_id,
+        guessed_bird_id: staged.guessed_bird_id,
+        carton_slot_number: currentSlot + idx,
+        collection_log_id: collectionLog?.id || null,
+      }));
+
+      const { data: newEggs, error } = await supabase
+        .from('eggs')
+        .insert(eggsToInsert)
+        .select();
+
+      if (error) {
+        toast({ variant: 'destructive', title: 'Error saving eggs', description: error.message });
+        return;
+      }
+
+      // Update local state
+      setEggs(prev => [...prev, ...newEggs]);
+      setSessionEggs(prev => [...prev, ...newEggs]);
+      setStagedEggs([]); // Clear staging area
+
+      toast({
+        title: `${newEggs.length} eggs added!`,
+        description: `Added to ${activeCarton.carton_number}`,
+      });
+
+      // Check if carton is full
+      const newCartonCount = currentCartonEggCount + newEggs.length;
+      if (newCartonCount >= activeCarton.capacity_eggs) {
+        await supabase
+          .from('cartons')
+          .update({ status: 'full' })
+          .eq('id', activeCarton.id);
+
+        await createCarton();
+        toast({ title: 'Carton full!', description: 'Started new carton' });
+      }
+    } catch (err) {
+      console.error('Error saving eggs:', err);
+      toast({ variant: 'destructive', title: 'Error', description: 'Failed to save eggs' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   // Handle destination change and update active carton incubation flag
   const handleDestinationChange = async (value: string) => {
@@ -451,6 +538,12 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Complete the duty
   const handleComplete = async () => {
     if (!user) return;
+
+    // Warn if there are unsaved staged eggs
+    if (stagedEggs.length > 0) {
+      const confirmed = window.confirm(`You have ${stagedEggs.length} staged egg(s) not yet saved. Complete anyway? (They will be discarded)`);
+      if (!confirmed) return;
+    }
 
     const bonusPoints = Math.min(Math.floor(sessionEggs.length / 5), 5);
     const totalPoints = points + bonusPoints;
@@ -513,6 +606,15 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     return breedName || 'Unknown Bird';
   };
 
+  // Get color counts for staged eggs
+  const getStagedColorStats = () => {
+    const stats: Record<string, number> = {};
+    stagedEggs.forEach(egg => {
+      stats[egg.shell_color] = (stats[egg.shell_color] || 0) + 1;
+    });
+    return Object.entries(stats).map(([color, count]) => ({ color, count }));
+  };
+
   return (
     <AppLayout>
       <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-24">
@@ -541,7 +643,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   {name}
                 </h1>
                 <p className="text-muted-foreground mt-1">
-                  Tap a color to collect • {todayTotal} eggs today
+                  Tap a color to stage • {todayTotal} eggs today
                 </p>
               </div>
               <Badge className="bg-farm-gold text-white text-lg px-3 py-1">
@@ -554,7 +656,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             <div className="mt-4 flex items-center gap-4 text-sm">
               <div className="flex items-center gap-2 bg-primary/10 rounded-full px-3 py-1">
                 <Sparkles className="h-4 w-4 text-primary" />
-                <span className="font-medium">{sessionEggs.length} this session</span>
+                <span className="font-medium">{sessionEggs.length} saved this session</span>
               </div>
               {streak > 1 && (
                 <div className="flex items-center gap-1 bg-farm-gold/20 text-farm-gold rounded-full px-3 py-1 animate-pulse">
@@ -565,6 +667,78 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             </div>
           </CardContent>
         </Card>
+
+        {/* STAGED EGGS PREVIEW - Confirmation before saving */}
+        {stagedEggs.length > 0 && (
+          <Card className="shadow-warm border-2 border-amber-400 bg-amber-50 dark:bg-amber-900/20">
+            <CardHeader className="pb-2">
+              <CardTitle className="font-heading text-lg flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  📋 Ready to Add ({stagedEggs.length})
+                </span>
+                <Button 
+                  variant="ghost" 
+                  size="sm"
+                  onClick={clearStagedEggs}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4 mr-1" />
+                  Clear
+                </Button>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {/* Color summary */}
+              <div className="flex flex-wrap gap-2">
+                {getStagedColorStats().map(({ color, count }) => (
+                  <Badge 
+                    key={color}
+                    variant="secondary"
+                    className="flex items-center gap-1"
+                  >
+                    <EggIcon color={color} size="sm" />
+                    <span>{count} {color}</span>
+                  </Badge>
+                ))}
+              </div>
+              
+              {/* Individual eggs - tap to remove */}
+              <div className="flex flex-wrap gap-2">
+                {stagedEggs.map((egg) => (
+                  <button
+                    key={egg.id}
+                    onClick={() => removeStagedEgg(egg.id)}
+                    className="flex items-center gap-1 px-2 py-1 bg-background rounded-full text-xs border hover:bg-destructive/10 hover:border-destructive/30 transition-colors group"
+                    title="Tap to remove"
+                  >
+                    <EggIcon color={egg.shell_color} size="sm" />
+                    <span>{egg.shell_color}</span>
+                    {egg.destination !== 'sale' && (
+                      <span className="text-muted-foreground">
+                        ({egg.destination === 'incubation' ? '🔥' : '🏠'})
+                      </span>
+                    )}
+                    <X className="h-3 w-3 text-muted-foreground group-hover:text-destructive" />
+                  </button>
+                ))}
+              </div>
+
+              {/* Confirm button */}
+              <Button 
+                onClick={confirmAndSaveEggs}
+                disabled={isSaving}
+                className="w-full bg-amber-500 hover:bg-amber-600 text-white"
+              >
+                {isSaving ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                )}
+                Confirm & Add to Carton
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Egg Destination Selector - 3-way toggle */}
         <Card className={cn(
@@ -749,7 +923,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="font-heading text-lg">
-                Tap to Collect! 🥚
+                Tap to Stage! 🥚
               </CardTitle>
               {/* Voice Input Button - Prominent */}
               <Button
@@ -794,7 +968,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                     "h-16 flex flex-col items-center justify-center gap-1 transition-all hover:scale-105 active:scale-95",
                     animatingEgg === color && "animate-pulse ring-2 ring-primary"
                   )}
-                  onClick={() => collectEgg(color)}
+                  onClick={() => stageEgg(color)}
                   disabled={!activeCarton}
                 >
                   <EggIcon color={color} size="lg" />
@@ -815,7 +989,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             {/* Voice hint */}
             {!isListening && (
               <p className="text-xs text-center text-muted-foreground mt-2">
-                Say "three brown, two white" to collect eggs by voice
+                Say "three brown, two white for home" to stage eggs by voice
               </p>
             )}
           </CardContent>
@@ -937,6 +1111,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             >
               <CheckCircle2 className="h-6 w-6 mr-2" />
               Complete • {sessionEggs.length} eggs collected
+              {stagedEggs.length > 0 && (
+                <span className="ml-2 text-sm opacity-80">
+                  ({stagedEggs.length} staged)
+                </span>
+              )}
             </Button>
           </div>
         </div>
