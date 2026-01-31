@@ -652,19 +652,49 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </Badge>
             </div>
 
-            {/* Session stats */}
-            <div className="mt-4 flex items-center gap-4 text-sm">
-              <div className="flex items-center gap-2 bg-primary/10 rounded-full px-3 py-1">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span className="font-medium">{sessionEggs.length} saved this session</span>
-              </div>
-              {streak > 1 && (
-                <div className="flex items-center gap-1 bg-farm-gold/20 text-farm-gold rounded-full px-3 py-1 animate-pulse">
-                  <span className="font-bold">{streak}x</span>
-                  <span>streak!</span>
+            {/* Session stats + Voice Mic Button (Top) */}
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-2 bg-primary/10 rounded-full px-3 py-1">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  <span className="font-medium text-sm">{sessionEggs.length} saved</span>
                 </div>
-              )}
+                {streak > 1 && (
+                  <div className="flex items-center gap-1 bg-farm-gold/20 text-farm-gold rounded-full px-3 py-1 animate-pulse">
+                    <span className="font-bold">{streak}x</span>
+                    <span>streak!</span>
+                  </div>
+                )}
+              </div>
+              
+              {/* Voice Mic Button - Top Position */}
+              <Button
+                variant={isListening ? "destructive" : "default"}
+                size="sm"
+                className={cn(
+                  "gap-2 transition-all min-w-[100px]",
+                  isListening && "animate-pulse"
+                )}
+                onClick={isListening ? stopListening : startListening}
+                disabled={isConnecting}
+              >
+                {isConnecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isListening ? (
+                  <MicOff className="h-4 w-4" />
+                ) : (
+                  <Mic className="h-4 w-4" />
+                )}
+                {isConnecting ? 'Connecting...' : isListening ? 'Listening' : 'Voice'}
+              </Button>
             </div>
+            
+            {/* Partial transcript display - visible at top when speaking */}
+            {partialTranscript && (
+              <div className="mt-3 p-2 bg-primary/10 rounded-md text-sm animate-pulse">
+                🎤 {partialTranscript}...
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -925,7 +955,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               <CardTitle className="font-heading text-lg">
                 Tap to Stage! 🥚
               </CardTitle>
-              {/* Voice Input Button - Prominent */}
+              {/* Voice Input Button - Second Position (Bottom) */}
               <Button
                 variant={isListening ? "destructive" : "outline"}
                 size="sm"
@@ -950,12 +980,6 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               <p className="text-xs text-muted-foreground">
                 Colors from birds in this location
               </p>
-            )}
-            {/* Partial transcript display */}
-            {partialTranscript && (
-              <div className="mt-2 p-2 bg-primary/10 rounded-md text-sm animate-pulse">
-                🎤 {partialTranscript}...
-              </div>
             )}
           </CardHeader>
           <CardContent>
@@ -995,15 +1019,16 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           </CardContent>
         </Card>
 
-        {/* Advanced Mode - Bird Selection */}
+        {/* Egg Sizes (Optional) - For tracking size/weight per egg */}
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <Card className="shadow-warm">
             <CollapsibleTrigger asChild>
               <CardHeader className="pb-2 cursor-pointer hover:bg-muted/50 transition-colors">
                 <CardTitle className="font-heading text-lg flex items-center justify-between">
                   <span className="flex items-center gap-2">
-                    <Bird className="h-5 w-5" />
-                    Advanced Options
+                    <Egg className="h-5 w-5" />
+                    Egg Sizes
+                    <Badge variant="outline" className="text-xs font-normal">Optional</Badge>
                   </span>
                   <ChevronDown className={cn(
                     "h-4 w-4 transition-transform",
@@ -1014,36 +1039,49 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             </CollapsibleTrigger>
             <CollapsibleContent>
               <CardContent className="space-y-4">
-                {/* Egg Size */}
+                <p className="text-sm text-muted-foreground">
+                  Track egg sizes to monitor feed schedule effectiveness. All staged eggs will use this size.
+                </p>
+                
+                {/* Egg Size - Quick Toggle Buttons */}
                 <div className="space-y-2">
-                  <Label>Egg Size</Label>
-                  <Select value={eggSize} onValueChange={setEggSize}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'].map(size => (
-                        <SelectItem key={size} value={size}>{size}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label>Default Size for New Eggs</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'].map(size => (
+                      <Button
+                        key={size}
+                        variant={eggSize === size ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setEggSize(size)}
+                      >
+                        {size}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Weight (optional) */}
                 <div className="space-y-2">
-                  <Label>Weight (grams)</Label>
+                  <Label>Egg Weight (grams) - Optional</Label>
                   <Input 
                     type="number" 
                     value={weightG} 
                     onChange={(e) => setWeightG(e.target.value)}
-                    placeholder="Optional"
+                    placeholder="e.g., 62"
+                    className="max-w-[150px]"
                   />
+                  <p className="text-xs text-muted-foreground">
+                    Useful for tracking feed optimization results
+                  </p>
                 </div>
 
                 {/* Bird Selector */}
                 {layerBirds.length > 0 && (
-                  <div className="space-y-2">
-                    <Label>Override: Assign to Specific Bird</Label>
+                  <div className="space-y-2 pt-2 border-t">
+                    <Label className="flex items-center gap-2">
+                      <Bird className="h-4 w-4" />
+                      Override: Assign to Specific Bird
+                    </Label>
                     <Select
                       value={selectedBird?.id || ''}
                       onValueChange={(value) => {
