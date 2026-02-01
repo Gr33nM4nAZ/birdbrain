@@ -1,278 +1,186 @@
 
 
-## Plan: Fix Voice Input Issues and Add Confirmation Before Saving Eggs
+## Plan: Enable Per-Color Destinations in Voice Commands + Perplexity Integration
 
-### Problems Identified
+### Current Situation
 
-Based on code analysis and user feedback:
-
-1. **Voice data not being input correctly**: The `collectEgg` function is called via `collectEggRef.current?.(cmd.color)` but eggs are immediately saved to the database on each call. The voice parsing is working (transcript is captured), but the data flow is immediate-insert rather than staged.
-
-2. **Getting cut off while talking**: The ElevenLabs `CommitStrategy.VAD` (Voice Activity Detection) auto-commits transcripts when it detects silence. This is designed behavior, but it can feel like being "cut off" during natural pauses. Each silence triggers `onCommittedTranscript`, which immediately processes and inserts eggs.
-
-3. **No confirmation before eggs are added**: Currently, tapping a color button or speaking immediately inserts eggs into the database. There's no review step.
-
-4. **Data saved before "Complete Duty" is clicked**: Eggs are inserted into the `eggs` table immediately upon collection. The "Complete Duty" button only updates the `duty_instances` status - it doesn't control when egg data is persisted.
-
----
-
-### Solution Architecture: Staged Collection with Preview
-
-Implement a **two-phase collection flow**:
-
-| Phase | Current Behavior | New Behavior |
-|-------|------------------|--------------|
-| **1. Staging** | Egg immediately saved to DB | Egg added to local preview list |
-| **2. Confirmation** | N/A | User reviews and confirms before DB save |
-| **3. Complete** | Only duty status updated | Eggs bulk-inserted, then duty completed |
-
----
-
-### Technical Implementation
-
-#### 1. Add Staged Eggs State
-
-Replace immediate database inserts with local staging:
+Your forms **already support** different destinations per egg! The `StagedEgg` interface has:
 
 ```typescript
-// New state for staged eggs (not yet saved to DB)
 interface StagedEgg {
-  id: string; // temporary UUID
-  shell_color: string;
-  egg_size: string;
-  weight_g: number | null;
-  destination: EggDestination;
-  nesting_box_id: string | null;
-  bird_id: string | null;
-  guessed_farm_breed_id: string | null;
-  guessed_bird_id: string | null;
+  destination: EggDestination; // Each staged egg has its own destination
+  // ...
 }
-
-const [stagedEggs, setStagedEggs] = useState<StagedEgg[]>([]);
 ```
 
-#### 2. Modify `collectEgg` Function
+The issue is that the **voice parser applies ONE destination to the entire transcript**. When you say "three brown for sale, one blue for hatching", all four eggs get the same destination.
 
-Instead of inserting to database, add to staged list:
+---
 
-```typescript
-const collectEgg = async (color: string) => {
-  // ... validation and guessed source logic ...
-  
-  // CREATE STAGED EGG (NOT saved to DB yet)
-  const stagedEgg: StagedEgg = {
-    id: crypto.randomUUID(), // temporary ID
-    shell_color: color,
-    egg_size: eggSize,
-    weight_g: weightG ? parseFloat(weightG) : null,
-    destination: eggDestination,
-    nesting_box_id: selectedBox?.id || null,
-    bird_id: finalBirdId,
-    guessed_farm_breed_id: guessedFarmBreedId,
-    guessed_bird_id: guessedBirdId,
-  };
-  
-  setStagedEggs(prev => [...prev, stagedEgg]);
-  
-  // Animation and streak logic stay the same
-};
-```
+### Option 1: Fix Pattern-Based Parser (Quick Win)
 
-#### 3. Add Confirmation Step Before Save
+Change the parser to detect destinations **per segment** instead of globally:
 
-Add a preview section showing staged eggs with a "Confirm & Add to Carton" button:
+| Input | Current Output | Fixed Output |
+|-------|---------------|--------------|
+| "3 brown for sale, 1 blue for hatching" | 4 eggs, all "sale" | 3 brown (sale), 1 blue (incubation) |
+| "two white for home, three olive for sale" | 5 eggs, all "farm_consumption" | 2 white (home), 3 olive (sale) |
+
+**Changes required in `useEggVoiceCommands.tsx`:**
 
 ```typescript
-{/* Staged Eggs Preview */}
-{stagedEggs.length > 0 && (
-  <Card className="shadow-warm border-2 border-amber-400 bg-amber-50 dark:bg-amber-900/20">
-    <CardHeader className="pb-2">
-      <CardTitle className="font-heading text-lg flex items-center justify-between">
-        <span>📋 Ready to Add ({stagedEggs.length})</span>
-        <Button 
-          variant="ghost" 
-          size="sm"
-          onClick={() => setStagedEggs([])}
-        >
-          Clear All
-        </Button>
-      </CardTitle>
-    </CardHeader>
-    <CardContent>
-      <div className="flex flex-wrap gap-2 mb-4">
-        {stagedEggs.map((egg, idx) => (
-          <Badge 
-            key={egg.id}
-            variant="secondary"
-            className="cursor-pointer hover:bg-destructive/20"
-            onClick={() => setStagedEggs(prev => prev.filter(e => e.id !== egg.id))}
-          >
-            <EggIcon color={egg.shell_color} size="sm" />
-            <span className="ml-1">{egg.shell_color}</span>
-            <X className="h-3 w-3 ml-1" />
-          </Badge>
-        ))}
-      </div>
-      <Button 
-        onClick={confirmAndSaveEggs}
-        className="w-full bg-amber-500 hover:bg-amber-600 text-white"
-      >
-        <CheckCircle2 className="h-4 w-4 mr-2" />
-        Confirm & Add to Carton
-      </Button>
-    </CardContent>
-  </Card>
-)}
-```
-
-#### 4. Implement `confirmAndSaveEggs` Function
-
-Bulk insert staged eggs to database:
-
-```typescript
-const confirmAndSaveEggs = async () => {
-  if (!currentFarm || !user || !activeCarton || stagedEggs.length === 0) return;
+// Move destination detection INSIDE the segment loop
+for (const segment of segments) {
+  let segmentDestination: EggDestination | undefined;
   
-  const today = new Date().toISOString().split('T')[0];
-  let currentSlot = eggs.filter(e => e.carton_id === activeCarton.id).length + 1;
-  
-  // Prepare all eggs for bulk insert
-  const eggsToInsert = stagedEggs.map((staged, idx) => ({
-    farm_id: currentFarm.id,
-    nesting_box_id: staged.nesting_box_id,
-    carton_id: activeCarton.id,
-    shell_color: staged.shell_color,
-    egg_size: staged.egg_size,
-    weight_g: staged.weight_g,
-    laid_date: today,
-    status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
-    bird_id: staged.bird_id,
-    is_for_incubation: staged.destination === 'incubation',
-    guessed_farm_breed_id: staged.guessed_farm_breed_id,
-    guessed_bird_id: staged.guessed_bird_id,
-    carton_slot_number: currentSlot + idx,
-  }));
-  
-  const { data: newEggs, error } = await supabase
-    .from('eggs')
-    .insert(eggsToInsert)
-    .select();
-  
-  if (error) {
-    toast({ variant: 'destructive', title: 'Error saving eggs', description: error.message });
-    return;
-  }
-  
-  // Update local state
-  setEggs(prev => [...prev, ...newEggs]);
-  setSessionEggs(prev => [...prev, ...newEggs]);
-  setStagedEggs([]); // Clear staging area
-  
-  toast({ 
-    title: `${newEggs.length} eggs added!`, 
-    description: `Added to ${activeCarton.carton_number}` 
-  });
-  
-  // Check if carton is full
-  const newCartonCount = eggs.filter(e => e.carton_id === activeCarton.id).length + newEggs.length;
-  if (newCartonCount >= activeCarton.capacity_eggs) {
-    // ... handle full carton ...
-  }
-};
-```
-
-#### 5. Fix Voice "Cut Off" Issue
-
-The VAD strategy works well for quick commands but can interrupt longer sentences. Solutions:
-
-**Option A: Accumulate transcripts before processing** (Recommended)
-
-Instead of processing each committed transcript immediately, accumulate them with a debounce:
-
-```typescript
-const transcriptBufferRef = useRef<string[]>([]);
-const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-const handleVoiceTranscript = useCallback((text: string) => {
-  // Add to buffer
-  transcriptBufferRef.current.push(text);
-  
-  // Clear existing timeout
-  if (processTimeoutRef.current) {
-    clearTimeout(processTimeoutRef.current);
-  }
-  
-  // Process after 1.5 seconds of silence
-  processTimeoutRef.current = setTimeout(() => {
-    const fullTranscript = transcriptBufferRef.current.join(' ');
-    transcriptBufferRef.current = [];
-    
-    const commands = parseTranscript(fullTranscript);
-    if (commands.length > 0) {
-      for (const cmd of commands) {
-        if (cmd.action === 'collect' && cmd.color) {
-          for (let i = 0; i < cmd.count; i++) {
-            collectEggRef.current?.(cmd.color);
-          }
-        }
-      }
-      toast({
-        title: `Voice: ${commands.reduce((sum, c) => sum + c.count, 0)} egg(s) staged`,
-        description: 'Tap "Confirm" to add to carton',
-      });
+  // Check THIS segment for destination
+  const segmentLower = segment.toLowerCase();
+  for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
+    if (segmentLower.includes(pattern)) {
+      segmentDestination = dest;
+      break;
     }
-  }, 1500);
-}, [parseTranscript, toast]);
-```
-
-**Option B: Add "Process" voice command**
-
-Allow user to say "done" or "that's all" to trigger processing:
-
-```typescript
-// In parseTranscript, check for trigger phrases
-if (text.toLowerCase().includes('done') || 
-    text.toLowerCase().includes("that's all") ||
-    text.toLowerCase().includes('confirm')) {
-  // Process accumulated transcript
+  }
+  
+  // ... parse count and color ...
+  
+  commands.push({
+    action: 'collect',
+    count,
+    color,
+    destination: segmentDestination, // Per-segment destination
+  });
 }
 ```
 
 ---
 
-### Files to Modify
+### Option 2: Add Perplexity as AI Brain (More Powerful)
 
-| File | Changes |
-|------|---------|
-| `EggCollectionMode.tsx` | Add staged eggs state, preview UI, confirmation button, debounced voice processing |
-| `EggCollectionDialog.tsx` | Apply same staging pattern for consistency |
+Perplexity would understand complex natural language:
 
----
+| Voice Input | Perplexity Understands |
+|-------------|----------------------|
+| "Got three browns and a blue one, put the blue in the incubator" | 3 brown (sale), 1 blue (incubation) |
+| "All the whites are for us, sell the rest" | Whites → home, others → sale |
+| "How many eggs did we collect yesterday?" | Query, not collection |
 
-### Data Flow Diagram
+**Architecture:**
 
 ```text
-USER ACTION                    CURRENT FLOW              NEW FLOW
-─────────────────────────────────────────────────────────────────────
-Tap color button          →   Insert to DB immediately   Stage locally
-                                                          ↓
-Voice: "3 brown"          →   Insert 3 to DB immediately Stage 3 locally
-                                                          ↓
-Tap "Confirm & Add"       →   N/A                       Bulk insert to DB
-                                                          ↓
-Tap "Complete Duty"       →   Update duty status        Update duty status
+Voice → ElevenLabs STT → Perplexity Intent Parser → BirdBrain Actions
+```
+
+**Edge function to parse with Perplexity:**
+
+```typescript
+// supabase/functions/parse-egg-command/index.ts
+const systemPrompt = `You are BirdBrain's egg collection assistant.
+Parse voice commands into structured egg actions.
+
+Return JSON array:
+[{
+  "action": "collect",
+  "count": 3,
+  "color": "Brown",
+  "destination": "sale" | "incubation" | "farm_consumption"
+}]
+
+Available colors: White, Cream, Brown, Blue, Green, Olive, etc.
+Destinations: "sale" (default), "incubation" (hatching), "farm_consumption" (home use)`;
+
+const response = await fetch("https://api.perplexity.ai/chat/completions", {
+  method: "POST",
+  headers: {
+    "Authorization": `Bearer ${PERPLEXITY_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    model: "sonar",
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: transcript }
+    ],
+  }),
+});
 ```
 
 ---
 
-### Summary of Changes
+### Recommendation: Both!
 
-| Issue | Solution |
-|-------|----------|
-| Voice data not input correctly | Eggs are staged but parsing works - fix is staging flow |
-| Getting cut off while talking | Add 1.5s debounce buffer to accumulate transcripts |
-| No confirmation before adding | Add staging area with "Confirm & Add to Carton" button |
-| Data saved before Complete | Eggs only inserted to DB after confirmation step |
+1. **Quick fix now**: Update the parser for per-segment destinations (works offline, fast)
+2. **Add Perplexity later**: For complex commands and farm queries
 
-This approach gives farmers full control: collect via tap or voice, review what they've staged, confirm to add to carton, then complete the duty when done.
+---
+
+### Implementation Summary
+
+| Task | File | Effort |
+|------|------|--------|
+| Fix per-segment destination parsing | `useEggVoiceCommands.tsx` | Low |
+| Connect Perplexity API | New edge function + connector | Medium |
+| Add toggle for AI-powered parsing | `EggCollectionMode.tsx` | Low |
+
+---
+
+### Technical Details
+
+**Updated `parseEggTranscript` function:**
+
+```typescript
+export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
+  const commands: EggCommand[] = [];
+  const text = transcript.toLowerCase().trim();
+  
+  // Clean text but preserve segment structure
+  const cleanedText = text
+    .replace(/eggs?/gi, '')
+    .replace(/and/gi, ',')
+    .trim();
+
+  const segments = cleanedText.split(/[,.]/).filter(s => s.trim());
+
+  for (const segment of segments) {
+    const segmentLower = segment.toLowerCase().trim();
+    
+    // Check destination FOR THIS SEGMENT
+    let segmentDestination: EggDestination | undefined;
+    for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
+      if (segmentLower.includes(pattern)) {
+        segmentDestination = dest;
+        break;
+      }
+    }
+    
+    // Clean destination phrases from segment for color/count parsing
+    let cleanSegment = segmentLower;
+    for (const pattern of Object.keys(DESTINATION_PATTERNS)) {
+      cleanSegment = cleanSegment.replace(pattern, '');
+    }
+    
+    const words = cleanSegment.trim().split(/\s+/);
+    
+    let count = 1;
+    let color: string | null = null;
+    
+    // ... existing number and color parsing ...
+    
+    if (color) {
+      commands.push({
+        action: 'collect',
+        count,
+        color,
+        destination: segmentDestination, // ← Per-segment, not global
+      });
+    }
+  }
+
+  return commands;
+}
+```
+
+This fix means "three brown for sale, one blue for hatching" correctly produces:
+- 3 brown eggs with `destination: 'sale'`
+- 1 blue egg with `destination: 'incubation'`
 
