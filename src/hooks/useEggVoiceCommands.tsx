@@ -73,6 +73,30 @@ const ALL_COLORS = [
 ];
 
 /**
+ * Cleans destination phrases from a segment for color/count parsing
+ */
+function cleanDestinationPhrases(segment: string): string {
+  let cleaned = segment;
+  for (const pattern of Object.keys(DESTINATION_PATTERNS)) {
+    cleaned = cleaned.replace(new RegExp(pattern, 'gi'), '');
+  }
+  return cleaned.trim();
+}
+
+/**
+ * Detects destination from a segment
+ */
+function detectSegmentDestination(segment: string): EggDestination | undefined {
+  const segmentLower = segment.toLowerCase();
+  for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
+    if (segmentLower.includes(pattern)) {
+      return dest;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Parses a voice transcript into egg collection commands
  * Handles phrases like:
  * - "three brown eggs"
@@ -81,21 +105,13 @@ const ALL_COLORS = [
  * - "5 olive"
  * - "three brown for home"
  * - "two white for hatching"
+ * - "three brown for sale, one blue for hatching" (per-segment destinations!)
  */
 export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
   const commands: EggCommand[] = [];
   const text = transcript.toLowerCase().trim();
   
-  // Check for destination pattern in the whole transcript
-  let defaultDestination: EggDestination | undefined;
-  for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
-    if (text.includes(pattern)) {
-      defaultDestination = dest;
-      break;
-    }
-  }
-  
-  // Remove filler words
+  // Remove filler words but preserve segment structure
   const cleanedText = text
     .replace(/eggs?/gi, '')
     .replace(/collected?/gi, '')
@@ -103,28 +119,18 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
     .replace(/found/gi, '')
     .replace(/please/gi, '')
     .replace(/and/gi, ',')
-    // Remove destination phrases after extracting them
-    .replace(/for home/gi, '')
-    .replace(/for us/gi, '')
-    .replace(/for the house/gi, '')
-    .replace(/personal/gi, '')
-    .replace(/keep/gi, '')
-    .replace(/farm use/gi, '')
-    .replace(/home use/gi, '')
-    .replace(/for hatching/gi, '')
-    .replace(/for incubation/gi, '')
-    .replace(/to hatch/gi, '')
-    .replace(/incubate/gi, '')
-    .replace(/for sale/gi, '')
-    .replace(/to sell/gi, '')
-    .replace(/selling/gi, '')
     .trim();
 
   // Split by comma or periods for multiple commands
   const segments = cleanedText.split(/[,.]/).filter(s => s.trim());
 
   for (const segment of segments) {
-    const words = segment.trim().split(/\s+/);
+    // Detect destination FOR THIS SEGMENT (not globally)
+    const segmentDestination = detectSegmentDestination(segment);
+    
+    // Clean destination phrases from segment for color/count parsing
+    const cleanSegment = cleanDestinationPhrases(segment);
+    const words = cleanSegment.split(/\s+/).filter(w => w.trim());
     
     let count = 1;
     let color: string | null = null;
@@ -161,7 +167,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
     }
     
     // Also check for multi-word colors like "light brown"
-    const segmentLower = segment.toLowerCase().trim();
+    const segmentLower = cleanSegment.toLowerCase();
     for (const [synonym, normalized] of Object.entries(COLOR_SYNONYMS)) {
       if (segmentLower.includes(synonym)) {
         color = normalized;
@@ -174,7 +180,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
         action: 'collect',
         count,
         color,
-        destination: defaultDestination,
+        destination: segmentDestination, // Per-segment destination
       });
     }
   }
