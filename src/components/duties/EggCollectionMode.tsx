@@ -7,6 +7,9 @@ import { useToast } from '@/hooks/use-toast';
 import { useLocationBreedColors, getGuessedSource } from '@/hooks/useLocationBreedColors';
 import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
 import { useEggVoiceCommands, EggDestination } from '@/hooks/useEggVoiceCommands';
+import { usePerplexityParser } from '@/hooks/usePerplexityParser';
+import { useUserCredits } from '@/hooks/useUserCredits';
+import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,10 +19,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import { 
   ArrowLeft, Trophy, CheckCircle2, Egg, Plus, Package,
   Sparkles, MessageSquare, X, ChevronDown, Bird, FlameKindling,
-  Mic, MicOff, Loader2, ShoppingCart, Home, Trash2
+  Mic, MicOff, Loader2, ShoppingCart, Home, Trash2, Zap, Info
 } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Link } from 'react-router-dom';
@@ -28,7 +32,6 @@ import { PointsEarned } from '@/components/duties/PointsEarned';
 import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
-
 interface DutyDetail {
   id: string;
   duty_id: string;
@@ -164,15 +167,43 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const displayColors = dynamicColors.length > 0 ? dynamicColors : FALLBACK_COLORS;
   const quickColors = showAllColors ? ALL_COLORS : displayColors.slice(0, 6);
 
-  // Voice commands hook
+  // Voice commands hook - local (fast) parser
   const { parseTranscript } = useEggVoiceCommands(quickColors);
+  
+  // AI-powered parser with credit system
+  const { parseWithAI, isLoading: isAIParsing } = usePerplexityParser({
+    onError: (error) => toast({ variant: 'destructive', title: 'AI Parse Error', description: error }),
+  });
+  const { balance: creditBalance, spendCredits, refetch: refetchCredits } = useUserCredits();
+  const { isFoundingMember, isAlphaFoundingMember, isFreeTier } = useSubscription();
+  
+  // Voice parsing mode: 'local' (Quick Mode) or 'ai' (Smart Mode)
+  const [parseMode, setParseMode] = useState<'local' | 'ai'>('local');
+  
+  // Can use AI parsing? Founding members always, paid users if they have credits
+  const canUseAI = isFoundingMember || isAlphaFoundingMember || !isFreeTier;
+  const hasCreditsForAI = isFoundingMember || isAlphaFoundingMember || creditBalance >= 1;
 
   // Voice transcript buffer for debounced processing
   const transcriptBufferRef = useRef<string[]>([]);
   const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Helper to process commands (shared between local and AI parsing)
+  const processCommands = useCallback((commands: Array<{ action: string; count: number; color?: string; destination?: EggDestination }>) => {
+    let totalCollected = 0;
+    for (const cmd of commands) {
+      if (cmd.action === 'collect' && cmd.color) {
+        for (let i = 0; i < cmd.count; i++) {
+          stageEggRef.current?.(cmd.color, cmd.destination);
+          totalCollected++;
+        }
+      }
+    }
+    return totalCollected;
+  }, []);
+
   // Voice input handler with debounce - accumulates transcripts before processing
-  const handleVoiceTranscript = useCallback((text: string) => {
+  const handleVoiceTranscript = useCallback(async (text: string) => {
     // Add to buffer
     transcriptBufferRef.current.push(text);
     
@@ -182,31 +213,55 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     }
     
     // Process after 1.5 seconds of silence
-    processTimeoutRef.current = setTimeout(() => {
+    processTimeoutRef.current = setTimeout(async () => {
       const fullTranscript = transcriptBufferRef.current.join(' ');
       transcriptBufferRef.current = [];
       
-      const commands = parseTranscript(fullTranscript);
-      if (commands.length > 0) {
-        let totalCollected = 0;
-        for (const cmd of commands) {
-          if (cmd.action === 'collect' && cmd.color) {
-            // Stage eggs based on count (with optional destination from voice)
-            for (let i = 0; i < cmd.count; i++) {
-              stageEggRef.current?.(cmd.color, cmd.destination);
-              totalCollected++;
-            }
+      // Use AI parsing if Smart Mode is enabled and user can use it
+      if (parseMode === 'ai' && canUseAI) {
+        // Spend credit if not a founding member
+        if (!isFoundingMember && !isAlphaFoundingMember) {
+          const spent = await spendCredits(1, 'Smart Voice Command');
+          if (!spent) {
+            toast({ 
+              variant: 'destructive', 
+              title: 'Not enough credits', 
+              description: 'Switch to Quick Mode or earn more credits via referrals' 
+            });
+            return;
+          }
+          refetchCredits();
+        }
+        
+        // Use AI parser
+        const aiCommands = await parseWithAI(fullTranscript, quickColors);
+        if (aiCommands.length > 0) {
+          const totalCollected = processCommands(aiCommands);
+          if (totalCollected > 0) {
+            const creditsMsg = (!isFoundingMember && !isAlphaFoundingMember) 
+              ? ` (${creditBalance - 1} credits left)` 
+              : '';
+            toast({
+              title: `🧠 Smart: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged${creditsMsg}`,
+              description: 'Tap "Confirm & Add" to save to carton',
+            });
           }
         }
-        if (totalCollected > 0) {
-          toast({
-            title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged`,
-            description: 'Tap "Confirm & Add" to save to carton',
-          });
+      } else {
+        // Use local (quick) parser
+        const commands = parseTranscript(fullTranscript);
+        if (commands.length > 0) {
+          const totalCollected = processCommands(commands);
+          if (totalCollected > 0) {
+            toast({
+              title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged`,
+              description: 'Tap "Confirm & Add" to save to carton',
+            });
+          }
         }
       }
     }, 1500);
-  }, [parseTranscript, toast]);
+  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, spendCredits, refetchCredits, creditBalance, quickColors, processCommands, toast]);
 
   const {
     isListening,
@@ -1010,11 +1065,95 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </Button>
               <ElevenLabsBadge />
             </div>
+            
+            {/* Voice Mode Toggle - Quick vs Smart */}
+            <div className="mt-4 p-3 bg-muted/50 rounded-lg space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-medium flex items-center gap-1">
+                  Voice Mode
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info className="h-3 w-3 text-muted-foreground cursor-help" />
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-[200px]">
+                        <p className="text-xs">
+                          <strong>Quick:</strong> Fast local parsing for simple commands<br/>
+                          <strong>Smart:</strong> AI-powered for complex natural language
+                        </p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </Label>
+                {parseMode === 'ai' && !isFoundingMember && !isAlphaFoundingMember && (
+                  <Badge variant="outline" className="text-xs">
+                    {creditBalance} credits
+                  </Badge>
+                )}
+              </div>
+              <ToggleGroup 
+                type="single" 
+                value={parseMode} 
+                onValueChange={(val) => val && setParseMode(val as 'local' | 'ai')}
+                className="w-full"
+              >
+                <ToggleGroupItem 
+                  value="local" 
+                  className="flex-1 text-xs gap-1 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                >
+                  <Zap className="h-3 w-3" />
+                  Quick Mode
+                </ToggleGroupItem>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="flex-1">
+                        <ToggleGroupItem 
+                          value="ai" 
+                          disabled={!canUseAI}
+                          className={cn(
+                            "w-full text-xs gap-1 data-[state=on]:bg-amber-500 data-[state=on]:text-white",
+                            !canUseAI && "opacity-50"
+                          )}
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Smart Mode
+                          {canUseAI && (
+                            <Badge variant="outline" className="ml-1 text-[10px] py-0 px-1 border-current">
+                              1 cr
+                            </Badge>
+                          )}
+                        </ToggleGroupItem>
+                      </span>
+                    </TooltipTrigger>
+                    {!canUseAI && (
+                      <TooltipContent>
+                        <p className="text-xs">Upgrade for AI-powered voice commands</p>
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                </TooltipProvider>
+              </ToggleGroup>
+              {parseMode === 'ai' && !hasCreditsForAI && !isFoundingMember && !isAlphaFoundingMember && (
+                <p className="text-xs text-destructive text-center">
+                  Not enough credits. Earn more via referrals!
+                </p>
+              )}
+            </div>
+
             {/* Voice hint */}
             {!isListening && (
               <p className="text-xs text-center text-muted-foreground mt-2">
-                Say "three brown, two white for home" to stage eggs by voice
+                {parseMode === 'ai' 
+                  ? 'Say "got three browns and a blue one, put the blue in the incubator"'
+                  : 'Say "three brown, two white for home" to stage eggs by voice'}
               </p>
+            )}
+            {isAIParsing && (
+              <div className="flex items-center justify-center gap-2 mt-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>AI is thinking...</span>
+              </div>
             )}
           </CardContent>
         </Card>
