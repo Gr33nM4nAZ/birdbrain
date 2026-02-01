@@ -707,7 +707,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </Badge>
             </div>
 
-            {/* Session stats + Voice Mic Button (Top) */}
+            {/* Session stats + Voice Controls (Mode Toggle + Mic) */}
             <div className="mt-4 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 flex-wrap">
                 <div className="flex items-center gap-2 bg-primary/10 rounded-full px-3 py-1">
@@ -722,27 +722,87 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 )}
               </div>
               
-              {/* Voice Mic Button - Top Position */}
-              <Button
-                variant={isListening ? "destructive" : "default"}
-                size="sm"
-                className={cn(
-                  "gap-2 transition-all min-w-[100px]",
-                  isListening && "animate-pulse"
-                )}
-                onClick={isListening ? stopListening : startListening}
-                disabled={isConnecting}
-              >
-                {isConnecting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : isListening ? (
-                  <MicOff className="h-4 w-4" />
-                ) : (
-                  <Mic className="h-4 w-4" />
-                )}
-                {isConnecting ? 'Connecting...' : isListening ? 'Listening' : 'Voice'}
-              </Button>
+              {/* Voice Controls - Mode Toggle + Mic Button together */}
+              <div className="flex items-center gap-2">
+                {/* Voice Mode Toggle */}
+                <ToggleGroup 
+                  type="single" 
+                  value={parseMode} 
+                  onValueChange={(val) => val && setParseMode(val as 'local' | 'ai')}
+                  className="bg-muted rounded-lg p-0.5"
+                >
+                  <ToggleGroupItem 
+                    value="local" 
+                    className="text-xs px-2 py-1 h-8 data-[state=on]:bg-background"
+                  >
+                    <Zap className="h-3 w-3 mr-1" />
+                    Quick
+                  </ToggleGroupItem>
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span>
+                          <ToggleGroupItem 
+                            value="ai" 
+                            disabled={!canUseAI || (!hasCreditsForAI && !isFoundingMember && !isAlphaFoundingMember)}
+                            className={cn(
+                              "text-xs px-2 py-1 h-8 data-[state=on]:bg-amber-500 data-[state=on]:text-white",
+                              !canUseAI && "opacity-50"
+                            )}
+                          >
+                            <Sparkles className="h-3 w-3 mr-1" />
+                            Smart
+                            {canUseAI && !isFoundingMember && !isAlphaFoundingMember && (
+                              <Badge variant="outline" className="ml-1 text-[10px] px-1 py-0 border-current">
+                                1cr
+                              </Badge>
+                            )}
+                          </ToggleGroupItem>
+                        </span>
+                      </TooltipTrigger>
+                      {!canUseAI && (
+                        <TooltipContent>
+                          <p className="text-xs">Upgrade for AI-powered voice commands</p>
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  </TooltipProvider>
+                </ToggleGroup>
+                
+                {/* Mic Button */}
+                <Button
+                  variant={isListening ? "destructive" : "default"}
+                  size="sm"
+                  className={cn(
+                    "gap-2 transition-all min-w-[90px]",
+                    isListening && "animate-pulse"
+                  )}
+                  onClick={isListening ? stopListening : startListening}
+                  disabled={isConnecting}
+                >
+                  {isConnecting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isListening ? (
+                    <MicOff className="h-4 w-4" />
+                  ) : (
+                    <Mic className="h-4 w-4" />
+                  )}
+                  {isConnecting ? '...' : isListening ? 'Stop' : 'Voice'}
+                </Button>
+              </div>
             </div>
+            
+            {/* Credit balance indicator when Smart Mode active */}
+            {parseMode === 'ai' && !isFoundingMember && !isAlphaFoundingMember && (
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <Badge variant="outline" className="text-xs">
+                  {creditBalance} credits
+                </Badge>
+                {!hasCreditsForAI && (
+                  <span className="text-xs text-destructive">Not enough credits</span>
+                )}
+              </div>
+            )}
             
             {/* Partial transcript display - visible at top when speaking */}
             {partialTranscript && (
@@ -1006,31 +1066,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         {/* Quick Color Picker - DYNAMIC COLORS FROM LOCATION BREEDS */}
         <Card className="shadow-warm border-2 border-primary/20">
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="font-heading text-lg">
-                Tap to Stage! 🥚
-              </CardTitle>
-              {/* Voice Input Button - Second Position (Bottom) */}
-              <Button
-                variant={isListening ? "destructive" : "outline"}
-                size="sm"
-                className={cn(
-                  "gap-2 transition-all",
-                  isListening && "animate-pulse"
-                )}
-                onClick={isListening ? stopListening : startListening}
-                disabled={isConnecting}
-              >
-                {isConnecting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : isListening ? (
-                  <MicOff className="h-4 w-4" />
-                ) : (
-                  <Mic className="h-4 w-4" />
-                )}
-                {isConnecting ? 'Connecting...' : isListening ? 'Stop' : 'Voice'}
-              </Button>
-            </div>
+            <CardTitle className="font-heading text-lg">
+              Tap to Stage! 🥚
+            </CardTitle>
             {dynamicColors.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 Colors from birds in this location
@@ -1066,87 +1104,12 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               <ElevenLabsBadge />
             </div>
             
-            {/* Voice Mode Toggle - Quick vs Smart */}
-            <div className="mt-4 p-3 bg-muted/50 rounded-lg space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium flex items-center gap-1">
-                  Voice Mode
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Info className="h-3 w-3 text-muted-foreground cursor-help" />
-                      </TooltipTrigger>
-                      <TooltipContent className="max-w-[200px]">
-                        <p className="text-xs">
-                          <strong>Quick:</strong> Fast local parsing for simple commands<br/>
-                          <strong>Smart:</strong> AI-powered for complex natural language
-                        </p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </Label>
-                {parseMode === 'ai' && !isFoundingMember && !isAlphaFoundingMember && (
-                  <Badge variant="outline" className="text-xs">
-                    {creditBalance} credits
-                  </Badge>
-                )}
-              </div>
-              <ToggleGroup 
-                type="single" 
-                value={parseMode} 
-                onValueChange={(val) => val && setParseMode(val as 'local' | 'ai')}
-                className="w-full"
-              >
-                <ToggleGroupItem 
-                  value="local" 
-                  className="flex-1 text-xs gap-1 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                >
-                  <Zap className="h-3 w-3" />
-                  Quick Mode
-                </ToggleGroupItem>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="flex-1">
-                        <ToggleGroupItem 
-                          value="ai" 
-                          disabled={!canUseAI}
-                          className={cn(
-                            "w-full text-xs gap-1 data-[state=on]:bg-amber-500 data-[state=on]:text-white",
-                            !canUseAI && "opacity-50"
-                          )}
-                        >
-                          <Sparkles className="h-3 w-3" />
-                          Smart Mode
-                          {canUseAI && (
-                            <Badge variant="outline" className="ml-1 text-[10px] py-0 px-1 border-current">
-                              1 cr
-                            </Badge>
-                          )}
-                        </ToggleGroupItem>
-                      </span>
-                    </TooltipTrigger>
-                    {!canUseAI && (
-                      <TooltipContent>
-                        <p className="text-xs">Upgrade for AI-powered voice commands</p>
-                      </TooltipContent>
-                    )}
-                  </Tooltip>
-                </TooltipProvider>
-              </ToggleGroup>
-              {parseMode === 'ai' && !hasCreditsForAI && !isFoundingMember && !isAlphaFoundingMember && (
-                <p className="text-xs text-destructive text-center">
-                  Not enough credits. Earn more via referrals!
-                </p>
-              )}
-            </div>
-
             {/* Voice hint */}
             {!isListening && (
-              <p className="text-xs text-center text-muted-foreground mt-2">
+              <p className="text-xs text-center text-muted-foreground mt-3">
                 {parseMode === 'ai' 
-                  ? 'Say "got three browns and a blue one, put the blue in the incubator"'
-                  : 'Say "three brown, two white for home" to stage eggs by voice'}
+                  ? '🧠 Say "got three browns and a blue one, put the blue in the incubator"'
+                  : '⚡ Say "three brown, two white for home" to stage eggs'}
               </p>
             )}
             {isAIParsing && (
