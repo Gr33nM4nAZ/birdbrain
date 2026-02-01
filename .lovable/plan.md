@@ -1,186 +1,156 @@
 
+## Plan: Credit-Based Perplexity AI Voice Parsing for Paid Members
 
-## Plan: Enable Per-Color Destinations in Voice Commands + Perplexity Integration
+### Overview
 
-### Current Situation
+You're absolutely right - a credit-based system is the smart approach since:
+1. Different users will have vastly different usage rates
+2. Perplexity API calls have a cost (tokens/requests)
+3. It incentivizes users to use the quick local parser for simple commands and save AI credits for complex ones
 
-Your forms **already support** different destinations per egg! The `StagedEgg` interface has:
+### Current Architecture
 
+| Component | Status | Purpose |
+|-----------|--------|---------|
+| `useUserCredits` hook | Exists | Tracks balance, spends credits |
+| `usePerplexityParser` hook | Exists | Calls the edge function |
+| `parse-egg-command` edge function | Exists | Calls Perplexity API |
+| `feature_modules` table | Exists | Defines credit costs for features |
+
+The `spendCredits` function already works for per-use consumption:
 ```typescript
-interface StagedEgg {
-  destination: EggDestination; // Each staged egg has its own destination
-  // ...
-}
+spendCredits(amount: number, reason: string) → Promise<boolean>
 ```
 
-The issue is that the **voice parser applies ONE destination to the entire transcript**. When you say "three brown for sale, one blue for hatching", all four eggs get the same destination.
+### Implementation Plan
+
+**1. Add a new feature module for AI Voice Parsing**
+
+Insert a record in `feature_modules`:
+- `module_key`: `ai_voice_parsing`
+- `module_name`: `Smart Voice Commands`
+- `credit_cost`: 1 (per use, not unlock)
+- `is_premium`: true
+
+**2. Gate access in EggCollectionMode**
+
+Add logic to check:
+- Is user a Founding Member? → Free AI parsing
+- Is user on a paid plan? → Can use AI parsing (costs credits)
+- Is user on Free tier? → Only local parsing available
+
+**3. Add UI toggle for AI vs Local parsing**
+
+Show a toggle in the voice section:
+- "Quick Mode" (local, free, fast) - default
+- "Smart Mode" (AI-powered, 1 credit/use) - optional
+
+**4. Deduct credits per AI call**
+
+When using Perplexity:
+1. Check if user has credits (or is Founding Member)
+2. Call the edge function
+3. Deduct 1 credit with reason "Smart Voice Command"
+4. Show remaining balance
+
+**5. Update edge function to log usage**
+
+Track usage in `ai_logs` table for analytics.
 
 ---
 
-### Option 1: Fix Pattern-Based Parser (Quick Win)
+### Database Changes
 
-Change the parser to detect destinations **per segment** instead of globally:
-
-| Input | Current Output | Fixed Output |
-|-------|---------------|--------------|
-| "3 brown for sale, 1 blue for hatching" | 4 eggs, all "sale" | 3 brown (sale), 1 blue (incubation) |
-| "two white for home, three olive for sale" | 5 eggs, all "farm_consumption" | 2 white (home), 3 olive (sale) |
-
-**Changes required in `useEggVoiceCommands.tsx`:**
-
-```typescript
-// Move destination detection INSIDE the segment loop
-for (const segment of segments) {
-  let segmentDestination: EggDestination | undefined;
-  
-  // Check THIS segment for destination
-  const segmentLower = segment.toLowerCase();
-  for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
-    if (segmentLower.includes(pattern)) {
-      segmentDestination = dest;
-      break;
-    }
-  }
-  
-  // ... parse count and color ...
-  
-  commands.push({
-    action: 'collect',
-    count,
-    color,
-    destination: segmentDestination, // Per-segment destination
-  });
-}
-```
-
----
-
-### Option 2: Add Perplexity as AI Brain (More Powerful)
-
-Perplexity would understand complex natural language:
-
-| Voice Input | Perplexity Understands |
-|-------------|----------------------|
-| "Got three browns and a blue one, put the blue in the incubator" | 3 brown (sale), 1 blue (incubation) |
-| "All the whites are for us, sell the rest" | Whites → home, others → sale |
-| "How many eggs did we collect yesterday?" | Query, not collection |
-
-**Architecture:**
-
-```text
-Voice → ElevenLabs STT → Perplexity Intent Parser → BirdBrain Actions
-```
-
-**Edge function to parse with Perplexity:**
-
-```typescript
-// supabase/functions/parse-egg-command/index.ts
-const systemPrompt = `You are BirdBrain's egg collection assistant.
-Parse voice commands into structured egg actions.
-
-Return JSON array:
-[{
-  "action": "collect",
-  "count": 3,
-  "color": "Brown",
-  "destination": "sale" | "incubation" | "farm_consumption"
-}]
-
-Available colors: White, Cream, Brown, Blue, Green, Olive, etc.
-Destinations: "sale" (default), "incubation" (hatching), "farm_consumption" (home use)`;
-
-const response = await fetch("https://api.perplexity.ai/chat/completions", {
-  method: "POST",
-  headers: {
-    "Authorization": `Bearer ${PERPLEXITY_API_KEY}`,
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    model: "sonar",
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: transcript }
-    ],
-  }),
-});
+```sql
+-- Add AI Voice Parsing feature module
+INSERT INTO feature_modules (
+  module_key, module_name, description, credit_cost, 
+  is_premium, icon_name, sort_order
+) VALUES (
+  'ai_voice_parsing', 
+  'Smart Voice Commands', 
+  'AI-powered natural language parsing for complex egg collection commands',
+  1, -- 1 credit per use
+  true,
+  'Mic',
+  20
+);
 ```
 
 ---
 
-### Recommendation: Both!
+### File Changes
 
-1. **Quick fix now**: Update the parser for per-segment destinations (works offline, fast)
-2. **Add Perplexity later**: For complex commands and farm queries
+| File | Change |
+|------|--------|
+| `EggCollectionMode.tsx` | Add toggle, integrate `usePerplexityParser` with credit gating |
+| `usePerplexityParser.tsx` | Add credit consumption logic |
+| `useUserCredits.tsx` | No changes needed |
+| Migration | Add `ai_voice_parsing` to feature_modules |
 
 ---
 
-### Implementation Summary
+### User Experience
 
-| Task | File | Effort |
-|------|------|--------|
-| Fix per-segment destination parsing | `useEggVoiceCommands.tsx` | Low |
-| Connect Perplexity API | New edge function + connector | Medium |
-| Add toggle for AI-powered parsing | `EggCollectionMode.tsx` | Low |
+**For Free Tier Users:**
+- See "Quick Mode" only (local parsing)
+- Tooltip: "Upgrade for Smart Voice Commands"
+
+**For Paid/Founding Members:**
+- Toggle between modes
+- "Smart Mode" badge shows: "1 credit/use"
+- After using: Toast shows "Understood! (X credits remaining)"
+
+---
+
+### Pricing Recommendation
+
+| Credits per Use | Rationale |
+|-----------------|-----------|
+| 1 credit | Low enough to encourage use, Perplexity's "sonar" model is cheap |
+| 2 credits | If you want it more premium |
+
+Note: Users earn 100 credits per referral (from your referral system), so 1 credit/use means 100 AI voice commands per referral.
 
 ---
 
 ### Technical Details
 
-**Updated `parseEggTranscript` function:**
-
+**Credit check before AI parsing:**
 ```typescript
-export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
-  const commands: EggCommand[] = [];
-  const text = transcript.toLowerCase().trim();
-  
-  // Clean text but preserve segment structure
-  const cleanedText = text
-    .replace(/eggs?/gi, '')
-    .replace(/and/gi, ',')
-    .trim();
+// In EggCollectionMode or usePerplexityParser
+const canUseAI = isFoundingMember || isAlphaFoundingMember || isPaid;
+const hasCredits = balance >= 1 || isFoundingMember || isAlphaFoundingMember;
 
-  const segments = cleanedText.split(/[,.]/).filter(s => s.trim());
-
-  for (const segment of segments) {
-    const segmentLower = segment.toLowerCase().trim();
-    
-    // Check destination FOR THIS SEGMENT
-    let segmentDestination: EggDestination | undefined;
-    for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
-      if (segmentLower.includes(pattern)) {
-        segmentDestination = dest;
-        break;
-      }
-    }
-    
-    // Clean destination phrases from segment for color/count parsing
-    let cleanSegment = segmentLower;
-    for (const pattern of Object.keys(DESTINATION_PATTERNS)) {
-      cleanSegment = cleanSegment.replace(pattern, '');
-    }
-    
-    const words = cleanSegment.trim().split(/\s+/);
-    
-    let count = 1;
-    let color: string | null = null;
-    
-    // ... existing number and color parsing ...
-    
-    if (color) {
-      commands.push({
-        action: 'collect',
-        count,
-        color,
-        destination: segmentDestination, // ← Per-segment, not global
-      });
+const handleAIParse = async (transcript: string) => {
+  // Founding members get free AI parsing
+  if (!isFoundingMember && !isAlphaFoundingMember) {
+    const spent = await spendCredits(1, 'Smart Voice Command');
+    if (!spent) {
+      toast({ title: 'Not enough credits', variant: 'destructive' });
+      return;
     }
   }
-
-  return commands;
-}
+  
+  // Call Perplexity
+  const commands = await parseWithAI(transcript, availableColors);
+  // ... stage eggs
+};
 ```
 
-This fix means "three brown for sale, one blue for hatching" correctly produces:
-- 3 brown eggs with `destination: 'sale'`
-- 1 blue egg with `destination: 'incubation'`
-
+**UI Toggle:**
+```tsx
+<ToggleGroup type="single" value={parseMode} onValueChange={setParseMode}>
+  <ToggleGroupItem value="local" className="text-xs">
+    Quick Mode
+  </ToggleGroupItem>
+  <ToggleGroupItem 
+    value="ai" 
+    disabled={!canUseAI}
+    className="text-xs"
+  >
+    Smart Mode
+    {canUseAI && <Badge variant="outline" className="ml-1">1 cr</Badge>}
+  </ToggleGroupItem>
+</ToggleGroup>
+```
