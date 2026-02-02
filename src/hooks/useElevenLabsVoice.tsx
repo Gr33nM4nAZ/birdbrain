@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useScribe, CommitStrategy } from '@elevenlabs/react';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -12,12 +12,25 @@ export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
   const [error, setError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
 
+  // Use refs to avoid stale closure in useScribe callbacks
+  const onTranscriptRef = useRef(options?.onTranscript);
+  const onErrorRef = useRef(options?.onError);
+
+  // Keep refs updated with latest callbacks
+  useEffect(() => {
+    onTranscriptRef.current = options?.onTranscript;
+  }, [options?.onTranscript]);
+
+  useEffect(() => {
+    onErrorRef.current = options?.onError;
+  }, [options?.onError]);
+
   const scribe = useScribe({
     modelId: 'scribe_v2_realtime',
-    commitStrategy: CommitStrategy.VAD, // Voice Activity Detection - auto-segments on silence
+    commitStrategy: CommitStrategy.VAD,
     onCommittedTranscript: (data) => {
       console.log('[ElevenLabs] Committed transcript:', data.text);
-      options?.onTranscript?.(data.text);
+      onTranscriptRef.current?.(data.text);
     },
     onPartialTranscript: (data) => {
       console.log('[ElevenLabs] Partial:', data.text);
@@ -56,7 +69,7 @@ export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to start voice input';
       console.error('[ElevenLabs] Error:', errorMessage);
       setError(errorMessage);
-      options?.onError?.(errorMessage);
+      onErrorRef.current?.(errorMessage);
     } finally {
       setIsConnecting(false);
     }
