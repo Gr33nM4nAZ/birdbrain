@@ -6,10 +6,11 @@ const corsHeaders = {
 };
 
 interface EggCommand {
-  action: "collect" | "query" | "unknown";
+  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "unknown";
   count?: number;
   color?: string;
   destination?: "sale" | "incubation" | "farm_consumption";
+  nesting_box?: string;
   query?: string;
 }
 
@@ -21,44 +22,63 @@ interface ParseResponse {
 
 const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant. Parse voice commands into structured JSON actions.
 
-IMPORTANT: Return ONLY valid JSON, no markdown, no explanation.
+CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
 
-For egg collection commands, return:
+Actions:
+- "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
+- "set_box": Switch nesting box. Requires nesting_box
+- "confirm": Save/confirm staged eggs. No additional fields needed.
+- "cancel": Clear staged eggs. No additional fields needed.
+- "query": Questions about data. Include query field.
+
+Response format:
 {
-  "commands": [
-    {
-      "action": "collect",
-      "count": 3,
-      "color": "Brown",
-      "destination": "sale"
-    }
-  ],
+  "commands": [...],
   "isQuery": false
 }
 
-For queries about farm data, return:
-{
-  "commands": [],
-  "isQuery": true,
-  "queryResponse": "I'll need to check your farm data to answer that."
-}
+Example outputs:
 
-Available egg colors: White, Cream, Brown, Light Brown, Dark Brown, Blue, Blue-Green, Green, Olive, Pink-Tinted, Speckled
+"3 white eggs for hatching from box 1" →
+{"commands": [{"action": "collect", "count": 3, "color": "White", "destination": "incubation", "nesting_box": "1"}], "isQuery": false}
+
+"two brown for sale" →
+{"commands": [{"action": "collect", "count": 2, "color": "Brown", "destination": "sale"}], "isQuery": false}
+
+"one blue egg for home" →
+{"commands": [{"action": "collect", "count": 1, "color": "Blue", "destination": "farm_consumption"}], "isQuery": false}
+
+"3 brown for sale, 2 blue for hatching" →
+{"commands": [{"action": "collect", "count": 3, "color": "Brown", "destination": "sale"}, {"action": "collect", "count": 2, "color": "Blue", "destination": "incubation"}], "isQuery": false}
+
+"switch to box 2" / "nesting box A1" / "box 3" →
+{"commands": [{"action": "set_box", "nesting_box": "2"}], "isQuery": false}
+
+"save" / "confirm" / "done" / "save them" / "that's all" →
+{"commands": [{"action": "confirm"}], "isQuery": false}
+
+"cancel" / "clear" / "never mind" / "start over" →
+{"commands": [{"action": "cancel"}], "isQuery": false}
+
+"how many eggs today?" →
+{"commands": [{"action": "query", "query": "how many eggs today?"}], "isQuery": true}
+
+Color mapping (normalize to these):
+- tan, beige → Cream
+- chocolate, dark → Dark Brown
+- light → Light Brown  
+- teal → Blue-Green
+- mint → Green
+- spotted → Speckled
+
+Number words: one/a/an=1, two/to/too=2, three=3, four/for=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12
 
 Destinations:
-- "sale" (default) - eggs for selling, phrases: "for sale", "to sell", "selling"
-- "incubation" - eggs for hatching, phrases: "for hatching", "to hatch", "incubate", "for incubation"
-- "farm_consumption" - eggs for home use, phrases: "for home", "for us", "for the house", "personal", "keep", "farm use", "home use"
+- "sale" (default): for sale, to sell, selling
+- "incubation": for hatching, to hatch, incubate, for incubation, incubator
+- "farm_consumption": for home, for us, personal, keep, farm use, home use, eating
 
-Examples:
-- "three brown for sale, one blue for hatching" → 2 commands: 3 Brown (sale), 1 Blue (incubation)
-- "two white eggs" → 1 command: 2 White (sale - default)
-- "five olive for home" → 1 command: 5 Olive (farm_consumption)
-- "got three browns and a blue one, put the blue in the incubator" → 2 commands: 3 Brown (sale), 1 Blue (incubation)
-- "all the whites are for us, sell the rest" → This is ambiguous without knowing "the rest", return isQuery: true
-
-Be smart about natural language. Map synonyms: tan→Brown, beige→Cream, chocolate→Dark Brown, teal→Blue-Green, mint→Green.
-Number words: one=1, two=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12, a/an=1`;
+Be smart about natural language. Extract the intent even if phrased conversationally.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -66,12 +86,12 @@ serve(async (req) => {
   }
 
   try {
-    const PERPLEXITY_API_KEY = Deno.env.get("PERPLEXITY_API_KEY");
-    if (!PERPLEXITY_API_KEY) {
-      throw new Error("PERPLEXITY_API_KEY is not configured");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY is not configured");
     }
 
-    const { transcript, availableColors } = await req.json();
+    const { transcript, availableColors, availableBoxes } = await req.json();
     
     if (!transcript || typeof transcript !== "string") {
       return new Response(
@@ -82,29 +102,31 @@ serve(async (req) => {
 
     console.log("[parse-egg-command] Parsing transcript:", transcript);
     console.log("[parse-egg-command] Available colors:", availableColors);
+    console.log("[parse-egg-command] Available boxes:", availableBoxes);
 
-    const response = await fetch("https://api.perplexity.ai/chat/completions", {
+    const userMessage = `Parse this voice command: "${transcript}"
+${availableColors ? `\nAvailable egg colors on this farm: ${availableColors.join(", ")}` : ""}
+${availableBoxes ? `\nAvailable nesting boxes: ${availableBoxes.join(", ")}` : ""}`;
+
+    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${PERPLEXITY_API_KEY}`,
+        "Authorization": `Bearer ${LOVABLE_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "sonar",
+        model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { 
-            role: "user", 
-            content: `Parse this voice command: "${transcript}"${availableColors ? `\n\nAvailable colors on this farm: ${availableColors.join(", ")}` : ""}` 
-          }
+          { role: "user", content: userMessage }
         ],
-        temperature: 0.1, // Low temperature for consistent parsing
+        temperature: 0.1,
       }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("[parse-egg-command] Perplexity API error:", response.status, errorText);
+      console.error("[parse-egg-command] Lovable AI error:", response.status, errorText);
       
       if (response.status === 429) {
         return new Response(
@@ -113,14 +135,21 @@ serve(async (req) => {
         );
       }
       
-      throw new Error(`Perplexity API error: ${response.status}`);
+      if (response.status === 402) {
+        return new Response(
+          JSON.stringify({ error: "Payment required. Please add credits to your workspace." }),
+          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      
+      throw new Error(`AI gateway error: ${response.status}`);
     }
 
     const data = await response.json();
     const content = data.choices?.[0]?.message?.content;
     
     if (!content) {
-      throw new Error("No content in Perplexity response");
+      throw new Error("No content in AI response");
     }
 
     console.log("[parse-egg-command] Raw response:", content);

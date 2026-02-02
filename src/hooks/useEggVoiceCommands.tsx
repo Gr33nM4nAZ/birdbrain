@@ -3,11 +3,16 @@ import { useCallback, useMemo } from 'react';
 // Egg destination types - exported for use in collection components
 export type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
 
+// Voice action types for the enhanced hands-free experience
+export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'remove' | 'unknown';
+
 export interface EggCommand {
-  action: 'collect' | 'remove' | 'unknown';
+  action: VoiceAction;
   count: number;
   color: string | null;
   destination?: EggDestination;
+  nesting_box?: string;
+  query?: string;
 }
 
 // Word to number mapping
