@@ -24,8 +24,9 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/comp
 import { 
   ArrowLeft, Trophy, CheckCircle2, Egg, Plus, Package,
   Sparkles, MessageSquare, X, ChevronDown, Bird, FlameKindling,
-  Mic, MicOff, Loader2, ShoppingCart, Home, Trash2, Zap, Info
+  Mic, MicOff, Loader2, ShoppingCart, Home, Trash2, Zap, Info, QrCode
 } from 'lucide-react';
+import { GenerateQRDialog } from '@/components/qr/GenerateQRDialog';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Link } from 'react-router-dom';
 import { EggIcon } from '@/components/EggIcon';
@@ -160,6 +161,10 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Egg size and weight for advanced options
   const [eggSize, setEggSize] = useState<string>('Large');
   const [weightG, setWeightG] = useState<string>('');
+  
+  // QR Code generation dialogs
+  const [qrDialogBox, setQrDialogBox] = useState<NestingBox | null>(null);
+  const [showHousingQR, setShowHousingQR] = useState(false);
 
   const points = duty.farm_duty.point_value || 1;
   const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Egg Collection';
@@ -1211,20 +1216,30 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               {nestingBoxes.map(box => {
                 const boxEggsToday = eggs.filter(e => e.nesting_box_id === box.id).length;
                 return (
-                  <Button
-                    key={box.id}
-                    variant={selectedBox?.id === box.id ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setSelectedBox(box)}
-                    className="relative"
-                  >
-                    {box.name_or_number}
-                    {boxEggsToday > 0 && (
-                      <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full w-4 h-4 flex items-center justify-center">
-                        {boxEggsToday}
-                      </span>
-                    )}
-                  </Button>
+                  <div key={box.id} className="relative flex items-center gap-0.5">
+                    <Button
+                      variant={selectedBox?.id === box.id ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setSelectedBox(box)}
+                      className="relative"
+                    >
+                      {box.name_or_number}
+                      {boxEggsToday > 0 && (
+                        <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full w-4 h-4 flex items-center justify-center">
+                          {boxEggsToday}
+                        </span>
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 w-8 p-0 opacity-60 hover:opacity-100"
+                      onClick={() => setQrDialogBox(box)}
+                      title={`Generate QR for ${box.name_or_number}`}
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 );
               })}
             </div>
@@ -1236,6 +1251,19 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 </Link>{' '}
                 to track eggs by location.
               </p>
+            )}
+            
+            {/* Generate QR for Housing */}
+            {(housingId || duty.related_housing_id) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowHousingQR(true)}
+                className="mt-3 w-full"
+              >
+                <QrCode className="h-4 w-4 mr-2" />
+                Generate QR for Housing
+              </Button>
             )}
           </CardContent>
         </Card>
@@ -1437,6 +1465,24 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           </div>
         </div>
       </div>
+      
+      {/* QR Dialog for Nesting Box */}
+      <GenerateQRDialog
+        open={!!qrDialogBox}
+        onOpenChange={(open) => !open && setQrDialogBox(null)}
+        assetType="NESTING_BOX"
+        assetId={qrDialogBox?.id || ''}
+        defaultLabel={qrDialogBox?.name_or_number}
+      />
+
+      {/* QR Dialog for Housing */}
+      <GenerateQRDialog
+        open={showHousingQR}
+        onOpenChange={setShowHousingQR}
+        assetType="HOUSING"
+        assetId={housingId || duty.related_housing_id || ''}
+        defaultLabel="Housing - Egg Collection"
+      />
     </AppLayout>
   );
 }
