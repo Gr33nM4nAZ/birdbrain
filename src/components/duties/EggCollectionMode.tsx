@@ -854,7 +854,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
 
   return (
     <AppLayout>
-      <div className="min-h-screen-safe space-y-4 animate-fade-in max-w-2xl mx-auto px-4 pb-32">
+      <div className="min-h-screen-safe space-y-4 animate-fade-in max-w-2xl mx-auto pb-32">
         {/* Points animation overlay */}
         <PointsEarned 
           points={points + Math.min(Math.floor(sessionEggs.length / 5), 5)} 
@@ -1447,8 +1447,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         </Card>
 
         {/* Fixed bottom complete button with safe area */}
-        <div className="fixed bottom-0 left-0 right-0 p-4 pb-safe bg-background/95 backdrop-blur border-t">
-          <div className="max-w-2xl mx-auto">
+        <div className="fixed bottom-0 inset-x-0 p-4 pb-safe bg-background/95 backdrop-blur border-t z-50">
+          <div className="max-w-2xl mx-auto px-4">
             <Button 
               onClick={handleComplete} 
               className="w-full h-14 text-lg font-heading"
