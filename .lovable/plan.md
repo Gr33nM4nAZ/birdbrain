@@ -1,63 +1,167 @@
-# Enhanced Voice-First Egg Collection with Lovable AI
 
-## Status: ✅ COMPLETED
 
-### Changes Made
+## Fix: Stale Closure in Voice Callback
 
-1. **Replaced Perplexity with Lovable AI** (`supabase/functions/parse-egg-command/index.ts`)
-   - Now uses Lovable AI Gateway with `google/gemini-3-flash-preview` model
-   - Uses pre-configured `LOVABLE_API_KEY` (no setup needed)
-   - More reliable JSON parsing than Perplexity
+### Root Cause
 
-2. **Extended Command Schema** (`src/hooks/useEggVoiceCommands.tsx`, `src/hooks/useAIParser.tsx`)
-   - New `VoiceAction` type: `collect`, `set_box`, `confirm`, `cancel`, `query`
-   - Added `nesting_box` field to `EggCommand`
-   - Created new `useAIParser` hook (replacing `usePerplexityParser`)
+The `useElevenLabsVoice` hook passes `options?.onTranscript` directly to `useScribe`'s `onCommittedTranscript` callback. This creates a **stale closure** problem:
 
-3. **Updated Frontend Command Handling** (`src/components/duties/EggCollectionMode.tsx`)
-   - `processAICommands()` handles all new action types
-   - Voice commands can now select nesting boxes ("box 1", "switch to box 2")
-   - Voice commands can confirm/save eggs ("done", "save", "confirm")
-   - Voice commands can cancel/clear ("cancel", "clear", "never mind")
+1. User stages eggs → `stagedEggs.length` becomes 3
+2. `handleVoiceTranscript` is recreated with the new `stagedEggs.length`
+3. BUT `useScribe` was initialized with the OLD callback reference
+4. When user says "save", the old callback runs with `stagedEggs.length === 0`
+5. The check `if (confirmedSave && stagedEggs.length > 0)` fails silently
 
----
+When the mic is toggled off/on, `useScribe` reconnects and picks up the new callback.
 
-## Expected Hands-Free Workflow
+### Solution
 
+Use a `useRef` pattern to ensure the callback always references the latest function:
+
+```text
+// File: src/hooks/useElevenLabsVoice.tsx
+
+┌──────────────────────────────────────────────────────────────┐
+│ BEFORE (stale closure)                                        │
+├──────────────────────────────────────────────────────────────┤
+│ onCommittedTranscript: (data) => {                           │
+│   options?.onTranscript?.(data.text);  // Captured once!     │
+│ }                                                             │
+├──────────────────────────────────────────────────────────────┤
+│ AFTER (always-fresh reference)                                │
+├──────────────────────────────────────────────────────────────┤
+│ const onTranscriptRef = useRef(options?.onTranscript);       │
+│                                                               │
+│ useEffect(() => {                                             │
+│   onTranscriptRef.current = options?.onTranscript;           │
+│ }, [options?.onTranscript]);                                  │
+│                                                               │
+│ onCommittedTranscript: (data) => {                           │
+│   onTranscriptRef.current?.(data.text);  // Always current!  │
+│ }                                                             │
+└──────────────────────────────────────────────────────────────┘
 ```
-User: "3 brown eggs for sale from box 1"
-→ System stages 3 brown eggs, selects box 1, destination=sale
 
-User: "2 blue for hatching"  
-→ System stages 2 blue eggs (still on box 1), destination=incubation
+### Changes
 
-User: "switch to box 2"
-→ System selects nesting box 2
+**File: `src/hooks/useElevenLabsVoice.tsx`**
 
-User: "1 white"
-→ System stages 1 white egg on box 2
+1. Add a `useRef` to store the latest `onTranscript` callback
+2. Add a `useEffect` to update the ref whenever the callback changes
+3. Update the `onCommittedTranscript` handler to call the ref
+4. Same pattern for `onError` callback
 
-User: "done" / "save"
-→ System confirms and saves all 6 eggs to carton
+### Updated Code
+
+```typescript
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { useScribe, CommitStrategy } from '@elevenlabs/react';
+import { supabase } from '@/integrations/supabase/client';
+
+interface UseElevenLabsVoiceOptions {
+  onTranscript?: (text: string) => void;
+  onError?: (error: string) => void;
+}
+
+export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const tokenRef = useRef<string | null>(null);
+
+  // Use refs to avoid stale closure in useScribe callbacks
+  const onTranscriptRef = useRef(options?.onTranscript);
+  const onErrorRef = useRef(options?.onError);
+
+  // Keep refs updated with latest callbacks
+  useEffect(() => {
+    onTranscriptRef.current = options?.onTranscript;
+  }, [options?.onTranscript]);
+
+  useEffect(() => {
+    onErrorRef.current = options?.onError;
+  }, [options?.onError]);
+
+  const scribe = useScribe({
+    modelId: 'scribe_v2_realtime',
+    commitStrategy: CommitStrategy.VAD,
+    onCommittedTranscript: (data) => {
+      console.log('[ElevenLabs] Committed transcript:', data.text);
+      onTranscriptRef.current?.(data.text);  // Always calls latest
+    },
+    onPartialTranscript: (data) => {
+      console.log('[ElevenLabs] Partial:', data.text);
+    },
+  });
+
+  const startListening = useCallback(async () => {
+    setIsConnecting(true);
+    setError(null);
+
+    try {
+      await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      const { data, error: fnError } = await supabase.functions.invoke('elevenlabs-scribe-token');
+
+      if (fnError || !data?.token) {
+        throw new Error(fnError?.message || 'Failed to get transcription token');
+      }
+
+      tokenRef.current = data.token;
+
+      await scribe.connect({
+        token: data.token,
+        microphone: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+
+      console.log('[ElevenLabs] Connected to realtime transcription');
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to start voice input';
+      console.error('[ElevenLabs] Error:', errorMessage);
+      setError(errorMessage);
+      onErrorRef.current?.(errorMessage);  // Use ref here too
+    } finally {
+      setIsConnecting(false);
+    }
+  }, [scribe]);
+
+  const stopListening = useCallback(() => {
+    console.log('[ElevenLabs] Disconnecting');
+    scribe.disconnect();
+    tokenRef.current = null;
+  }, [scribe]);
+
+  return {
+    isListening: scribe.isConnected,
+    isConnecting,
+    error,
+    startListening,
+    stopListening,
+    partialTranscript: scribe.partialTranscript,
+  };
+}
 ```
 
----
+### Why This Works
 
-## Files Changed
+- The `useScribe` callbacks are created once when the component mounts
+- Instead of capturing `options.onTranscript` directly (which would be stale), they now read from `onTranscriptRef.current`
+- The `useEffect` keeps `onTranscriptRef.current` always pointing to the latest callback
+- When user says "save", the callback correctly sees `stagedEggs.length === 3`
+
+### Summary
 
 | File | Change |
 |------|--------|
-| `supabase/functions/parse-egg-command/index.ts` | Replaced Perplexity with Lovable AI, expanded system prompt |
-| `src/hooks/useAIParser.tsx` | NEW - AI parser hook with extended command support |
-| `src/hooks/useEggVoiceCommands.tsx` | Extended `EggCommand` with `VoiceAction` type and `nesting_box` field |
-| `src/components/duties/EggCollectionMode.tsx` | Updated command processing for new action types |
-| `src/hooks/usePerplexityParser.tsx` | DELETED - replaced by useAIParser |
+| `src/hooks/useElevenLabsVoice.tsx` | Add refs for callbacks + useEffects to keep them fresh |
 
----
+### Expected Result
 
-## Future Enhancements (Phase 5)
+- User stages 3 eggs via voice
+- User says "save" or "done"
+- System correctly sees `stagedEggs.length === 3` and saves eggs
+- No need to toggle mic off/on
 
-For truly hands-free experience, add ElevenLabs TTS voice responses:
-- Spoken confirmation when eggs are staged
-- Spoken feedback when eggs are saved
-- Audio alerts for errors
