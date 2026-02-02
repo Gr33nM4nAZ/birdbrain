@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { 
   ArrowLeft, Clock, Trophy, CheckCircle2, User, 
-  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList
+  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -296,7 +296,7 @@ export default function DutyDetail() {
                   <CardDescription className="mt-1">{description}</CardDescription>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge className="bg-farm-gold text-white">
                   <Trophy className="h-3 w-3 mr-1" />
                   {points} pts
@@ -307,6 +307,12 @@ export default function DutyDetail() {
                     Complete
                   </Badge>
                 )}
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/stations">
+                    <QrCode className="h-4 w-4 mr-1" />
+                    QR Codes
+                  </Link>
+                </Button>
               </div>
             </div>
           </CardHeader>

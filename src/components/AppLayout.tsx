@@ -16,7 +16,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
             <NotificationBell />
           </header>
-          <main className="flex-1 p-6 bg-background">
+          <main className="flex-1 p-4 sm:p-6 bg-background min-h-screen-safe">
             {children}
           </main>
         </SidebarInset>
