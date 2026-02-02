@@ -200,7 +200,7 @@ export default function Dashboard() {
         label: 'QR Codes & Stations', 
         href: '/stations', 
         icon: QrCode, 
-        priority: stats.totalHousing > 0 ? 40 : 0 
+        priority: stats.totalHousing > 0 ? 40 : 30  // Always shows, higher priority with housing
       },
     ];
 

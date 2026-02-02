@@ -849,7 +849,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
 
   return (
     <AppLayout>
-      <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-24">
+      <div className="min-h-screen-safe space-y-4 animate-fade-in max-w-2xl mx-auto px-4 pb-32">
         {/* Points animation overlay */}
         <PointsEarned 
           points={points + Math.min(Math.floor(sessionEggs.length / 5), 5)} 
