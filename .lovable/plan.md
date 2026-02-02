@@ -1,167 +1,258 @@
 
+## Plan: Hands-Free Voice Experience with Audio Feedback
 
-## Fix: Stale Closure in Voice Callback
+### Problem Summary
+Currently the user must:
+1. Manually tap to start the microphone
+2. Manually tap again to stop it
+3. No audio confirmation when actions succeed
 
-### Root Cause
+This breaks the hands-free experience when using devices like Meta Ray-Ban glasses or when hands are dirty from farm work.
 
-The `useElevenLabsVoice` hook passes `options?.onTranscript` directly to `useScribe`'s `onCommittedTranscript` callback. This creates a **stale closure** problem:
+### Solution Overview
 
-1. User stages eggs → `stagedEggs.length` becomes 3
-2. `handleVoiceTranscript` is recreated with the new `stagedEggs.length`
-3. BUT `useScribe` was initialized with the OLD callback reference
-4. When user says "save", the old callback runs with `stagedEggs.length === 0`
-5. The check `if (confirmedSave && stagedEggs.length > 0)` fails silently
+Add three key improvements:
+1. **Auto-start mic** when EggCollectionMode opens (optional, with user consent prompt)
+2. **Voice commands** to control mic: "mic on", "mic off", "stop listening"
+3. **Audio feedback tones** using Web Audio API for:
+   - Mic successfully turned on (ascending chime)
+   - Mic turned off (descending chime)
+   - Eggs successfully saved to carton (success melody)
 
-When the mic is toggled off/on, `useScribe` reconnects and picks up the new callback.
+---
 
-### Solution
+### Phase 1: Create Audio Feedback Hook
 
-Use a `useRef` pattern to ensure the callback always references the latest function:
+Create a new hook `useAudioFeedback` that generates tones using the Web Audio API (no external audio files needed).
 
-```text
-// File: src/hooks/useElevenLabsVoice.tsx
-
-┌──────────────────────────────────────────────────────────────┐
-│ BEFORE (stale closure)                                        │
-├──────────────────────────────────────────────────────────────┤
-│ onCommittedTranscript: (data) => {                           │
-│   options?.onTranscript?.(data.text);  // Captured once!     │
-│ }                                                             │
-├──────────────────────────────────────────────────────────────┤
-│ AFTER (always-fresh reference)                                │
-├──────────────────────────────────────────────────────────────┤
-│ const onTranscriptRef = useRef(options?.onTranscript);       │
-│                                                               │
-│ useEffect(() => {                                             │
-│   onTranscriptRef.current = options?.onTranscript;           │
-│ }, [options?.onTranscript]);                                  │
-│                                                               │
-│ onCommittedTranscript: (data) => {                           │
-│   onTranscriptRef.current?.(data.text);  // Always current!  │
-│ }                                                             │
-└──────────────────────────────────────────────────────────────┘
-```
-
-### Changes
-
-**File: `src/hooks/useElevenLabsVoice.tsx`**
-
-1. Add a `useRef` to store the latest `onTranscript` callback
-2. Add a `useEffect` to update the ref whenever the callback changes
-3. Update the `onCommittedTranscript` handler to call the ref
-4. Same pattern for `onError` callback
-
-### Updated Code
+**New file: `src/hooks/useAudioFeedback.tsx`**
 
 ```typescript
-import { useState, useCallback, useRef, useEffect } from 'react';
-import { useScribe, CommitStrategy } from '@elevenlabs/react';
-import { supabase } from '@/integrations/supabase/client';
+type FeedbackType = 'mic_on' | 'mic_off' | 'save_success' | 'error';
 
-interface UseElevenLabsVoiceOptions {
-  onTranscript?: (text: string) => void;
-  onError?: (error: string) => void;
-}
-
-export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
-  const [isConnecting, setIsConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const tokenRef = useRef<string | null>(null);
-
-  // Use refs to avoid stale closure in useScribe callbacks
-  const onTranscriptRef = useRef(options?.onTranscript);
-  const onErrorRef = useRef(options?.onError);
-
-  // Keep refs updated with latest callbacks
-  useEffect(() => {
-    onTranscriptRef.current = options?.onTranscript;
-  }, [options?.onTranscript]);
-
-  useEffect(() => {
-    onErrorRef.current = options?.onError;
-  }, [options?.onError]);
-
-  const scribe = useScribe({
-    modelId: 'scribe_v2_realtime',
-    commitStrategy: CommitStrategy.VAD,
-    onCommittedTranscript: (data) => {
-      console.log('[ElevenLabs] Committed transcript:', data.text);
-      onTranscriptRef.current?.(data.text);  // Always calls latest
-    },
-    onPartialTranscript: (data) => {
-      console.log('[ElevenLabs] Partial:', data.text);
-    },
-  });
-
-  const startListening = useCallback(async () => {
-    setIsConnecting(true);
-    setError(null);
-
-    try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
-
-      const { data, error: fnError } = await supabase.functions.invoke('elevenlabs-scribe-token');
-
-      if (fnError || !data?.token) {
-        throw new Error(fnError?.message || 'Failed to get transcription token');
-      }
-
-      tokenRef.current = data.token;
-
-      await scribe.connect({
-        token: data.token,
-        microphone: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-
-      console.log('[ElevenLabs] Connected to realtime transcription');
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to start voice input';
-      console.error('[ElevenLabs] Error:', errorMessage);
-      setError(errorMessage);
-      onErrorRef.current?.(errorMessage);  // Use ref here too
-    } finally {
-      setIsConnecting(false);
+export function useAudioFeedback() {
+  const play = useCallback((type: FeedbackType) => {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = ctx.createOscillator();
+    const gainNode = ctx.createGain();
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    
+    switch (type) {
+      case 'mic_on':
+        // Ascending two-tone chime (C5 → E5)
+        oscillator.frequency.setValueAtTime(523, ctx.currentTime);
+        oscillator.frequency.setValueAtTime(659, ctx.currentTime + 0.1);
+        gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+        oscillator.start(ctx.currentTime);
+        oscillator.stop(ctx.currentTime + 0.25);
+        break;
+        
+      case 'mic_off':
+        // Descending two-tone (E5 → C5)
+        oscillator.frequency.setValueAtTime(659, ctx.currentTime);
+        oscillator.frequency.setValueAtTime(523, ctx.currentTime + 0.1);
+        // ...
+        break;
+        
+      case 'save_success':
+        // Cheerful three-tone melody (C5 → E5 → G5)
+        // Multiple oscillators for chord effect
+        break;
+        
+      case 'error':
+        // Low buzz tone
+        break;
     }
-  }, [scribe]);
-
-  const stopListening = useCallback(() => {
-    console.log('[ElevenLabs] Disconnecting');
-    scribe.disconnect();
-    tokenRef.current = null;
-  }, [scribe]);
-
-  return {
-    isListening: scribe.isConnected,
-    isConnecting,
-    error,
-    startListening,
-    stopListening,
-    partialTranscript: scribe.partialTranscript,
-  };
+  }, []);
+  
+  return { play };
 }
 ```
 
-### Why This Works
+---
 
-- The `useScribe` callbacks are created once when the component mounts
-- Instead of capturing `options.onTranscript` directly (which would be stale), they now read from `onTranscriptRef.current`
-- The `useEffect` keeps `onTranscriptRef.current` always pointing to the latest callback
-- When user says "save", the callback correctly sees `stagedEggs.length === 3`
+### Phase 2: Add Mic Control Voice Commands to AI Parser
 
-### Summary
+Update the edge function to recognize mic control commands.
+
+**File: `supabase/functions/parse-egg-command/index.ts`**
+
+Add new action type:
+
+```typescript
+interface EggCommand {
+  action: "collect" | "set_box" | "confirm" | "cancel" | "query" 
+        | "mic_on" | "mic_off" | "unknown";  // NEW
+  // ...
+}
+```
+
+Update system prompt to handle:
+- "mic on" / "start listening" / "turn on microphone" → `mic_on`
+- "mic off" / "stop listening" / "turn off mic" / "pause" → `mic_off`
+
+---
+
+### Phase 3: Integrate Audio Feedback into EggCollectionMode
+
+**File: `src/components/duties/EggCollectionMode.tsx`**
+
+#### 3a. Import and use the audio hook
+
+```typescript
+import { useAudioFeedback } from '@/hooks/useAudioFeedback';
+
+// Inside component
+const { play: playAudio } = useAudioFeedback();
+```
+
+#### 3b. Play sounds on mic state changes
+
+```typescript
+// When mic starts
+const handleStartListening = async () => {
+  await startListening();
+  playAudio('mic_on');
+};
+
+// When mic stops
+const handleStopListening = () => {
+  stopListening();
+  playAudio('mic_off');
+};
+```
+
+#### 3c. Play sound on successful save
+
+```typescript
+// In confirmAndSaveEggs success path
+if (!error) {
+  playAudio('save_success');
+  toast({ title: `${newEggs.length} eggs added!` });
+}
+```
+
+#### 3d. Handle mic control via voice
+
+```typescript
+// In processAICommands
+case 'mic_on':
+  if (!isListening) {
+    startListening();
+    playAudio('mic_on');
+  }
+  break;
+  
+case 'mic_off':
+  if (isListening) {
+    stopListening();
+    playAudio('mic_off');
+  }
+  break;
+```
+
+---
+
+### Phase 4: Auto-Start Mic on Duty Open (with consent)
+
+Add a setting or just auto-start for returning users:
+
+```typescript
+// Option A: Always auto-start in Smart Mode
+useEffect(() => {
+  if (parseMode === 'ai' && canUseAI && hasCreditsForAI) {
+    // Small delay to let component mount
+    const timer = setTimeout(() => {
+      startListening();
+      playAudio('mic_on');
+    }, 500);
+    return () => clearTimeout(timer);
+  }
+}, []);
+
+// Option B: Remember user preference in localStorage
+const [autoStartMic, setAutoStartMic] = useLocalStorage('eggCollection.autoStartMic', false);
+```
+
+For now, we'll implement **Option A with Smart Mode** - if user has explicitly chosen Smart Mode, we auto-start the mic since they clearly want a hands-free experience.
+
+---
+
+### Summary of Changes
 
 | File | Change |
 |------|--------|
-| `src/hooks/useElevenLabsVoice.tsx` | Add refs for callbacks + useEffects to keep them fresh |
+| `src/hooks/useAudioFeedback.tsx` | **NEW** - Web Audio API hook for feedback tones |
+| `supabase/functions/parse-egg-command/index.ts` | Add `mic_on` and `mic_off` action types |
+| `src/hooks/useAIParser.tsx` | Add mic action types to interface |
+| `src/hooks/useEggVoiceCommands.tsx` | Add mic action types to export |
+| `src/components/duties/EggCollectionMode.tsx` | Integrate audio feedback, handle mic commands, auto-start option |
 
-### Expected Result
+---
 
-- User stages 3 eggs via voice
-- User says "save" or "done"
-- System correctly sees `stagedEggs.length === 3` and saves eggs
-- No need to toggle mic off/on
+### Expected Hands-Free Workflow
 
+```text
+[User opens Egg Collection duty in Smart Mode]
+→ 🔔 Ascending chime plays
+→ 🎤 Mic auto-starts
+
+"3 brown eggs for sale"
+→ System stages 3 brown eggs
+
+"done"  
+→ 🎵 Success melody plays
+→ Eggs saved to carton
+
+"mic off"
+→ 🔔 Descending chime plays  
+→ Mic stops listening
+
+[Later, hands are dirty again]
+"mic on"
+→ 🔔 Ascending chime plays
+→ Mic resumes
+```
+
+---
+
+### Technical Details
+
+**Web Audio API Tone Generation (no external files):**
+
+```typescript
+// Simple beep tone generator
+function playTone(frequency: number, duration: number, volume = 0.3) {
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  
+  osc.type = 'sine';
+  osc.frequency.value = frequency;
+  gain.gain.setValueAtTime(volume, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+  
+  osc.start();
+  osc.stop(ctx.currentTime + duration);
+}
+```
+
+**Frequency reference for pleasant tones:**
+- C5: 523 Hz
+- E5: 659 Hz
+- G5: 784 Hz
+- A5: 880 Hz
+
+---
+
+### Future Enhancements
+
+- **Speech synthesis responses** via ElevenLabs TTS ("Saved 5 eggs")
+- **User preference toggle** for audio feedback on/off
+- **Distinct tones** for different egg colors or destinations
