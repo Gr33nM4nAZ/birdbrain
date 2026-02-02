@@ -6,8 +6,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { useLocationBreedColors, getGuessedSource } from '@/hooks/useLocationBreedColors';
 import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
-import { useEggVoiceCommands, EggDestination } from '@/hooks/useEggVoiceCommands';
-import { usePerplexityParser } from '@/hooks/usePerplexityParser';
+import { useEggVoiceCommands, EggDestination, VoiceAction } from '@/hooks/useEggVoiceCommands';
+import { useAIParser, AIEggCommand } from '@/hooks/useAIParser';
 import { useUserCredits } from '@/hooks/useUserCredits';
 import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
@@ -170,8 +170,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Voice commands hook - local (fast) parser
   const { parseTranscript } = useEggVoiceCommands(quickColors);
   
-  // AI-powered parser with credit system
-  const { parseWithAI, isLoading: isAIParsing } = usePerplexityParser({
+  // Get nesting box names for AI context
+  const boxNames = nestingBoxes.map(b => b.name_or_number);
+  
+  // AI-powered parser with credit system (now using Lovable AI)
+  const { parseWithAI, isLoading: isAIParsing } = useAIParser({
     onError: (error) => toast({ variant: 'destructive', title: 'AI Parse Error', description: error }),
   });
   const { balance: creditBalance, spendCredits, refetch: refetchCredits } = useUserCredits();
@@ -188,8 +191,75 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const transcriptBufferRef = useRef<string[]>([]);
   const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Helper to process commands (shared between local and AI parsing)
-  const processCommands = useCallback((commands: Array<{ action: string; count: number; color?: string; destination?: EggDestination }>) => {
+  // Helper to find and select a nesting box by name/number
+  const selectBoxByName = useCallback((boxName: string) => {
+    const box = nestingBoxes.find(b => 
+      b.name_or_number === boxName ||
+      b.name_or_number.toLowerCase() === boxName.toLowerCase() ||
+      b.name_or_number.toLowerCase().includes(boxName.toLowerCase()) ||
+      boxName.toLowerCase().includes(b.name_or_number.toLowerCase())
+    );
+    if (box) {
+      setSelectedBox(box);
+      toast({ title: `📦 Selected ${box.name_or_number}` });
+      return true;
+    }
+    return false;
+  }, [nestingBoxes, toast]);
+
+  // Helper to process AI commands (handles all action types)
+  const processAICommands = useCallback((commands: AIEggCommand[]) => {
+    let totalCollected = 0;
+    let confirmedSave = false;
+    let cancelled = false;
+    
+    for (const cmd of commands) {
+      switch (cmd.action) {
+        case 'collect':
+          // Handle nesting box selection if provided with collect command
+          if (cmd.nesting_box) {
+            selectBoxByName(cmd.nesting_box);
+          }
+          // Stage the eggs
+          if (cmd.color) {
+            const count = cmd.count || 1;
+            for (let i = 0; i < count; i++) {
+              stageEggRef.current?.(cmd.color, cmd.destination);
+              totalCollected++;
+            }
+          }
+          break;
+          
+        case 'set_box':
+          if (cmd.nesting_box) {
+            selectBoxByName(cmd.nesting_box);
+          }
+          break;
+          
+        case 'confirm':
+          // Trigger save via the exposed function
+          confirmedSave = true;
+          break;
+          
+        case 'cancel':
+          cancelled = true;
+          break;
+          
+        case 'query':
+          // For now, just acknowledge queries - future: actually answer them
+          toast({ 
+            title: '❓ Query detected', 
+            description: cmd.query || 'Queries coming soon!' 
+          });
+          break;
+      }
+    }
+    
+    return { totalCollected, confirmedSave, cancelled };
+  }, [selectBoxByName, toast]);
+
+  // Helper to process local commands (simpler, only handles collect)
+  const processLocalCommands = useCallback((commands: Array<{ action: string; count: number; color?: string | null; destination?: EggDestination }>) => {
     let totalCollected = 0;
     for (const cmd of commands) {
       if (cmd.action === 'collect' && cmd.color) {
@@ -233,17 +303,34 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           refetchCredits();
         }
         
-        // Use AI parser
-        const aiCommands = await parseWithAI(fullTranscript, quickColors);
+        // Use AI parser with full context (colors + nesting boxes)
+        const aiCommands = await parseWithAI(fullTranscript, quickColors, boxNames);
         if (aiCommands.length > 0) {
-          const totalCollected = processCommands(aiCommands);
+          const { totalCollected, confirmedSave, cancelled } = processAICommands(aiCommands);
+          
+          // Handle confirm action
+          if (confirmedSave && stagedEggs.length > 0) {
+            toast({ title: '💾 Saving eggs...', description: `Confirming ${stagedEggs.length} eggs` });
+            // Use setTimeout to allow state to update before calling confirmAndSaveEggs
+            setTimeout(() => {
+              confirmAndSaveEggsRef.current?.();
+            }, 100);
+          }
+          
+          // Handle cancel action
+          if (cancelled) {
+            clearStagedEggsRef.current?.();
+            toast({ title: '🗑️ Cleared staged eggs' });
+          }
+          
+          // Show feedback for collected eggs
           if (totalCollected > 0) {
             const creditsMsg = (!isFoundingMember && !isAlphaFoundingMember) 
               ? ` (${creditBalance - 1} credits left)` 
               : '';
             toast({
               title: `🧠 Smart: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged${creditsMsg}`,
-              description: 'Tap "Confirm & Add" to save to carton',
+              description: 'Say "done" or "save" to confirm',
             });
           }
         }
@@ -251,7 +338,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         // Use local (quick) parser
         const commands = parseTranscript(fullTranscript);
         if (commands.length > 0) {
-          const totalCollected = processCommands(commands);
+          const totalCollected = processLocalCommands(commands);
           if (totalCollected > 0) {
             toast({
               title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged`,
@@ -261,7 +348,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         }
       }
     }, 1500);
-  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, spendCredits, refetchCredits, creditBalance, quickColors, processCommands, toast]);
+  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, spendCredits, refetchCredits, creditBalance, quickColors, boxNames, processAICommands, processLocalCommands, stagedEggs.length, toast]);
 
   const {
     isListening,
@@ -274,8 +361,10 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     onError: (error) => toast({ variant: 'destructive', title: 'Voice Error', description: error }),
   });
 
-  // Ref to allow stageEgg to be called from voice handler
+  // Refs to allow functions to be called from voice handler (defined before the functions)
   const stageEggRef = useRef<((color: string, voiceDestination?: EggDestination) => void) | null>(null);
+  const confirmAndSaveEggsRef = useRef<(() => Promise<void>) | null>(null);
+  const clearStagedEggsRef = useRef<(() => void) | null>(null);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -490,6 +579,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     setStagedEggs([]);
   };
 
+  // Assign refs for voice handler access
+  clearStagedEggsRef.current = clearStagedEggs;
+
   // CONFIRM AND SAVE staged eggs to database
   const confirmAndSaveEggs = async () => {
     if (!currentFarm || !user || !activeCarton || stagedEggs.length === 0) return;
@@ -573,7 +665,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     }
   };
 
-  // Handle destination change and update active carton incubation flag
+  // Assign ref for voice handler access
+  confirmAndSaveEggsRef.current = confirmAndSaveEggs;
+
   const handleDestinationChange = async (value: string) => {
     if (!value) return;
     const newDestination = value as EggDestination;
