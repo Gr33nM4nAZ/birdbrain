@@ -235,17 +235,19 @@ export function GenerateQRDialog({
             </div>
           ) : qrCode ? (
             <>
-              <div className="bg-white p-4 rounded-lg shadow-sm border">
+              <div className="bg-white p-6 rounded-lg shadow-sm border">
                 <QRCodeSVG
                   id="qr-dialog-svg"
                   value={qrUrl}
-                  size={200}
+                  size={256}
                   level="M"
                   includeMargin={false}
                   bgColor="#FFFFFF"
                   fgColor="#000000"
                 />
               </div>
+              
+              <p className="font-medium text-lg text-center">{displayLabel}</p>
 
               <p className="text-sm text-muted-foreground text-center">
                 {SCAN_INSTRUCTION}

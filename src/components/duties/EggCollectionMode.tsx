@@ -1216,30 +1216,20 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               {nestingBoxes.map(box => {
                 const boxEggsToday = eggs.filter(e => e.nesting_box_id === box.id).length;
                 return (
-                  <div key={box.id} className="relative flex items-center gap-0.5">
-                    <Button
-                      variant={selectedBox?.id === box.id ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setSelectedBox(box)}
-                      className="relative"
-                    >
-                      {box.name_or_number}
-                      {boxEggsToday > 0 && (
-                        <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full w-4 h-4 flex items-center justify-center">
-                          {boxEggsToday}
-                        </span>
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 w-8 p-0 opacity-60 hover:opacity-100"
-                      onClick={() => setQrDialogBox(box)}
-                      title={`Generate QR for ${box.name_or_number}`}
-                    >
-                      <QrCode className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                  <Button
+                    key={box.id}
+                    variant={selectedBox?.id === box.id ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setSelectedBox(box)}
+                    className="relative"
+                  >
+                    {box.name_or_number}
+                    {boxEggsToday > 0 && (
+                      <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full w-4 h-4 flex items-center justify-center">
+                        {boxEggsToday}
+                      </span>
+                    )}
+                  </Button>
                 );
               })}
             </div>
@@ -1252,21 +1242,52 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 to track eggs by location.
               </p>
             )}
-            
-            {/* Generate QR for Housing */}
-            {(housingId || duty.related_housing_id) && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowHousingQR(true)}
-                className="mt-3 w-full"
-              >
-                <QrCode className="h-4 w-4 mr-2" />
-                Generate QR for Housing
-              </Button>
-            )}
           </CardContent>
         </Card>
+
+        {/* QR Labels Card - Clear and Prominent */}
+        {nestingBoxes.length > 0 && (
+          <Card className="shadow-warm border-primary/20 border-2">
+            <CardHeader className="pb-2">
+              <CardTitle className="font-heading text-lg flex items-center gap-2">
+                <QrCode className="h-5 w-5 text-primary" />
+                Print QR Labels
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Label your nesting boxes for faster egg collection
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {/* Grid of nesting box QR buttons - LARGER and CLEARER */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {nestingBoxes.map(box => (
+                  <Button
+                    key={box.id}
+                    variant="outline"
+                    className="h-auto py-3 flex flex-col items-center gap-1"
+                    onClick={() => setQrDialogBox(box)}
+                  >
+                    <QrCode className="h-6 w-6" />
+                    <span className="font-medium">{box.name_or_number}</span>
+                    <span className="text-xs text-muted-foreground">Print Label</span>
+                  </Button>
+                ))}
+              </div>
+              
+              {/* Housing QR */}
+              {(housingId || duty.related_housing_id) && (
+                <Button
+                  variant="default"
+                  className="w-full h-12"
+                  onClick={() => setShowHousingQR(true)}
+                >
+                  <QrCode className="h-5 w-5 mr-2" />
+                  Print Housing Label
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Quick Color Picker - DYNAMIC COLORS FROM LOCATION BREEDS */}
         <Card className="shadow-warm border-2 border-primary/20">
