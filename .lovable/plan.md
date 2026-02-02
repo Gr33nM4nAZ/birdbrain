@@ -146,4 +146,3 @@ All existing features will work:
 | Android | Download from Google Play |
 
 All four share the same codebase - build once, deploy everywhere.
-
