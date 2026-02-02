@@ -1,168 +1,91 @@
 
-# Plan: Add QR Code Generation to Egg Collection Duty Page
+# Plan: Fix Mobile "Zoomed In" Layout on Egg Collection Page
 
-## Summary
+## Root Cause Analysis
 
-Add QR code generation and storage functionality directly into the Egg Collection page (`EggCollectionMode.tsx`), enabling users to generate printable QR codes for nesting boxes right from the duty workflow.
+After deep investigation, the "zoomed in" appearance is caused by:
 
----
-
-## Current State
-
-Looking at your screenshot, you're on the **Egg Collection** page which is rendered by `EggCollectionMode.tsx`. This component:
-- Has nesting box selection (lines 1200-1241)
-- Knows which housing/flock the duty is related to via `housingId` and `flockId` props
-- Does NOT currently have any QR code generation functionality
-
-The QR system already exists:
-- `useQRCodes` hook can generate/store QR codes for `NESTING_BOX`, `HOUSING`, etc.
-- `GenerateQRDialog` component provides the full QR generation, download, and print UI
+1. **Missing `overflow-x: hidden`** - No element prevents horizontal scroll when content momentarily overflows
+2. **Double padding** - AppLayout adds `p-4` AND EggCollectionMode adds `px-4` = 32px each side
+3. **Fixed bottom button spans full viewport** - Uses `left-0 right-0` which ignores content area constraints
+4. **No explicit width control** - Nothing prevents flex children from expanding beyond viewport
 
 ---
 
 ## Solution
 
-Add a **"Generate QR"** button next to each nesting box button, allowing users to create and print QR codes directly from the egg collection workflow.
+### Change 1: Add `overflow-x-hidden` to AppLayout
 
-### Changes to `src/components/duties/EggCollectionMode.tsx`
+Prevent ANY horizontal scroll on the main content area.
 
-| Change | Description |
-|--------|-------------|
-| Import `QrCode` icon | Add Lucide icon import |
-| Import `GenerateQRDialog` | Import the QR dialog component |
-| Add `showQRDialog` state | Track which nesting box QR dialog is open for |
-| Add QR button per nesting box | Small QR icon button next to each nesting box button |
-| Add housing-level QR button | Allow generating QR for the duty's housing location |
-| Render `GenerateQRDialog` | Conditionally render dialog when a box is selected for QR generation |
-
-### UI Placement
-
-The Nesting Box card (around line 1200) will be updated:
-
-```text
-Current:
-  [Any Box] [A1] [A2] [A3] ...
-
-Updated:
-  [Any Box] [A1 📱] [A2 📱] [A3 📱] ...
-                ^-- QR icon opens GenerateQRDialog for that box
-
-  + "Generate QR for Housing" button at bottom if housingId is available
-```
-
----
-
-## Technical Implementation
-
-### 1. Add Imports (top of file)
+**File: `src/components/AppLayout.tsx`**
 
 ```typescript
-import { QrCode } from 'lucide-react';
-import { GenerateQRDialog } from '@/components/qr/GenerateQRDialog';
+// Line 19 - Add overflow-x-hidden to main
+<main className="flex-1 p-4 sm:p-6 bg-background min-h-screen-safe overflow-x-hidden">
 ```
 
-### 2. Add State for QR Dialog
+### Change 2: Remove duplicate padding from EggCollectionMode
+
+Since AppLayout already provides `p-4`, EggCollectionMode shouldn't add MORE horizontal padding.
+
+**File: `src/components/duties/EggCollectionMode.tsx`**
 
 ```typescript
-const [qrDialogBox, setQrDialogBox] = useState<NestingBox | null>(null);
-const [showHousingQR, setShowHousingQR] = useState(false);
+// Line 857 - Remove px-4 (AppLayout already has padding)
+<div className="min-h-screen-safe space-y-4 animate-fade-in max-w-2xl mx-auto pb-32">
 ```
 
-### 3. Update Nesting Box Section
+### Change 3: Make fixed bottom button respect content width
 
-Add a QR button next to each nesting box:
+The fixed button currently uses `left-0 right-0` which spans the full viewport. On mobile with sidebar, this causes mismatch.
+
+**File: `src/components/duties/EggCollectionMode.tsx`**
 
 ```typescript
-{nestingBoxes.map(box => (
-  <div key={box.id} className="relative flex items-center gap-1">
-    <Button
-      variant={selectedBox?.id === box.id ? "default" : "outline"}
-      size="sm"
-      onClick={() => setSelectedBox(box)}
-    >
-      {box.name_or_number}
-      {/* existing badge */}
-    </Button>
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-8 w-8 p-0"
-      onClick={() => setQrDialogBox(box)}
-      title={`Generate QR for ${box.name_or_number}`}
-    >
-      <QrCode className="h-4 w-4" />
-    </Button>
+// Line 1450 - Add w-full and max-w constraint properly
+<div className="fixed bottom-0 inset-x-0 p-4 pb-safe bg-background/95 backdrop-blur border-t z-50">
+  <div className="max-w-2xl mx-auto px-4">
+    {/* Button content */}
   </div>
-))}
+</div>
 ```
 
-### 4. Add Housing QR Button
+The `inset-x-0` is same as `left-0 right-0` but more explicit. The inner container with `px-4` ensures button aligns with page content.
 
-Below the nesting boxes, add option to generate QR for the housing:
+### Change 4: Add explicit width control to SidebarInset
 
-```typescript
-{housingId && (
-  <Button
-    variant="outline"
-    size="sm"
-    onClick={() => setShowHousingQR(true)}
-    className="mt-2"
-  >
-    <QrCode className="h-4 w-4 mr-2" />
-    Generate QR for Housing
-  </Button>
-)}
-```
+Prevent the sidebar content area from ever causing overflow.
 
-### 5. Add GenerateQRDialog Renders
-
-At the end of the component (before closing AppLayout):
+**File: `src/components/AppLayout.tsx`**
 
 ```typescript
-{/* QR Dialog for Nesting Box */}
-<GenerateQRDialog
-  open={!!qrDialogBox}
-  onOpenChange={(open) => !open && setQrDialogBox(null)}
-  assetType="NESTING_BOX"
-  assetId={qrDialogBox?.id || ''}
-  defaultLabel={qrDialogBox?.name_or_number}
-/>
-
-{/* QR Dialog for Housing */}
-<GenerateQRDialog
-  open={showHousingQR}
-  onOpenChange={setShowHousingQR}
-  assetType="HOUSING"
-  assetId={housingId || duty.related_housing_id || ''}
-  defaultLabel={`Housing - Egg Collection`}
-/>
+// Line 14 - Add overflow-hidden and w-full to SidebarInset
+<SidebarInset className="flex-1 overflow-hidden w-full">
 ```
 
 ---
 
-## Files Modified
+## Files to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Add QR code generation for nesting boxes and housing |
+| `src/components/AppLayout.tsx` | Add `overflow-x-hidden` to main, `overflow-hidden w-full` to SidebarInset |
+| `src/components/duties/EggCollectionMode.tsx` | Remove `px-4` from main container, add `px-4` inside fixed bottom wrapper |
 
 ---
 
-## User Experience
+## Why This Fixes It
 
-After implementation:
-1. Open an Egg Collection duty
-2. See QR icons (📱) next to each nesting box button
-3. Tap QR icon → opens dialog with QR code for that specific box
-4. Download as PNG/PDF or Print directly
-5. Scanning the QR code later will identify which box it is for proof-of-work logging
+- **`overflow-x-hidden`** on AppLayout main = Content CAN'T cause horizontal scroll
+- **Removing duplicate `px-4`** = Single source of horizontal padding (AppLayout's `p-4`)
+- **Fixed button with inner padding** = Button width matches content, not viewport
+- **`w-full` on SidebarInset** = Explicit width prevents flex expansion bugs
 
 ---
 
-## Testing
+## Visual Result
 
-1. Open Egg Collection duty on mobile
-2. Verify QR icon appears next to each nesting box
-3. Tap QR icon → verify dialog opens and generates code
-4. Test PNG download and Print functions
-5. Close dialog and verify it can be reopened for different boxes
+Before: Content + fixed button = wider than viewport → browser shows "zoomed" view
+
+After: Everything constrained to viewport width → proper mobile fit with both margins visible
