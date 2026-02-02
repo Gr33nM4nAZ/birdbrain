@@ -6,7 +6,7 @@ const corsHeaders = {
 };
 
 interface EggCommand {
-  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "unknown";
+  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "unknown";
   count?: number;
   color?: string;
   destination?: "sale" | "incubation" | "farm_consumption";
@@ -59,6 +59,12 @@ Example outputs:
 
 "cancel" / "clear" / "never mind" / "start over" →
 {"commands": [{"action": "cancel"}], "isQuery": false}
+
+"mic on" / "start listening" / "turn on microphone" / "resume listening" →
+{"commands": [{"action": "mic_on"}], "isQuery": false}
+
+"mic off" / "stop listening" / "turn off mic" / "pause" / "mute" →
+{"commands": [{"action": "mic_off"}], "isQuery": false}
 
 "how many eggs today?" →
 {"commands": [{"action": "query", "query": "how many eggs today?"}], "isQuery": true}

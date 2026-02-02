@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react';
 export type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
 
 // Voice action types for the enhanced hands-free experience
-export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'remove' | 'unknown';
+export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'remove' | 'mic_on' | 'mic_off' | 'unknown';
 
 export interface EggCommand {
   action: VoiceAction;

@@ -10,6 +10,7 @@ import { useEggVoiceCommands, EggDestination, VoiceAction } from '@/hooks/useEgg
 import { useAIParser, AIEggCommand } from '@/hooks/useAIParser';
 import { useUserCredits } from '@/hooks/useUserCredits';
 import { useSubscription } from '@/hooks/useSubscription';
+import { useAudioFeedback } from '@/hooks/useAudioFeedback';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -180,6 +181,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const { balance: creditBalance, spendCredits, refetch: refetchCredits } = useUserCredits();
   const { isFoundingMember, isAlphaFoundingMember, isFreeTier } = useSubscription();
   
+  // Audio feedback for hands-free experience
+  const { play: playAudio } = useAudioFeedback();
+  
   // Voice parsing mode: 'local' (Quick Mode) or 'ai' (Smart Mode)
   const [parseMode, setParseMode] = useState<'local' | 'ai'>('local');
   
@@ -190,6 +194,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Voice transcript buffer for debounced processing
   const transcriptBufferRef = useRef<string[]>([]);
   const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Refs for audio and mic control from voice commands
+  const playAudioRef = useRef(playAudio);
+  const startListeningRef = useRef<(() => Promise<void>) | null>(null);
+  const stopListeningRef = useRef<(() => void) | null>(null);
 
   // Helper to find and select a nesting box by name/number
   const selectBoxByName = useCallback((boxName: string) => {
@@ -212,6 +221,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     let totalCollected = 0;
     let confirmedSave = false;
     let cancelled = false;
+    let micOn = false;
+    let micOff = false;
     
     for (const cmd of commands) {
       switch (cmd.action) {
@@ -245,6 +256,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           cancelled = true;
           break;
           
+        case 'mic_on':
+          micOn = true;
+          break;
+          
+        case 'mic_off':
+          micOff = true;
+          break;
+          
         case 'query':
           // For now, just acknowledge queries - future: actually answer them
           toast({ 
@@ -255,7 +274,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       }
     }
     
-    return { totalCollected, confirmedSave, cancelled };
+    return { totalCollected, confirmedSave, cancelled, micOn, micOff };
   }, [selectBoxByName, toast]);
 
   // Helper to process local commands (simpler, only handles collect)
@@ -306,7 +325,19 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         // Use AI parser with full context (colors + nesting boxes)
         const aiCommands = await parseWithAI(fullTranscript, quickColors, boxNames);
         if (aiCommands.length > 0) {
-          const { totalCollected, confirmedSave, cancelled } = processAICommands(aiCommands);
+          const { totalCollected, confirmedSave, cancelled, micOn, micOff } = processAICommands(aiCommands);
+          
+          // Handle mic control via voice
+          if (micOn) {
+            // Already listening if we received this command, but acknowledge
+            toast({ title: '🎤 Microphone is on' });
+          }
+          
+          if (micOff) {
+            stopListeningRef.current?.();
+            playAudioRef.current('mic_off');
+            toast({ title: '🎤 Microphone off' });
+          }
           
           // Handle confirm action
           if (confirmedSave && stagedEggs.length > 0) {
@@ -320,6 +351,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           // Handle cancel action
           if (cancelled) {
             clearStagedEggsRef.current?.();
+            playAudioRef.current('error');
             toast({ title: '🗑️ Cleared staged eggs' });
           }
           
@@ -358,8 +390,21 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     partialTranscript,
   } = useElevenLabsVoice({
     onTranscript: handleVoiceTranscript,
-    onError: (error) => toast({ variant: 'destructive', title: 'Voice Error', description: error }),
+    onError: (error) => {
+      playAudioRef.current('error');
+      toast({ variant: 'destructive', title: 'Voice Error', description: error });
+    },
   });
+
+  // Keep refs updated for voice command handler access
+  useEffect(() => {
+    playAudioRef.current = playAudio;
+  }, [playAudio]);
+  
+  useEffect(() => {
+    startListeningRef.current = startListening;
+    stopListeningRef.current = stopListening;
+  }, [startListening, stopListening]);
 
   // Refs to allow functions to be called from voice handler (defined before the functions)
   const stageEggRef = useRef<((color: string, voiceDestination?: EggDestination) => void) | null>(null);
@@ -374,6 +419,24 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       }
     };
   }, []);
+  
+  // Auto-start mic in Smart Mode for hands-free experience
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (parseMode === 'ai' && canUseAI && hasCreditsForAI && !autoStartedRef.current && !isListening && !isConnecting) {
+      autoStartedRef.current = true;
+      // Small delay to let component fully mount and get user gesture context
+      const timer = setTimeout(async () => {
+        try {
+          await startListening();
+          playAudio('mic_on');
+        } catch (err) {
+          console.warn('[EggCollection] Auto-start mic failed:', err);
+        }
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [parseMode, canUseAI, hasCreditsForAI, isListening, isConnecting, startListening, playAudio]);
 
   // Fetch nesting boxes, cartons, today's eggs, and layer birds
   const fetchData = useCallback(async () => {
@@ -632,6 +695,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         .select();
 
       if (error) {
+        playAudio('error');
         toast({ variant: 'destructive', title: 'Error saving eggs', description: error.message });
         return;
       }
@@ -641,6 +705,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       setSessionEggs(prev => [...prev, ...newEggs]);
       setStagedEggs([]); // Clear staging area
 
+      // Play success audio feedback
+      playAudio('save_success');
+      
       toast({
         title: `${newEggs.length} eggs added!`,
         description: `Added to ${activeCarton.carton_number}`,
@@ -659,6 +726,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       }
     } catch (err) {
       console.error('Error saving eggs:', err);
+      playAudio('error');
       toast({ variant: 'destructive', title: 'Error', description: 'Failed to save eggs' });
     } finally {
       setIsSaving(false);
@@ -667,6 +735,21 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
 
   // Assign ref for voice handler access
   confirmAndSaveEggsRef.current = confirmAndSaveEggs;
+  
+  // Mic control handlers with audio feedback
+  const handleStartListening = useCallback(async () => {
+    try {
+      await startListening();
+      playAudio('mic_on');
+    } catch (err) {
+      console.error('[EggCollection] Start listening failed:', err);
+    }
+  }, [startListening, playAudio]);
+  
+  const handleStopListening = useCallback(() => {
+    stopListening();
+    playAudio('mic_off');
+  }, [stopListening, playAudio]);
 
   const handleDestinationChange = async (value: string) => {
     if (!value) return;
@@ -871,7 +954,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                     "gap-2 transition-all min-w-[90px]",
                     isListening && "animate-pulse"
                   )}
-                  onClick={isListening ? stopListening : startListening}
+                  onClick={isListening ? handleStopListening : handleStartListening}
                   disabled={isConnecting}
                 >
                   {isConnecting ? (
