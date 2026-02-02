@@ -1,258 +1,149 @@
 
-## Plan: Hands-Free Voice Experience with Audio Feedback
 
-### Problem Summary
-Currently the user must:
-1. Manually tap to start the microphone
-2. Manually tap again to stop it
-3. No audio confirmation when actions succeed
+## Plan: BirdBrain Mobile App Setup with Capacitor
 
-This breaks the hands-free experience when using devices like Meta Ray-Ban glasses or when hands are dirty from farm work.
+### Overview
 
-### Solution Overview
-
-Add three key improvements:
-1. **Auto-start mic** when EggCollectionMode opens (optional, with user consent prompt)
-2. **Voice commands** to control mic: "mic on", "mic off", "stop listening"
-3. **Audio feedback tones** using Web Audio API for:
-   - Mic successfully turned on (ascending chime)
-   - Mic turned off (descending chime)
-   - Eggs successfully saved to carton (success melody)
+Set up Capacitor to wrap the existing BirdBrain web app as a native mobile app for both iOS and Android app stores, while also enabling PWA functionality for users who prefer browser installation.
 
 ---
 
-### Phase 1: Create Audio Feedback Hook
+### Phase 1: PWA Configuration
 
-Create a new hook `useAudioFeedback` that generates tones using the Web Audio API (no external audio files needed).
+Add Progressive Web App support so users can install directly from their browser.
 
-**New file: `src/hooks/useAudioFeedback.tsx`**
+**Changes:**
+1. Install `vite-plugin-pwa` package
+2. Configure PWA manifest in `vite.config.ts` with app name, icons, theme colors
+3. Add mobile-optimized meta tags to `index.html`
+4. Create PWA icons in `/public` folder (multiple sizes)
+5. Create optional `/install` page with install instructions
 
+**Result:** Users visiting birdbrain.site on mobile can "Add to Home Screen" for an app-like experience.
+
+---
+
+### Phase 2: Capacitor Setup
+
+Initialize Capacitor for native iOS and Android builds.
+
+**Install Dependencies:**
+```bash
+npm install @capacitor/core @capacitor/cli @capacitor/ios @capacitor/android
+```
+
+**Initialize Capacitor:**
+```bash
+npx cap init
+```
+
+**Configuration (`capacitor.config.ts`):**
 ```typescript
-type FeedbackType = 'mic_on' | 'mic_off' | 'save_success' | 'error';
-
-export function useAudioFeedback() {
-  const play = useCallback((type: FeedbackType) => {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const oscillator = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-    
-    oscillator.connect(gainNode);
-    gainNode.connect(ctx.destination);
-    
-    switch (type) {
-      case 'mic_on':
-        // Ascending two-tone chime (C5 → E5)
-        oscillator.frequency.setValueAtTime(523, ctx.currentTime);
-        oscillator.frequency.setValueAtTime(659, ctx.currentTime + 0.1);
-        gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
-        oscillator.start(ctx.currentTime);
-        oscillator.stop(ctx.currentTime + 0.25);
-        break;
-        
-      case 'mic_off':
-        // Descending two-tone (E5 → C5)
-        oscillator.frequency.setValueAtTime(659, ctx.currentTime);
-        oscillator.frequency.setValueAtTime(523, ctx.currentTime + 0.1);
-        // ...
-        break;
-        
-      case 'save_success':
-        // Cheerful three-tone melody (C5 → E5 → G5)
-        // Multiple oscillators for chord effect
-        break;
-        
-      case 'error':
-        // Low buzz tone
-        break;
-    }
-  }, []);
-  
-  return { play };
+{
+  appId: 'app.lovable.8a6421c067da4412a7e72f4c83ebcaeb',
+  appName: 'birdybrain',
+  webDir: 'dist',
+  server: {
+    url: 'https://8a6421c0-67da-4412-a7e7-2f4c83ebcaeb.lovableproject.com?forceHideBadge=true',
+    cleartext: true
+  }
 }
 ```
 
----
-
-### Phase 2: Add Mic Control Voice Commands to AI Parser
-
-Update the edge function to recognize mic control commands.
-
-**File: `supabase/functions/parse-egg-command/index.ts`**
-
-Add new action type:
-
-```typescript
-interface EggCommand {
-  action: "collect" | "set_box" | "confirm" | "cancel" | "query" 
-        | "mic_on" | "mic_off" | "unknown";  // NEW
-  // ...
-}
-```
-
-Update system prompt to handle:
-- "mic on" / "start listening" / "turn on microphone" → `mic_on`
-- "mic off" / "stop listening" / "turn off mic" / "pause" → `mic_off`
+The `server.url` enables **hot-reload** during development - changes you make in Lovable will instantly appear on your phone!
 
 ---
 
-### Phase 3: Integrate Audio Feedback into EggCollectionMode
+### Phase 3: Native Platform Setup (Your Computer)
 
-**File: `src/components/duties/EggCollectionMode.tsx`**
+After exporting to GitHub and cloning locally:
 
-#### 3a. Import and use the audio hook
-
-```typescript
-import { useAudioFeedback } from '@/hooks/useAudioFeedback';
-
-// Inside component
-const { play: playAudio } = useAudioFeedback();
+**For iOS (requires Mac with Xcode):**
+```bash
+npm install
+npx cap add ios
+npx cap update ios
+npm run build
+npx cap sync
+npx cap run ios
 ```
 
-#### 3b. Play sounds on mic state changes
-
-```typescript
-// When mic starts
-const handleStartListening = async () => {
-  await startListening();
-  playAudio('mic_on');
-};
-
-// When mic stops
-const handleStopListening = () => {
-  stopListening();
-  playAudio('mic_off');
-};
-```
-
-#### 3c. Play sound on successful save
-
-```typescript
-// In confirmAndSaveEggs success path
-if (!error) {
-  playAudio('save_success');
-  toast({ title: `${newEggs.length} eggs added!` });
-}
-```
-
-#### 3d. Handle mic control via voice
-
-```typescript
-// In processAICommands
-case 'mic_on':
-  if (!isListening) {
-    startListening();
-    playAudio('mic_on');
-  }
-  break;
-  
-case 'mic_off':
-  if (isListening) {
-    stopListening();
-    playAudio('mic_off');
-  }
-  break;
+**For Android (requires Android Studio):**
+```bash
+npm install
+npx cap add android
+npx cap update android
+npm run build
+npx cap sync
+npx cap run android
 ```
 
 ---
 
-### Phase 4: Auto-Start Mic on Duty Open (with consent)
+### Phase 4: Mobile-Specific Optimizations
 
-Add a setting or just auto-start for returning users:
-
-```typescript
-// Option A: Always auto-start in Smart Mode
-useEffect(() => {
-  if (parseMode === 'ai' && canUseAI && hasCreditsForAI) {
-    // Small delay to let component mount
-    const timer = setTimeout(() => {
-      startListening();
-      playAudio('mic_on');
-    }, 500);
-    return () => clearTimeout(timer);
-  }
-}, []);
-
-// Option B: Remember user preference in localStorage
-const [autoStartMic, setAutoStartMic] = useLocalStorage('eggCollection.autoStartMic', false);
-```
-
-For now, we'll implement **Option A with Smart Mode** - if user has explicitly chosen Smart Mode, we auto-start the mic since they clearly want a hands-free experience.
-
----
-
-### Summary of Changes
+**Files to update:**
 
 | File | Change |
 |------|--------|
-| `src/hooks/useAudioFeedback.tsx` | **NEW** - Web Audio API hook for feedback tones |
-| `supabase/functions/parse-egg-command/index.ts` | Add `mic_on` and `mic_off` action types |
-| `src/hooks/useAIParser.tsx` | Add mic action types to interface |
-| `src/hooks/useEggVoiceCommands.tsx` | Add mic action types to export |
-| `src/components/duties/EggCollectionMode.tsx` | Integrate audio feedback, handle mic commands, auto-start option |
+| `vite.config.ts` | Add PWA plugin with manifest configuration |
+| `index.html` | Add mobile meta tags, apple-touch-icon, theme-color |
+| `capacitor.config.ts` | **NEW** - Capacitor configuration with hot-reload |
+| `public/manifest.json` | **NEW** - PWA manifest with icons and app info |
+| `public/icons/` | **NEW** - App icons in multiple sizes (192x192, 512x512) |
 
 ---
 
-### Expected Hands-Free Workflow
+### Phase 5: Your Local Setup Steps
 
-```text
-[User opens Egg Collection duty in Smart Mode]
-→ 🔔 Ascending chime plays
-→ 🎤 Mic auto-starts
+After I make the code changes, you'll need to:
 
-"3 brown eggs for sale"
-→ System stages 3 brown eggs
+1. **Export to GitHub** via Settings → GitHub → Export
+2. **Clone the repo** to your local machine
+3. **Install dependencies**: `npm install`
+4. **Add platforms**: `npx cap add ios` and/or `npx cap add android`
+5. **Build and sync**: `npm run build && npx cap sync`
+6. **Run on device**: `npx cap run ios` or `npx cap run android`
 
-"done"  
-→ 🎵 Success melody plays
-→ Eggs saved to carton
-
-"mic off"
-→ 🔔 Descending chime plays  
-→ Mic stops listening
-
-[Later, hands are dirty again]
-"mic on"
-→ 🔔 Ascending chime plays
-→ Mic resumes
-```
+For iOS, you'll need a Mac with Xcode. For Android, you need Android Studio installed.
 
 ---
 
-### Technical Details
+### App Store Publishing (Future)
 
-**Web Audio API Tone Generation (no external files):**
+Once the app is working on your device:
 
-```typescript
-// Simple beep tone generator
-function playTone(frequency: number, duration: number, volume = 0.3) {
-  const ctx = new AudioContext();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  
-  osc.type = 'sine';
-  osc.frequency.value = frequency;
-  gain.gain.setValueAtTime(volume, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
-  
-  osc.start();
-  osc.stop(ctx.currentTime + duration);
-}
-```
+**iOS App Store:**
+- Requires Apple Developer account ($99/year)
+- Build archive in Xcode → Upload to App Store Connect
+- App review typically takes 1-3 days
 
-**Frequency reference for pleasant tones:**
-- C5: 523 Hz
-- E5: 659 Hz
-- G5: 784 Hz
-- A5: 880 Hz
+**Google Play Store:**
+- Requires Google Play Developer account ($25 one-time)
+- Build signed APK/AAB in Android Studio
+- Upload to Google Play Console
 
 ---
 
-### Future Enhancements
+### What Works in Native App
 
-- **Speech synthesis responses** via ElevenLabs TTS ("Saved 5 eggs")
-- **User preference toggle** for audio feedback on/off
-- **Distinct tones** for different egg colors or destinations
+All existing features will work:
+- Voice-first egg collection with ElevenLabs
+- QR code scanning and generation
+- Audio feedback tones
+- All dashboard and management screens
+- Push notifications (with additional Capacitor plugin)
+
+---
+
+### Summary
+
+| Deployment | How Users Access |
+|------------|------------------|
+| Web | birdbrain.site in browser |
+| PWA | "Add to Home Screen" from browser |
+| iOS | Download from App Store |
+| Android | Download from Google Play |
+
+All four share the same codebase - build once, deploy everywhere.
+
