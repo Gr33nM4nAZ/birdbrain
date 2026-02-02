@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { EggDestination } from './useEggVoiceCommands';
 
 // Extended command types for voice-first experience
-export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'unknown';
+export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'mic_on' | 'mic_off' | 'unknown';
 
 export interface AIEggCommand {
   action: VoiceAction;
