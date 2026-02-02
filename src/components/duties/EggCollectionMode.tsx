@@ -1418,8 +1418,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           </CardContent>
         </Card>
 
-        {/* Fixed bottom complete button */}
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t">
+        {/* Fixed bottom complete button with safe area */}
+        <div className="fixed bottom-0 left-0 right-0 p-4 pb-safe bg-background/95 backdrop-blur border-t">
           <div className="max-w-2xl mx-auto">
             <Button 
               onClick={handleComplete} 

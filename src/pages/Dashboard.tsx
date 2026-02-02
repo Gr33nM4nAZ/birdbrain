@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle, Sparkles } from 'lucide-react';
+import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKindling, Baby, Thermometer, AlertCircle, Sparkles, QrCode } from 'lucide-react';
 import { AppLayout } from '@/components/AppLayout';
 import { FeedWaterStatusWidget } from '@/components/dashboard/FeedWaterStatusWidget';
 import { TeamDutyOverview } from '@/components/dashboard/TeamDutyOverview';
@@ -196,9 +196,15 @@ export default function Dashboard() {
         icon: FlameKindling, 
         priority: stats.totalBirds > 0 ? 45 : 0 
       },
+      { 
+        label: 'QR Codes & Stations', 
+        href: '/stations', 
+        icon: QrCode, 
+        priority: stats.totalHousing > 0 ? 40 : 0 
+      },
     ];
 
-    return actions.sort((a, b) => b.priority - a.priority).slice(0, 3);
+    return actions.sort((a, b) => b.priority - a.priority).slice(0, 4);
   };
 
   const quickActions = getSmartQuickActions();

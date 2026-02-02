@@ -146,6 +146,23 @@
     text-wrap: balance;
   }
 
+  /* Mobile safe area utilities for iOS/Android */
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 1.5rem);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .min-h-screen-safe {
+    min-height: 100dvh;
+  }
+
+  .sticky-bottom-safe {
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   /* Rustic texture overlay */
   .rustic-texture {
     background-image: 
