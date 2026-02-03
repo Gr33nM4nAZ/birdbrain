@@ -1,213 +1,175 @@
 
 
-# Plan: Fix Voice Command Recognition, ElevenLabs Badge Placement, and Mic Refresh
+# Plan: Add Comprehensive Phonetic Aliases for All Voice Commands
 
-## Issues Identified
+## Current Commands That Need Phonetic Aliases
 
-| Issue | Root Cause | Solution |
-|-------|------------|----------|
-| "done"/"save" misheard as "John"/"Don"/"say" | AI prompt doesn't handle phonetic confusion | Add explicit phonetic examples and aliases |
-| Garbled text (Cyrillic/Georgian chars) | ElevenLabs transcribes background noise as random characters | Filter non-ASCII garbage before displaying |
-| ElevenLabs badge in wrong place | Badge is at line 1330 in color picker, far from mic at line 954 | Move badge next to mic button in header card |
-| No "refresh mic" command | Not implemented | Add to AI prompt and implement handler |
-| Language confusion | No explicit language setting in ElevenLabs config | Set `language: 'en'` in scribe options |
+| Command | Current Aliases | Missing Aliases (from your feedback + common mishearings) |
+|---------|-----------------|----------------------------------------------------------|
+| `mic_off` | "mic off", "stop listening", "turn off mic", "pause", "mute" | **"Paul"** (off→Paul), **"Mike off"**, **"bike off"**, "my cough", "might off" |
+| `mic_on` | "mic on", "start listening", "turn on microphone", "resume listening" | **"Mike on"**, **"bike on"**, "my con", "might on" |
+| `mic_refresh` | "refresh mic", "restart mic", "fresh mic", "reset mic" | **"refresh Mike"**, **"restart bike"**, "refresh my", "reset my" |
+| `confirm` | "done", "John", "Don", "save", "say" | Already good, but add: "Dunne", "gun" (done→gun in noise) |
+| `cancel` | "cancel", "clear", "never mind", "start over" | "can sell", "cancelled", "counsel", "cancel it" |
+| `set_box` | "box", "nesting box" | "bucks", "Bach", "blocks" |
 
 ---
 
-## Technical Changes
+## Technical Change
 
-### 1. Fix ElevenLabs Hook - Set English Language & Add Refresh Method
+### File: `supabase/functions/parse-egg-command/index.ts`
 
-**File: `src/hooks/useElevenLabsVoice.tsx`**
-
-Add explicit English language setting and expose a refresh method:
+Update the `SYSTEM_PROMPT` phonetic section to be comprehensive:
 
 ```typescript
-const scribe = useScribe({
-  modelId: 'scribe_v2_realtime',
-  commitStrategy: CommitStrategy.VAD,
-  language: 'en',  // Force English only
-  onCommittedTranscript: (data) => {
-    // Filter garbled/non-ASCII text before passing up
-    const cleanText = filterGarbledText(data.text);
-    if (cleanText) {
-      onTranscriptRef.current?.(cleanText);
-    }
-  },
-  // ...
-});
+const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant. Parse voice commands into structured JSON actions.
 
-// Add refresh function
-const refreshMic = useCallback(async () => {
-  console.log('[ElevenLabs] Refreshing mic connection');
-  scribe.disconnect();
-  tokenRef.current = null;
-  // Small delay then reconnect
-  setTimeout(async () => {
-    await startListening();
-  }, 300);
-}, [scribe, startListening]);
+CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
 
-return {
-  // ... existing returns
-  refreshMic,  // New export
-};
-```
+PHONETIC CONFUSION - CRITICAL (noisy environments cause these mishearings):
 
-Add helper to filter garbage:
-```typescript
-// Filter out garbled non-Latin transcripts (noise artifacts)
-function filterGarbledText(text: string): string | null {
-  if (!text) return null;
-  
-  // Check if mostly non-ASCII Latin characters (Cyrillic, Georgian, etc.)
-  const latinChars = text.match(/[a-zA-Z0-9\s,.!?'-]/g) || [];
-  const ratio = latinChars.length / text.length;
-  
-  // If less than 50% Latin, it's probably garbage from background noise
-  if (ratio < 0.5) {
-    console.log('[ElevenLabs] Filtered garbled text:', text);
-    return null;
-  }
-  
-  return text.trim();
-}
-```
+MIC COMMANDS (the word "mic" is often misheard):
+- "mic", "Mike", "bike", "my", "might", "mick", "nick" → treat as MICROPHONE
+- Combine with action words below:
 
-### 2. Improve AI Prompt for Phonetic Confusion
+MIC_OFF action (turning off the microphone):
+- "mic off", "Mike off", "bike off", "my cough", "might off"
+- "Paul" (off → Paul), "turn it Paul", "mic Paul" 
+- "stop listening", "turn off mic", "pause", "mute", "quiet"
+- "stop", "enough", "shut up", "be quiet"
 
-**File: `supabase/functions/parse-egg-command/index.ts`**
+MIC_ON action (turning on the microphone):
+- "mic on", "Mike on", "bike on", "my con", "might on"
+- "start listening", "turn on microphone", "resume listening"
+- "listen", "unmute", "start mic", "begin listening"
 
-Update the system prompt to handle common mishearings:
+MIC_REFRESH action (restart microphone connection):
+- "refresh mic", "refresh Mike", "refresh bike", "refresh my"
+- "restart mic", "restart Mike", "restart bike"
+- "fresh mic", "fresh Mike", "reset mic", "reset Mike"
+- "fix mic", "fix Mike", "new mic", "clear mic"
+- "reconnect", "mic reset", "Mike reset"
 
-```typescript
-const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant...
+CONFIRM action (save/done):
+- "done", "John", "Don", "dawn", "Dun", "dun", "Dunne", "gun"
+- "save", "say", "safe", "saved", "sake", "saves", "sav"
+- "confirm", "confirmed", "firm", "affirm"
+- "that's all", "finished", "complete", "submit", "yes", "okay", "OK", "yep", "yeah"
 
-// Add phonetic confusion handling section:
-CRITICAL - Common misheard words (ALWAYS treat these as their intended commands):
-- "John", "Don", "dawn", "Dun", "Juan" → treat as "done" (confirm action)
-- "say", "safe", "saved", "sake" → treat as "save" (confirm action)  
-- "confirm", "confirmed", "firm" → confirm action
-- "fresh mic", "refresh", "refresh mike", "restart mic" → mic_refresh action
-- "clear mic", "reset mic", "new mic" → mic_refresh action
+CANCEL action (clear/abort):
+- "cancel", "cancelled", "can sell", "counsel", "cancel it"
+- "clear", "cleared", "Claire", "Clare"
+- "never mind", "nevermind", "forget it", "start over", "redo"
+- "abort", "stop that", "no", "nope", "undo", "delete", "remove all"
+
+SET_BOX action (switching nesting box):
+- "box", "bucks", "Bach", "blocks", "walks"
+- "nesting box", "nest box", "next box"
+- When followed by a number/letter, treat as set_box
 
 Actions:
-- "collect": Log eggs...
-- "confirm": Save/confirm staged eggs...
-- "cancel": Clear staged eggs...
+- "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
+- "set_box": Switch nesting box. Requires nesting_box
+- "confirm": Save/confirm staged eggs. No additional fields needed.
+- "cancel": Clear staged eggs. No additional fields needed.
+- "mic_on": Start listening. No additional fields needed.
+- "mic_off": Stop listening. No additional fields needed.  
 - "mic_refresh": Restart the microphone connection. No additional fields needed.
-// ... rest of prompt
+- "query": Questions about data. Include query field.
 
-"refresh mic" / "restart mic" / "fresh mic" / "reset" →
+Response format:
+{
+  "commands": [...],
+  "isQuery": false
+}
+
+Example outputs:
+
+"3 white eggs for hatching from box 1" →
+{"commands": [{"action": "collect", "count": 3, "color": "White", "destination": "incubation", "nesting_box": "1"}], "isQuery": false}
+
+"two brown for sale" →
+{"commands": [{"action": "collect", "count": 2, "color": "Brown", "destination": "sale"}], "isQuery": false}
+
+"one blue egg for home" →
+{"commands": [{"action": "collect", "count": 1, "color": "Blue", "destination": "farm_consumption"}], "isQuery": false}
+
+"3 brown for sale, 2 blue for hatching" →
+{"commands": [{"action": "collect", "count": 3, "color": "Brown", "destination": "sale"}, {"action": "collect", "count": 2, "color": "Blue", "destination": "incubation"}], "isQuery": false}
+
+"switch to box 2" / "nesting box A1" / "bucks 3" / "Bach 2" →
+{"commands": [{"action": "set_box", "nesting_box": "2"}], "isQuery": false}
+
+"done" / "John" / "Don" / "dawn" / "gun" / "save" / "safe" / "say" / "confirm" / "that's all" / "finished" / "yeah" →
+{"commands": [{"action": "confirm"}], "isQuery": false}
+
+"cancel" / "clear" / "Claire" / "can sell" / "never mind" / "start over" / "no" / "undo" →
+{"commands": [{"action": "cancel"}], "isQuery": false}
+
+"mic on" / "Mike on" / "bike on" / "start listening" / "unmute" →
+{"commands": [{"action": "mic_on"}], "isQuery": false}
+
+"mic off" / "Mike off" / "Paul" / "stop listening" / "mute" / "pause" →
+{"commands": [{"action": "mic_off"}], "isQuery": false}
+
+"refresh mic" / "refresh Mike" / "restart bike" / "reset mic" / "fix mic" →
 {"commands": [{"action": "mic_refresh"}], "isQuery": false}
 
-"done" / "John" / "Don" / "dawn" / "save" / "safe" / "say" / "confirm" →
-{"commands": [{"action": "confirm"}], "isQuery": false}
-`;
-```
+"how many eggs today?" →
+{"commands": [{"action": "query", "query": "how many eggs today?"}], "isQuery": true}
 
-### 3. Add mic_refresh Action Type
+Color mapping (normalize to these):
+- tan, beige → Cream
+- chocolate, dark → Dark Brown
+- light → Light Brown  
+- teal → Blue-Green
+- mint → Green
+- spotted → Speckled
 
-**File: `supabase/functions/parse-egg-command/index.ts`**
+Number words: one/a/an=1, two/to/too=2, three=3, four/for=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12
 
-Update the action type:
-```typescript
-interface EggCommand {
-  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "mic_refresh" | "unknown";
-  // ...
-}
-```
+Destinations:
+- "sale" (default): for sale, to sell, selling
+- "incubation": for hatching, to hatch, incubate, for incubation, incubator
+- "farm_consumption": for home, for us, personal, keep, farm use, home use, eating
 
-**File: `src/hooks/useEggVoiceCommands.tsx`**
-
-Update VoiceAction type:
-```typescript
-export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'remove' | 'mic_on' | 'mic_off' | 'mic_refresh' | 'unknown';
-```
-
-### 4. Handle mic_refresh in EggCollectionMode
-
-**File: `src/components/duties/EggCollectionMode.tsx`**
-
-Add refresh ref and handler:
-```typescript
-// Line ~206: Add ref
-const refreshMicRef = useRef<(() => Promise<void>) | null>(null);
-
-// Line ~410: Keep ref updated
-useEffect(() => {
-  refreshMicRef.current = refreshMic;
-}, [refreshMic]);
-
-// Line ~233: Handle mic_refresh in processAICommands
-case 'mic_refresh':
-  micRefresh = true;
-  break;
-
-// Line ~345: Handle the action
-if (micRefresh) {
-  refreshMicRef.current?.();
-  playAudioRef.current('mic_on');
-  toast({ title: '🔄 Microphone refreshed' });
-}
-```
-
-### 5. Move ElevenLabs Badge Next to Mic Button
-
-**File: `src/components/duties/EggCollectionMode.tsx`**
-
-Remove from line 1330:
-```typescript
-// DELETE this line from the color picker card
-<ElevenLabsBadge />
-```
-
-Add after mic button (line ~974):
-```typescript
-{/* Mic Button */}
-<Button ...>
-  {/* ... mic button content ... */}
-</Button>
-
-{/* ElevenLabs attribution - RIGHT next to mic */}
-<ElevenLabsBadge className="hidden sm:flex" />
-</div>
-
-{/* Mobile: Show badge below voice controls */}
-<div className="sm:hidden mt-2 flex justify-end">
-  <ElevenLabsBadge />
-</div>
+Be smart about natural language. Extract the intent even if phrased conversationally.
+If a word sounds like a command phonetically, treat it as that command.`;
 ```
 
 ---
 
-## Files Modified
+## Complete Phonetic Alias Table
 
-| File | Changes |
-|------|---------|
-| `src/hooks/useElevenLabsVoice.tsx` | Add `language: 'en'`, filter garbled text, add `refreshMic` method |
-| `supabase/functions/parse-egg-command/index.ts` | Add phonetic aliases for "done"/"save", add `mic_refresh` action |
-| `src/hooks/useEggVoiceCommands.tsx` | Add `mic_refresh` to VoiceAction type |
-| `src/components/duties/EggCollectionMode.tsx` | Move ElevenLabsBadge to mic button area, handle `mic_refresh` command |
-
----
-
-## How This Fixes Each Issue
-
-1. **"done" → "John"**: AI now knows to interpret "John", "Don", "dawn" as "done"
-2. **"save" → "say"**: AI treats "say", "safe", "sake" as "save" 
-3. **Garbled text**: Non-Latin characters filtered out before display
-4. **Wrong language**: ElevenLabs explicitly set to English
-5. **Refresh mic**: New voice command + API method to restart connection
-6. **Badge placement**: Moved right next to the mic button where it belongs
+| Sound | Common Mishearings | Action |
+|-------|-------------------|--------|
+| "mic" | Mike, bike, my, might, mick, nick | (prefix for mic commands) |
+| "off" | Paul, cough, of, aw | mic_off |
+| "on" | con, an, own | mic_on |
+| "done" | John, Don, dawn, dun, gun, Dunne | confirm |
+| "save" | say, safe, sake, sav | confirm |
+| "cancel" | can sell, counsel, cancelled | cancel |
+| "clear" | Claire, Clare, cleared | cancel |
+| "box" | bucks, Bach, blocks, walks | set_box |
+| "refresh" | fresh, rest | mic_refresh |
 
 ---
 
-## Testing Checklist
+## File to Modify
 
-- [ ] Say "done" in noisy environment - should confirm
-- [ ] Say "save" in noisy environment - should confirm  
-- [ ] Say "refresh mic" - should restart connection
-- [ ] Background noise should not show garbage characters
-- [ ] ElevenLabs badge visible near mic button
+| File | Change |
+|------|--------|
+| `supabase/functions/parse-egg-command/index.ts` | Expand SYSTEM_PROMPT with comprehensive phonetic aliases for all commands |
+
+---
+
+## Result
+
+After this change, the AI will correctly interpret:
+- "Paul" → mic_off
+- "Mike off" → mic_off  
+- "bike on" → mic_on
+- "refresh Mike" → mic_refresh
+- "bucks 3" → set_box "3"
+- And all other phonetic variations in noisy environments
 
