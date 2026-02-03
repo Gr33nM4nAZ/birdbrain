@@ -7,6 +7,23 @@ interface UseElevenLabsVoiceOptions {
   onError?: (error: string) => void;
 }
 
+// Filter out garbled non-Latin transcripts (noise artifacts from background noise)
+function filterGarbledText(text: string): string | null {
+  if (!text || text.trim().length === 0) return null;
+  
+  // Check if mostly ASCII Latin characters (Cyrillic, Georgian, etc. are noise)
+  const latinChars = text.match(/[a-zA-Z0-9\s,.!?'"-]/g) || [];
+  const ratio = latinChars.length / text.length;
+  
+  // If less than 50% Latin, it's probably garbage from background noise
+  if (ratio < 0.5) {
+    console.log('[ElevenLabs] Filtered garbled text:', text);
+    return null;
+  }
+  
+  return text.trim();
+}
+
 export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,12 +45,22 @@ export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
   const scribe = useScribe({
     modelId: 'scribe_v2_realtime',
     commitStrategy: CommitStrategy.VAD,
+    // Note: language filtering done in filterGarbledText since SDK doesn't support language option
     onCommittedTranscript: (data) => {
-      console.log('[ElevenLabs] Committed transcript:', data.text);
-      onTranscriptRef.current?.(data.text);
+      console.log('[ElevenLabs] Raw transcript:', data.text);
+      // Filter garbled/non-ASCII text before passing up
+      const cleanText = filterGarbledText(data.text);
+      if (cleanText) {
+        console.log('[ElevenLabs] Committed transcript:', cleanText);
+        onTranscriptRef.current?.(cleanText);
+      }
     },
     onPartialTranscript: (data) => {
-      console.log('[ElevenLabs] Partial:', data.text);
+      // Also filter partials to avoid showing garbage
+      const cleanText = filterGarbledText(data.text);
+      if (cleanText) {
+        console.log('[ElevenLabs] Partial:', cleanText);
+      }
     },
   });
 
@@ -73,7 +100,7 @@ export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
     } finally {
       setIsConnecting(false);
     }
-  }, [scribe, options]);
+  }, [scribe]);
 
   const stopListening = useCallback(() => {
     console.log('[ElevenLabs] Disconnecting');
@@ -81,12 +108,23 @@ export function useElevenLabsVoice(options?: UseElevenLabsVoiceOptions) {
     tokenRef.current = null;
   }, [scribe]);
 
+  // Refresh mic connection (disconnect then reconnect)
+  const refreshMic = useCallback(async () => {
+    console.log('[ElevenLabs] Refreshing mic connection');
+    scribe.disconnect();
+    tokenRef.current = null;
+    // Small delay then reconnect
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await startListening();
+  }, [scribe, startListening]);
+
   return {
     isListening: scribe.isConnected,
     isConnecting,
     error,
     startListening,
     stopListening,
+    refreshMic,
     partialTranscript: scribe.partialTranscript,
   };
 }
