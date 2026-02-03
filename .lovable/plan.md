@@ -1,187 +1,213 @@
 
 
-# Plan: Fix Mobile Layout & Redesign QR Code UX
+# Plan: Fix Voice Command Recognition, ElevenLabs Badge Placement, and Mic Refresh
 
-## Root Cause Analysis
+## Issues Identified
 
-After deep investigation, I found **THREE critical problems**:
-
-### Problem 1: Nested Main Elements (Invalid HTML)
-- `SidebarInset` is defined as a `<main>` element (line 274 in sidebar.tsx)
-- But `AppLayout` wraps children in ANOTHER `<main>` (line 19)
-- This creates `<main><main>...</main></main>` which is invalid HTML and causes layout instability
-
-### Problem 2: Overflow Hidden Clipping Content
-- `SidebarInset className="flex-1 overflow-hidden w-full"` on line 14
-- Combined with the nested main, this clips content on the left side
-- The "stination" and "g Box" in your screenshot prove content is being cut off
-
-### Problem 3: Tiny Cryptic QR Buttons
-- Current: `<QrCode className="h-3.5 w-3.5" />` (14px × 14px)
-- No label, no tooltip that explains purpose
-- Users don't know what it does or why they'd click it
+| Issue | Root Cause | Solution |
+|-------|------------|----------|
+| "done"/"save" misheard as "John"/"Don"/"say" | AI prompt doesn't handle phonetic confusion | Add explicit phonetic examples and aliases |
+| Garbled text (Cyrillic/Georgian chars) | ElevenLabs transcribes background noise as random characters | Filter non-ASCII garbage before displaying |
+| ElevenLabs badge in wrong place | Badge is at line 1330 in color picker, far from mic at line 954 | Move badge next to mic button in header card |
+| No "refresh mic" command | Not implemented | Add to AI prompt and implement handler |
+| Language confusion | No explicit language setting in ElevenLabs config | Set `language: 'en'` in scribe options |
 
 ---
 
-## Solution
+## Technical Changes
 
-### Fix 1: Remove Nested Main Element
-Change AppLayout to use a `<div>` instead of `<main>` since SidebarInset already provides the semantic main element.
+### 1. Fix ElevenLabs Hook - Set English Language & Add Refresh Method
 
-**File: `src/components/AppLayout.tsx`**
+**File: `src/hooks/useElevenLabsVoice.tsx`**
 
-Current (broken):
-```tsx
-<SidebarInset className="flex-1 overflow-hidden w-full">
-  ...
-  <main className="flex-1 p-4 sm:p-6 ...">
+Add explicit English language setting and expose a refresh method:
+
+```typescript
+const scribe = useScribe({
+  modelId: 'scribe_v2_realtime',
+  commitStrategy: CommitStrategy.VAD,
+  language: 'en',  // Force English only
+  onCommittedTranscript: (data) => {
+    // Filter garbled/non-ASCII text before passing up
+    const cleanText = filterGarbledText(data.text);
+    if (cleanText) {
+      onTranscriptRef.current?.(cleanText);
+    }
+  },
+  // ...
+});
+
+// Add refresh function
+const refreshMic = useCallback(async () => {
+  console.log('[ElevenLabs] Refreshing mic connection');
+  scribe.disconnect();
+  tokenRef.current = null;
+  // Small delay then reconnect
+  setTimeout(async () => {
+    await startListening();
+  }, 300);
+}, [scribe, startListening]);
+
+return {
+  // ... existing returns
+  refreshMic,  // New export
+};
 ```
 
-Fixed:
-```tsx
-<SidebarInset className="flex-1 w-full">
-  ...
-  <div className="flex-1 p-4 sm:p-6 overflow-y-auto overflow-x-hidden ...">
-```
-
-### Fix 2: Replace Tiny QR Icons With Clear Action Card
-Instead of cryptic tiny icons next to each nesting box, add a **dedicated QR section** with clear purpose and better UX.
-
-**New Design:**
-1. Remove the tiny `h-3.5 w-3.5` QR icons next to each nesting box
-2. Add a new **"Print QR Labels"** card below the nesting box selection
-3. Clear heading: "📱 Print QR Labels"
-4. Two prominent buttons:
-   - "Print Nesting Box Labels" → Opens batch print dialog with all boxes
-   - "Print Housing Label" → Single housing QR
-
-### Fix 3: Improve GenerateQRDialog UX
-- Larger QR code (256px instead of 200px)
-- More prominent label display
-- Clear call-to-action
-
----
-
-## File Changes
-
-| File | Change |
-|------|--------|
-| `src/components/AppLayout.tsx` | Remove nested main, fix overflow, use div for content wrapper |
-| `src/components/duties/EggCollectionMode.tsx` | Remove tiny QR icons from nesting boxes, add dedicated QR card section |
-| `src/components/qr/GenerateQRDialog.tsx` | Increase QR size, improve labels |
-
----
-
-## Technical Implementation
-
-### AppLayout.tsx Changes
-```tsx
-export function AppLayout({ children }: AppLayoutProps) {
-  return (
-    <SidebarProvider>
-      <div className="min-h-screen flex w-full">
-        <AppSidebar />
-        <SidebarInset className="flex-1 w-full">
-          <header className="h-14 flex items-center justify-between border-b border-border px-4 bg-card">
-            <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
-            <NotificationBell />
-          </header>
-          <div className="flex-1 p-4 sm:p-6 bg-background min-h-screen-safe overflow-y-auto overflow-x-hidden">
-            {children}
-          </div>
-        </SidebarInset>
-      </div>
-    </SidebarProvider>
-  );
+Add helper to filter garbage:
+```typescript
+// Filter out garbled non-Latin transcripts (noise artifacts)
+function filterGarbledText(text: string): string | null {
+  if (!text) return null;
+  
+  // Check if mostly non-ASCII Latin characters (Cyrillic, Georgian, etc.)
+  const latinChars = text.match(/[a-zA-Z0-9\s,.!?'-]/g) || [];
+  const ratio = latinChars.length / text.length;
+  
+  // If less than 50% Latin, it's probably garbage from background noise
+  if (ratio < 0.5) {
+    console.log('[ElevenLabs] Filtered garbled text:', text);
+    return null;
+  }
+  
+  return text.trim();
 }
 ```
 
-### EggCollectionMode.tsx Changes
+### 2. Improve AI Prompt for Phonetic Confusion
 
-**Remove:** The tiny QR buttons (lines 1233-1241)
+**File: `supabase/functions/parse-egg-command/index.ts`**
 
-**Add:** New dedicated QR Labels section after Nesting Box card:
+Update the system prompt to handle common mishearings:
 
-```tsx
-{/* QR Labels Card - Clear and Prominent */}
-<Card className="shadow-warm border-primary/20 border-2">
-  <CardHeader className="pb-2">
-    <CardTitle className="font-heading text-lg flex items-center gap-2">
-      <QrCode className="h-5 w-5 text-primary" />
-      Print QR Labels
-    </CardTitle>
-    <p className="text-sm text-muted-foreground">
-      Label your nesting boxes for faster egg collection
-    </p>
-  </CardHeader>
-  <CardContent className="space-y-3">
-    {/* Grid of nesting box QR buttons - LARGER and CLEARER */}
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-      {nestingBoxes.map(box => (
-        <Button
-          key={box.id}
-          variant="outline"
-          className="h-auto py-3 flex flex-col items-center gap-1"
-          onClick={() => setQrDialogBox(box)}
-        >
-          <QrCode className="h-6 w-6" />
-          <span className="font-medium">{box.name_or_number}</span>
-          <span className="text-xs text-muted-foreground">Print Label</span>
-        </Button>
-      ))}
-    </div>
-    
-    {/* Housing QR */}
-    {(housingId || duty.related_housing_id) && (
-      <Button
-        variant="default"
-        className="w-full h-12"
-        onClick={() => setShowHousingQR(true)}
-      >
-        <QrCode className="h-5 w-5 mr-2" />
-        Print Housing Label
-      </Button>
-    )}
-  </CardContent>
-</Card>
+```typescript
+const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant...
+
+// Add phonetic confusion handling section:
+CRITICAL - Common misheard words (ALWAYS treat these as their intended commands):
+- "John", "Don", "dawn", "Dun", "Juan" → treat as "done" (confirm action)
+- "say", "safe", "saved", "sake" → treat as "save" (confirm action)  
+- "confirm", "confirmed", "firm" → confirm action
+- "fresh mic", "refresh", "refresh mike", "restart mic" → mic_refresh action
+- "clear mic", "reset mic", "new mic" → mic_refresh action
+
+Actions:
+- "collect": Log eggs...
+- "confirm": Save/confirm staged eggs...
+- "cancel": Clear staged eggs...
+- "mic_refresh": Restart the microphone connection. No additional fields needed.
+// ... rest of prompt
+
+"refresh mic" / "restart mic" / "fresh mic" / "reset" →
+{"commands": [{"action": "mic_refresh"}], "isQuery": false}
+
+"done" / "John" / "Don" / "dawn" / "save" / "safe" / "say" / "confirm" →
+{"commands": [{"action": "confirm"}], "isQuery": false}
+`;
 ```
 
-### GenerateQRDialog.tsx Changes
-- Change QR size from 200 to 256: `size={256}`
-- Add more prominent label styling
+### 3. Add mic_refresh Action Type
+
+**File: `supabase/functions/parse-egg-command/index.ts`**
+
+Update the action type:
+```typescript
+interface EggCommand {
+  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "mic_refresh" | "unknown";
+  // ...
+}
+```
+
+**File: `src/hooks/useEggVoiceCommands.tsx`**
+
+Update VoiceAction type:
+```typescript
+export type VoiceAction = 'collect' | 'set_box' | 'confirm' | 'cancel' | 'query' | 'remove' | 'mic_on' | 'mic_off' | 'mic_refresh' | 'unknown';
+```
+
+### 4. Handle mic_refresh in EggCollectionMode
+
+**File: `src/components/duties/EggCollectionMode.tsx`**
+
+Add refresh ref and handler:
+```typescript
+// Line ~206: Add ref
+const refreshMicRef = useRef<(() => Promise<void>) | null>(null);
+
+// Line ~410: Keep ref updated
+useEffect(() => {
+  refreshMicRef.current = refreshMic;
+}, [refreshMic]);
+
+// Line ~233: Handle mic_refresh in processAICommands
+case 'mic_refresh':
+  micRefresh = true;
+  break;
+
+// Line ~345: Handle the action
+if (micRefresh) {
+  refreshMicRef.current?.();
+  playAudioRef.current('mic_on');
+  toast({ title: '🔄 Microphone refreshed' });
+}
+```
+
+### 5. Move ElevenLabs Badge Next to Mic Button
+
+**File: `src/components/duties/EggCollectionMode.tsx`**
+
+Remove from line 1330:
+```typescript
+// DELETE this line from the color picker card
+<ElevenLabsBadge />
+```
+
+Add after mic button (line ~974):
+```typescript
+{/* Mic Button */}
+<Button ...>
+  {/* ... mic button content ... */}
+</Button>
+
+{/* ElevenLabs attribution - RIGHT next to mic */}
+<ElevenLabsBadge className="hidden sm:flex" />
+</div>
+
+{/* Mobile: Show badge below voice controls */}
+<div className="sm:hidden mt-2 flex justify-end">
+  <ElevenLabsBadge />
+</div>
+```
 
 ---
 
-## Visual Before/After
+## Files Modified
 
-**Before (Current):**
-```
-[A1] [📱] [A2] [📱]   <- Tiny cryptic icons, users don't understand
-```
-
-**After (New):**
-```
-╔══════════════════════════════════╗
-║  📱 Print QR Labels              ║
-║  Label your boxes for faster     ║
-║  egg collection                  ║
-║                                  ║
-║  ┌────────┐  ┌────────┐          ║
-║  │  [QR]  │  │  [QR]  │          ║
-║  │   A1   │  │   A2   │          ║
-║  │ Print  │  │ Print  │          ║
-║  └────────┘  └────────┘          ║
-║                                  ║
-║  [ 📱 Print Housing Label     ]  ║
-╚══════════════════════════════════╝
-```
+| File | Changes |
+|------|---------|
+| `src/hooks/useElevenLabsVoice.tsx` | Add `language: 'en'`, filter garbled text, add `refreshMic` method |
+| `supabase/functions/parse-egg-command/index.ts` | Add phonetic aliases for "done"/"save", add `mic_refresh` action |
+| `src/hooks/useEggVoiceCommands.tsx` | Add `mic_refresh` to VoiceAction type |
+| `src/components/duties/EggCollectionMode.tsx` | Move ElevenLabsBadge to mic button area, handle `mic_refresh` command |
 
 ---
 
-## Result
+## How This Fixes Each Issue
 
-1. **Mobile layout fixed** - No more content cut off on left side
-2. **QR purpose is obvious** - Users immediately understand what QR labels are for
-3. **Larger, tappable buttons** - Easy to use on mobile devices
-4. **Better discoverability** - New users will naturally see the QR section
+1. **"done" → "John"**: AI now knows to interpret "John", "Don", "dawn" as "done"
+2. **"save" → "say"**: AI treats "say", "safe", "sake" as "save" 
+3. **Garbled text**: Non-Latin characters filtered out before display
+4. **Wrong language**: ElevenLabs explicitly set to English
+5. **Refresh mic**: New voice command + API method to restart connection
+6. **Badge placement**: Moved right next to the mic button where it belongs
+
+---
+
+## Testing Checklist
+
+- [ ] Say "done" in noisy environment - should confirm
+- [ ] Say "save" in noisy environment - should confirm  
+- [ ] Say "refresh mic" - should restart connection
+- [ ] Background noise should not show garbage characters
+- [ ] ElevenLabs badge visible near mic button
 
