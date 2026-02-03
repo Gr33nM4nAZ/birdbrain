@@ -11,6 +11,7 @@ import { useAIParser, AIEggCommand } from '@/hooks/useAIParser';
 import { useUserCredits } from '@/hooks/useUserCredits';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useAudioFeedback } from '@/hooks/useAudioFeedback';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +33,7 @@ import { Link } from 'react-router-dom';
 import { EggIcon } from '@/components/EggIcon';
 import { PointsEarned } from '@/components/duties/PointsEarned';
 import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 interface DutyDetail {
@@ -188,6 +190,15 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   
   // Audio feedback for hands-free experience
   const { play: playAudio } = useAudioFeedback();
+  
+  // Offline sync for collecting eggs without internet
+  const { 
+    isOnline, 
+    pendingCount, 
+    isSyncing, 
+    storeOfflineEggs, 
+    syncPendingEggs 
+  } = useOfflineSync();
   
   // Voice parsing mode: 'local' (Quick Mode) or 'ai' (Smart Mode)
   const [parseMode, setParseMode] = useState<'local' | 'ai'>('local');
@@ -670,7 +681,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Assign refs for voice handler access
   clearStagedEggsRef.current = clearStagedEggs;
 
-  // CONFIRM AND SAVE staged eggs to database
+  // CONFIRM AND SAVE staged eggs to database (or offline storage if no connection)
   const confirmAndSaveEggs = async () => {
     if (!currentFarm || !user || !activeCarton || stagedEggs.length === 0) return;
 
@@ -681,7 +692,57 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     const currentCartonEggCount = eggs.filter(e => e.carton_id === activeCarton.id).length;
     let currentSlot = currentCartonEggCount + 1;
 
+    // Prepare all eggs for insert (same structure for online/offline)
+    const eggsToInsert = stagedEggs.map((staged, idx) => ({
+      farm_id: currentFarm.id,
+      nesting_box_id: staged.nesting_box_id,
+      carton_id: activeCarton.id,
+      shell_color: staged.shell_color,
+      egg_size: staged.egg_size,
+      weight_g: staged.weight_g,
+      laid_date: today,
+      status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+      bird_id: staged.bird_id,
+      is_for_incubation: staged.destination === 'incubation',
+      guessed_farm_breed_id: staged.guessed_farm_breed_id,
+      guessed_bird_id: staged.guessed_bird_id,
+      carton_slot_number: currentSlot + idx,
+      collection_log_id: null, // Will be set when syncing online
+    }));
+
     try {
+      // OFFLINE MODE: Store locally and sync later
+      if (!isOnline) {
+        await storeOfflineEggs(eggsToInsert);
+        
+        // Create local "fake" eggs for UI display (without actual IDs)
+        const fakeEggs: CollectedEgg[] = eggsToInsert.map((egg, idx) => ({
+          id: `local-${Date.now()}-${idx}`,
+          shell_color: egg.shell_color,
+          carton_id: egg.carton_id,
+          nesting_box_id: egg.nesting_box_id,
+          bird_id: egg.bird_id,
+          collected_at: new Date().toISOString(),
+          guessed_farm_breed_id: egg.guessed_farm_breed_id,
+          guessed_bird_id: egg.guessed_bird_id,
+          carton_slot_number: egg.carton_slot_number,
+        }));
+        
+        setEggs(prev => [...prev, ...fakeEggs]);
+        setSessionEggs(prev => [...prev, ...fakeEggs]);
+        setStagedEggs([]);
+        
+        playAudio('save_success');
+        toast({
+          title: `📴 ${stagedEggs.length} eggs saved offline`,
+          description: 'Will sync to cloud when back online',
+        });
+        
+        setIsSaving(false);
+        return;
+      }
+
+      // ONLINE MODE: Normal Supabase insert
       // Create collection log for this batch
       const { data: collectionLog } = await supabase
         .from('egg_collection_logs')
@@ -696,27 +757,15 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         .select()
         .single();
 
-      // Prepare all eggs for bulk insert
-      const eggsToInsert = stagedEggs.map((staged, idx) => ({
-        farm_id: currentFarm.id,
-        nesting_box_id: staged.nesting_box_id,
-        carton_id: activeCarton.id,
-        shell_color: staged.shell_color,
-        egg_size: staged.egg_size,
-        weight_g: staged.weight_g,
-        laid_date: today,
-        status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
-        bird_id: staged.bird_id,
-        is_for_incubation: staged.destination === 'incubation',
-        guessed_farm_breed_id: staged.guessed_farm_breed_id,
-        guessed_bird_id: staged.guessed_bird_id,
-        carton_slot_number: currentSlot + idx,
+      // Update eggs with collection log ID
+      const eggsWithLog = eggsToInsert.map(egg => ({
+        ...egg,
         collection_log_id: collectionLog?.id || null,
       }));
 
       const { data: newEggs, error } = await supabase
         .from('eggs')
-        .insert(eggsToInsert)
+        .insert(eggsWithLog)
         .select();
 
       if (error) {
@@ -751,8 +800,20 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       }
     } catch (err) {
       console.error('Error saving eggs:', err);
-      playAudio('error');
-      toast({ variant: 'destructive', title: 'Error', description: 'Failed to save eggs' });
+      
+      // If online save fails, try to save offline as fallback
+      try {
+        await storeOfflineEggs(eggsToInsert);
+        playAudio('save_success');
+        toast({
+          title: '📴 Saved offline (network error)',
+          description: 'Will sync when connection is stable',
+        });
+        setStagedEggs([]);
+      } catch (offlineErr) {
+        playAudio('error');
+        toast({ variant: 'destructive', title: 'Error', description: 'Failed to save eggs' });
+      }
     } finally {
       setIsSaving(false);
     }
@@ -889,6 +950,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             Back
           </Link>
         </Button>
+
+        {/* Offline indicator - shows when offline or has pending syncs */}
+        <OfflineIndicator 
+          isOnline={isOnline}
+          pendingCount={pendingCount}
+          isSyncing={isSyncing}
+          onSync={syncPendingEggs}
+        />
 
         {/* Header */}
         <Card className="shadow-warm bg-gradient-to-br from-farm-cream to-background">
