@@ -1,175 +1,283 @@
 
 
-# Plan: Add Comprehensive Phonetic Aliases for All Voice Commands
+# Plan: Offline-First Egg Collection with Background Sync
 
-## Current Commands That Need Phonetic Aliases
+## Overview
 
-| Command | Current Aliases | Missing Aliases (from your feedback + common mishearings) |
-|---------|-----------------|----------------------------------------------------------|
-| `mic_off` | "mic off", "stop listening", "turn off mic", "pause", "mute" | **"Paul"** (off→Paul), **"Mike off"**, **"bike off"**, "my cough", "might off" |
-| `mic_on` | "mic on", "start listening", "turn on microphone", "resume listening" | **"Mike on"**, **"bike on"**, "my con", "might on" |
-| `mic_refresh` | "refresh mic", "restart mic", "fresh mic", "reset mic" | **"refresh Mike"**, **"restart bike"**, "refresh my", "reset my" |
-| `confirm` | "done", "John", "Don", "save", "say" | Already good, but add: "Dunne", "gun" (done→gun in noise) |
-| `cancel` | "cancel", "clear", "never mind", "start over" | "can sell", "cancelled", "counsel", "cancel it" |
-| `set_box` | "box", "nesting box" | "bucks", "Bach", "blocks" |
+Implement an offline-first architecture that allows farmers to collect eggs without internet connectivity, storing data locally in IndexedDB and automatically syncing to the cloud when back online.
 
----
+## Architecture
 
-## Technical Change
-
-### File: `supabase/functions/parse-egg-command/index.ts`
-
-Update the `SYSTEM_PROMPT` phonetic section to be comprehensive:
-
-```typescript
-const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant. Parse voice commands into structured JSON actions.
-
-CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
-
-PHONETIC CONFUSION - CRITICAL (noisy environments cause these mishearings):
-
-MIC COMMANDS (the word "mic" is often misheard):
-- "mic", "Mike", "bike", "my", "might", "mick", "nick" → treat as MICROPHONE
-- Combine with action words below:
-
-MIC_OFF action (turning off the microphone):
-- "mic off", "Mike off", "bike off", "my cough", "might off"
-- "Paul" (off → Paul), "turn it Paul", "mic Paul" 
-- "stop listening", "turn off mic", "pause", "mute", "quiet"
-- "stop", "enough", "shut up", "be quiet"
-
-MIC_ON action (turning on the microphone):
-- "mic on", "Mike on", "bike on", "my con", "might on"
-- "start listening", "turn on microphone", "resume listening"
-- "listen", "unmute", "start mic", "begin listening"
-
-MIC_REFRESH action (restart microphone connection):
-- "refresh mic", "refresh Mike", "refresh bike", "refresh my"
-- "restart mic", "restart Mike", "restart bike"
-- "fresh mic", "fresh Mike", "reset mic", "reset Mike"
-- "fix mic", "fix Mike", "new mic", "clear mic"
-- "reconnect", "mic reset", "Mike reset"
-
-CONFIRM action (save/done):
-- "done", "John", "Don", "dawn", "Dun", "dun", "Dunne", "gun"
-- "save", "say", "safe", "saved", "sake", "saves", "sav"
-- "confirm", "confirmed", "firm", "affirm"
-- "that's all", "finished", "complete", "submit", "yes", "okay", "OK", "yep", "yeah"
-
-CANCEL action (clear/abort):
-- "cancel", "cancelled", "can sell", "counsel", "cancel it"
-- "clear", "cleared", "Claire", "Clare"
-- "never mind", "nevermind", "forget it", "start over", "redo"
-- "abort", "stop that", "no", "nope", "undo", "delete", "remove all"
-
-SET_BOX action (switching nesting box):
-- "box", "bucks", "Bach", "blocks", "walks"
-- "nesting box", "nest box", "next box"
-- When followed by a number/letter, treat as set_box
-
-Actions:
-- "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
-- "set_box": Switch nesting box. Requires nesting_box
-- "confirm": Save/confirm staged eggs. No additional fields needed.
-- "cancel": Clear staged eggs. No additional fields needed.
-- "mic_on": Start listening. No additional fields needed.
-- "mic_off": Stop listening. No additional fields needed.  
-- "mic_refresh": Restart the microphone connection. No additional fields needed.
-- "query": Questions about data. Include query field.
-
-Response format:
-{
-  "commands": [...],
-  "isQuery": false
-}
-
-Example outputs:
-
-"3 white eggs for hatching from box 1" →
-{"commands": [{"action": "collect", "count": 3, "color": "White", "destination": "incubation", "nesting_box": "1"}], "isQuery": false}
-
-"two brown for sale" →
-{"commands": [{"action": "collect", "count": 2, "color": "Brown", "destination": "sale"}], "isQuery": false}
-
-"one blue egg for home" →
-{"commands": [{"action": "collect", "count": 1, "color": "Blue", "destination": "farm_consumption"}], "isQuery": false}
-
-"3 brown for sale, 2 blue for hatching" →
-{"commands": [{"action": "collect", "count": 3, "color": "Brown", "destination": "sale"}, {"action": "collect", "count": 2, "color": "Blue", "destination": "incubation"}], "isQuery": false}
-
-"switch to box 2" / "nesting box A1" / "bucks 3" / "Bach 2" →
-{"commands": [{"action": "set_box", "nesting_box": "2"}], "isQuery": false}
-
-"done" / "John" / "Don" / "dawn" / "gun" / "save" / "safe" / "say" / "confirm" / "that's all" / "finished" / "yeah" →
-{"commands": [{"action": "confirm"}], "isQuery": false}
-
-"cancel" / "clear" / "Claire" / "can sell" / "never mind" / "start over" / "no" / "undo" →
-{"commands": [{"action": "cancel"}], "isQuery": false}
-
-"mic on" / "Mike on" / "bike on" / "start listening" / "unmute" →
-{"commands": [{"action": "mic_on"}], "isQuery": false}
-
-"mic off" / "Mike off" / "Paul" / "stop listening" / "mute" / "pause" →
-{"commands": [{"action": "mic_off"}], "isQuery": false}
-
-"refresh mic" / "refresh Mike" / "restart bike" / "reset mic" / "fix mic" →
-{"commands": [{"action": "mic_refresh"}], "isQuery": false}
-
-"how many eggs today?" →
-{"commands": [{"action": "query", "query": "how many eggs today?"}], "isQuery": true}
-
-Color mapping (normalize to these):
-- tan, beige → Cream
-- chocolate, dark → Dark Brown
-- light → Light Brown  
-- teal → Blue-Green
-- mint → Green
-- spotted → Speckled
-
-Number words: one/a/an=1, two/to/too=2, three=3, four/for=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12
-
-Destinations:
-- "sale" (default): for sale, to sell, selling
-- "incubation": for hatching, to hatch, incubate, for incubation, incubator
-- "farm_consumption": for home, for us, personal, keep, farm use, home use, eating
-
-Be smart about natural language. Extract the intent even if phrased conversationally.
-If a word sounds like a command phonetically, treat it as that command.`;
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│                    User Collects Eggs                           │
+└─────────────────────┬───────────────────────────────────────────┘
+                      │
+                      ▼
+┌─────────────────────────────────────────────────────────────────┐
+│              Check Network Status                               │
+│         navigator.onLine + ping test                            │
+└─────────────────────┬───────────────────────────────────────────┘
+                      │
+          ┌───────────┴───────────┐
+          │                       │
+    Online│                       │Offline
+          ▼                       ▼
+┌─────────────────────┐  ┌─────────────────────────────────────────┐
+│   Save to Cloud     │  │   Save to IndexedDB                     │
+│   (Supabase)        │  │   + Mark as "pending_sync"              │
+│   + Local Cache     │  │   + Queue for background sync           │
+└─────────────────────┘  └─────────────────────────────────────────┘
+                                  │
+                                  │ When online again
+                                  ▼
+                         ┌─────────────────────────────────────────┐
+                         │   Background Sync                       │
+                         │   Service Worker syncs pending eggs     │
+                         │   to Supabase, marks as "synced"        │
+                         └─────────────────────────────────────────┘
 ```
 
----
+## Technical Implementation
 
-## Complete Phonetic Alias Table
+### 1. Create Offline Storage Hook
 
-| Sound | Common Mishearings | Action |
-|-------|-------------------|--------|
-| "mic" | Mike, bike, my, might, mick, nick | (prefix for mic commands) |
-| "off" | Paul, cough, of, aw | mic_off |
-| "on" | con, an, own | mic_on |
-| "done" | John, Don, dawn, dun, gun, Dunne | confirm |
-| "save" | say, safe, sake, sav | confirm |
-| "cancel" | can sell, counsel, cancelled | cancel |
-| "clear" | Claire, Clare, cleared | cancel |
-| "box" | bucks, Bach, blocks, walks | set_box |
-| "refresh" | fresh, rest | mic_refresh |
+Create a new hook `useOfflineSync` that manages IndexedDB storage and sync queue:
 
----
+**File: `src/hooks/useOfflineSync.tsx`**
 
-## File to Modify
+Key features:
+- Uses IndexedDB for structured offline storage (via `idb` library or native API)
+- Maintains a sync queue with pending operations
+- Listens to `online`/`offline` events
+- Provides sync status and pending count
 
-| File | Change |
-|------|--------|
-| `supabase/functions/parse-egg-command/index.ts` | Expand SYSTEM_PROMPT with comprehensive phonetic aliases for all commands |
+```typescript
+interface PendingEgg {
+  localId: string;           // Local UUID
+  data: EggInsertPayload;    // Full egg data
+  createdAt: string;         // When staged offline
+  syncStatus: 'pending' | 'syncing' | 'synced' | 'failed';
+  retryCount: number;
+}
 
----
+interface SyncState {
+  isOnline: boolean;
+  pendingCount: number;
+  isSyncing: boolean;
+  lastSyncAt: string | null;
+}
+```
+
+### 2. Update PWA Service Worker for Background Sync
+
+**File: `vite.config.ts`** - Add Background Sync registration
+
+Workbox configuration additions:
+- Register for `background-sync` with tag `egg-sync`
+- Cache Supabase API requests when offline
+- Queue failed POST requests for retry
+
+```typescript
+VitePWA({
+  // ... existing config
+  workbox: {
+    // ... existing patterns
+    runtimeCaching: [
+      // ... existing font caching
+      {
+        // Cache eggs endpoint for offline reads
+        urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/v1\/eggs.*/i,
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: 'supabase-eggs-cache',
+          expiration: {
+            maxEntries: 100,
+            maxAgeSeconds: 60 * 60 * 24, // 1 day
+          },
+          backgroundSync: {
+            name: 'egg-sync-queue',
+            options: {
+              maxRetentionTime: 24 * 60 // Retry for 24 hours
+            }
+          }
+        },
+      },
+    ],
+  },
+})
+```
+
+### 3. Create Custom Service Worker Extension
+
+**File: `public/sw-custom.js`** - Custom sync logic
+
+```javascript
+// Listen for background sync events
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'egg-sync') {
+    event.waitUntil(syncPendingEggs());
+  }
+});
+
+// Listen for messages from main thread
+self.addEventListener('message', (event) => {
+  if (event.data.type === 'SYNC_EGGS') {
+    syncPendingEggs();
+  }
+});
+```
+
+### 4. Update EggCollectionMode for Offline-First
+
+**File: `src/components/duties/EggCollectionMode.tsx`**
+
+Changes:
+1. Add network status indicator in header
+2. Modify `confirmAndSaveEggs()` to:
+   - Check `navigator.onLine`
+   - If online: save to cloud (existing behavior)
+   - If offline: save to IndexedDB + queue for sync
+3. Show pending sync badge with count
+4. Auto-trigger sync when connection restored
+
+```typescript
+// In confirmAndSaveEggs:
+if (isOnline) {
+  // Existing Supabase insert logic
+  await supabase.from('eggs').insert(eggsToInsert);
+} else {
+  // Offline: Store locally
+  await storeOfflineEggs(eggsToInsert);
+  toast({ 
+    title: '📴 Saved offline', 
+    description: 'Will sync when back online' 
+  });
+}
+```
+
+### 5. Create Offline Indicator Component
+
+**File: `src/components/OfflineIndicator.tsx`**
+
+Visual indicator showing:
+- Current connection status (online/offline badge)
+- Number of pending syncs
+- Last sync timestamp
+- Manual "Sync Now" button
+
+### 6. Network Status Detection
+
+Create a hook for reliable network detection:
+
+**File: `src/hooks/useNetworkStatus.tsx`**
+
+```typescript
+export function useNetworkStatus() {
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [isReallyOnline, setIsReallyOnline] = useState(true);
+  
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    
+    // Periodic ping to verify actual connectivity
+    const checkConnection = async () => {
+      try {
+        await fetch('/api/ping', { method: 'HEAD' });
+        setIsReallyOnline(true);
+      } catch {
+        setIsReallyOnline(false);
+      }
+    };
+    
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+  
+  return { isOnline: isOnline && isReallyOnline };
+}
+```
+
+## Files to Create/Modify
+
+| File | Action | Purpose |
+|------|--------|---------|
+| `src/hooks/useOfflineSync.tsx` | Create | IndexedDB storage + sync queue management |
+| `src/hooks/useNetworkStatus.tsx` | Create | Reliable online/offline detection |
+| `src/components/OfflineIndicator.tsx` | Create | Visual status indicator |
+| `src/components/duties/EggCollectionMode.tsx` | Modify | Integrate offline-first save logic |
+| `vite.config.ts` | Modify | Add background sync to workbox config |
+| `public/sw-custom.js` | Create | Custom service worker sync handlers |
+
+## Data Flow
+
+### Offline Save:
+1. User taps egg color → staged locally
+2. User confirms → check network
+3. If offline → save to IndexedDB with `status: 'pending_sync'`
+4. Show toast: "Saved offline - will sync when online"
+5. Update pending count badge
+
+### Auto-Sync on Reconnect:
+1. `online` event fires OR app detects connection
+2. Trigger sync: read all `pending_sync` eggs from IndexedDB
+3. Batch insert to Supabase
+4. On success: update IndexedDB status to `synced`
+5. On failure: increment retry count, keep in queue
+6. Show toast: "Synced X eggs to cloud"
+
+### Manual Sync:
+1. User taps "Sync Now" button
+2. Same flow as auto-sync
+3. Show loading state during sync
+
+## Edge Cases Handled
+
+1. **Partial sync failure**: Individual eggs marked as failed, others continue
+2. **Duplicate prevention**: Use local UUID as conflict resolution
+3. **Conflict resolution**: Server timestamp wins for updates
+4. **Stale offline data**: Show warning if offline > 24 hours
+5. **Storage quota**: Clean up synced eggs after 7 days
+
+## User Experience
+
+### Visual Indicators
+
+**Online State:**
+- No special indicator (default)
+- Green dot in header (optional)
+
+**Offline State:**
+- Yellow banner: "📴 Offline Mode - eggs saved locally"
+- Badge on save button showing pending count: `Save (3 pending)`
+
+**Syncing State:**
+- Loading spinner in indicator
+- Toast: "Syncing eggs..."
+
+**Sync Complete:**
+- Success toast: "All eggs synced!"
+- Badge clears
+
+## Dependencies
+
+No new npm packages required - uses native browser APIs:
+- **IndexedDB**: Native browser API for structured storage
+- **Background Sync API**: Part of Service Worker spec
+- **Navigator.onLine**: Native network status
 
 ## Result
 
-After this change, the AI will correctly interpret:
-- "Paul" → mic_off
-- "Mike off" → mic_off  
-- "bike on" → mic_on
-- "refresh Mike" → mic_refresh
-- "bucks 3" → set_box "3"
-- And all other phonetic variations in noisy environments
+After implementation:
+1. Farmers can collect eggs in barns with no cell signal
+2. Data saves instantly to device
+3. Automatic cloud sync when back in range
+4. Visual feedback on sync status
+5. No data loss from connectivity issues
 
