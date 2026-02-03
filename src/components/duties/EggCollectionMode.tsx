@@ -228,6 +228,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     let cancelled = false;
     let micOn = false;
     let micOff = false;
+    let micRefresh = false;
     
     for (const cmd of commands) {
       switch (cmd.action) {
@@ -269,6 +270,10 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           micOff = true;
           break;
           
+        case 'mic_refresh':
+          micRefresh = true;
+          break;
+          
         case 'query':
           // For now, just acknowledge queries - future: actually answer them
           toast({ 
@@ -279,7 +284,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       }
     }
     
-    return { totalCollected, confirmedSave, cancelled, micOn, micOff };
+    return { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh };
   }, [selectBoxByName, toast]);
 
   // Helper to process local commands (simpler, only handles collect)
@@ -330,7 +335,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         // Use AI parser with full context (colors + nesting boxes)
         const aiCommands = await parseWithAI(fullTranscript, quickColors, boxNames);
         if (aiCommands.length > 0) {
-          const { totalCollected, confirmedSave, cancelled, micOn, micOff } = processAICommands(aiCommands);
+          const { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh } = processAICommands(aiCommands);
           
           // Handle mic control via voice
           if (micOn) {
@@ -342,6 +347,13 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             stopListeningRef.current?.();
             playAudioRef.current('mic_off');
             toast({ title: '🎤 Microphone off' });
+          }
+          
+          // Handle mic refresh
+          if (micRefresh) {
+            toast({ title: '🔄 Refreshing microphone...' });
+            refreshMicRef.current?.();
+            playAudioRef.current('mic_on');
           }
           
           // Handle confirm action
@@ -392,6 +404,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     isConnecting,
     startListening,
     stopListening,
+    refreshMic,
     partialTranscript,
   } = useElevenLabsVoice({
     onTranscript: handleVoiceTranscript,
@@ -400,6 +413,13 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       toast({ variant: 'destructive', title: 'Voice Error', description: error });
     },
   });
+  
+  // Ref for mic refresh from voice commands
+  const refreshMicRef = useRef<(() => Promise<void>) | null>(null);
+  
+  useEffect(() => {
+    refreshMicRef.current = refreshMic;
+  }, [refreshMic]);
 
   // Keep refs updated for voice command handler access
   useEffect(() => {
@@ -971,6 +991,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   )}
                   {isConnecting ? '...' : isListening ? 'Stop' : 'Voice'}
                 </Button>
+                
+                {/* ElevenLabs attribution - right next to mic button */}
+                <ElevenLabsBadge className="hidden sm:flex" />
+              </div>
+              
+              {/* Mobile: Show badge below voice controls */}
+              <div className="sm:hidden mt-2 flex justify-end">
+                <ElevenLabsBadge />
               </div>
             </div>
             
@@ -1319,7 +1347,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 </Button>
               ))}
             </div>
-            <div className="flex items-center justify-between mt-3">
+            <div className="flex items-center justify-start mt-3">
               <Button
                 variant="ghost"
                 size="sm"
@@ -1327,7 +1355,6 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               >
                 {showAllColors ? 'Show Less' : 'More Colors...'}
               </Button>
-              <ElevenLabsBadge />
             </div>
             
             {/* Voice hint */}

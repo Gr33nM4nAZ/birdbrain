@@ -6,7 +6,7 @@ const corsHeaders = {
 };
 
 interface EggCommand {
-  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "unknown";
+  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "mic_refresh" | "unknown";
   count?: number;
   color?: string;
   destination?: "sale" | "incubation" | "farm_consumption";
@@ -24,11 +24,19 @@ const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant. Parse
 
 CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
 
+PHONETIC CONFUSION - CRITICAL (noisy environments cause these mishearings):
+- "John", "Don", "dawn", "Dun", "Juan", "done", "dun" → treat as CONFIRM action
+- "say", "safe", "saved", "sake", "save", "saves" → treat as CONFIRM action
+- "confirm", "confirmed", "firm" → CONFIRM action
+- "fresh mic", "refresh", "refresh mike", "restart mic", "reset mic" → MIC_REFRESH action
+- "clear mic", "new mic", "fix mic" → MIC_REFRESH action
+
 Actions:
 - "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
 - "set_box": Switch nesting box. Requires nesting_box
 - "confirm": Save/confirm staged eggs. No additional fields needed.
 - "cancel": Clear staged eggs. No additional fields needed.
+- "mic_refresh": Restart the microphone connection. No additional fields needed.
 - "query": Questions about data. Include query field.
 
 Response format:
@@ -54,7 +62,7 @@ Example outputs:
 "switch to box 2" / "nesting box A1" / "box 3" →
 {"commands": [{"action": "set_box", "nesting_box": "2"}], "isQuery": false}
 
-"save" / "confirm" / "done" / "save them" / "that's all" →
+"done" / "John" / "Don" / "dawn" / "save" / "safe" / "say" / "confirm" / "that's all" / "finished" →
 {"commands": [{"action": "confirm"}], "isQuery": false}
 
 "cancel" / "clear" / "never mind" / "start over" →
@@ -65,6 +73,9 @@ Example outputs:
 
 "mic off" / "stop listening" / "turn off mic" / "pause" / "mute" →
 {"commands": [{"action": "mic_off"}], "isQuery": false}
+
+"refresh mic" / "restart mic" / "fresh mic" / "reset mic" / "fix microphone" →
+{"commands": [{"action": "mic_refresh"}], "isQuery": false}
 
 "how many eggs today?" →
 {"commands": [{"action": "query", "query": "how many eggs today?"}], "isQuery": true}
