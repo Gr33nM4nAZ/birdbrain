@@ -1040,35 +1040,51 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   </TooltipProvider>
                 </ToggleGroup>
                 
-                {/* Mic Button */}
-                <Button
-                  variant={isListening ? "destructive" : "default"}
-                  size="sm"
-                  className={cn(
-                    "gap-2 transition-all min-w-[90px]",
-                    isListening && "animate-pulse"
-                  )}
-                  onClick={isListening ? handleStopListening : handleStartListening}
-                  disabled={isConnecting}
-                >
-                  {isConnecting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : isListening ? (
-                    <MicOff className="h-4 w-4" />
-                  ) : (
-                    <Mic className="h-4 w-4" />
-                  )}
-                  {isConnecting ? '...' : isListening ? 'Stop' : 'Voice'}
-                </Button>
+                {/* Mic Button - disabled when offline since ElevenLabs requires internet */}
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>
+                        <Button
+                          variant={isListening ? "destructive" : "default"}
+                          size="sm"
+                          className={cn(
+                            "gap-2 transition-all min-w-[90px]",
+                            isListening && "animate-pulse",
+                            !isOnline && "opacity-50"
+                          )}
+                          onClick={isListening ? handleStopListening : handleStartListening}
+                          disabled={isConnecting || !isOnline}
+                        >
+                          {isConnecting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : isListening ? (
+                            <MicOff className="h-4 w-4" />
+                          ) : (
+                            <Mic className="h-4 w-4" />
+                          )}
+                          {isConnecting ? '...' : isListening ? 'Stop' : 'Voice'}
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    {!isOnline && (
+                      <TooltipContent>
+                        <p className="text-xs">Voice requires internet connection. Use tap collection while offline.</p>
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                </TooltipProvider>
                 
-                {/* ElevenLabs attribution - right next to mic button */}
-                <ElevenLabsBadge className="hidden sm:flex" />
+                {/* ElevenLabs attribution - right next to mic button (hidden when offline) */}
+                {isOnline && <ElevenLabsBadge className="hidden sm:flex" />}
               </div>
               
-              {/* Mobile: Show badge below voice controls */}
-              <div className="sm:hidden mt-2 flex justify-end">
-                <ElevenLabsBadge />
-              </div>
+              {/* Mobile: Show badge below voice controls (hidden when offline) */}
+              {isOnline && (
+                <div className="sm:hidden mt-2 flex justify-end">
+                  <ElevenLabsBadge />
+                </div>
+              )}
             </div>
             
             {/* Credit balance indicator when Smart Mode active */}
