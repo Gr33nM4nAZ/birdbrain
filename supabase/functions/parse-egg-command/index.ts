@@ -25,17 +25,53 @@ const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant. Parse
 CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
 
 PHONETIC CONFUSION - CRITICAL (noisy environments cause these mishearings):
-- "John", "Don", "dawn", "Dun", "Juan", "done", "dun" → treat as CONFIRM action
-- "say", "safe", "saved", "sake", "save", "saves" → treat as CONFIRM action
-- "confirm", "confirmed", "firm" → CONFIRM action
-- "fresh mic", "refresh", "refresh mike", "restart mic", "reset mic" → MIC_REFRESH action
-- "clear mic", "new mic", "fix mic" → MIC_REFRESH action
+
+MIC COMMANDS (the word "mic" is often misheard):
+- "mic", "Mike", "bike", "my", "might", "mick", "nick" → treat as MICROPHONE
+- Combine with action words below:
+
+MIC_OFF action (turning off the microphone):
+- "mic off", "Mike off", "bike off", "my cough", "might off"
+- "Paul" (off → Paul), "turn it Paul", "mic Paul" 
+- "stop listening", "turn off mic", "pause", "mute", "quiet"
+- "stop", "enough", "shut up", "be quiet"
+
+MIC_ON action (turning on the microphone):
+- "mic on", "Mike on", "bike on", "my con", "might on"
+- "start listening", "turn on microphone", "resume listening"
+- "listen", "unmute", "start mic", "begin listening"
+
+MIC_REFRESH action (restart microphone connection):
+- "refresh mic", "refresh Mike", "refresh bike", "refresh my"
+- "restart mic", "restart Mike", "restart bike"
+- "fresh mic", "fresh Mike", "reset mic", "reset Mike"
+- "fix mic", "fix Mike", "new mic", "clear mic"
+- "reconnect", "mic reset", "Mike reset"
+
+CONFIRM action (save/done):
+- "done", "John", "Don", "dawn", "Dun", "dun", "Dunne", "gun"
+- "save", "say", "safe", "saved", "sake", "saves", "sav"
+- "confirm", "confirmed", "firm", "affirm"
+- "that's all", "finished", "complete", "submit", "yes", "okay", "OK", "yep", "yeah"
+
+CANCEL action (clear/abort):
+- "cancel", "cancelled", "can sell", "counsel", "cancel it"
+- "clear", "cleared", "Claire", "Clare"
+- "never mind", "nevermind", "forget it", "start over", "redo"
+- "abort", "stop that", "no", "nope", "undo", "delete", "remove all"
+
+SET_BOX action (switching nesting box):
+- "box", "bucks", "Bach", "blocks", "walks"
+- "nesting box", "nest box", "next box"
+- When followed by a number/letter, treat as set_box
 
 Actions:
 - "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
 - "set_box": Switch nesting box. Requires nesting_box
 - "confirm": Save/confirm staged eggs. No additional fields needed.
 - "cancel": Clear staged eggs. No additional fields needed.
+- "mic_on": Start listening. No additional fields needed.
+- "mic_off": Stop listening. No additional fields needed.  
 - "mic_refresh": Restart the microphone connection. No additional fields needed.
 - "query": Questions about data. Include query field.
 
@@ -59,22 +95,22 @@ Example outputs:
 "3 brown for sale, 2 blue for hatching" →
 {"commands": [{"action": "collect", "count": 3, "color": "Brown", "destination": "sale"}, {"action": "collect", "count": 2, "color": "Blue", "destination": "incubation"}], "isQuery": false}
 
-"switch to box 2" / "nesting box A1" / "box 3" →
+"switch to box 2" / "nesting box A1" / "bucks 3" / "Bach 2" →
 {"commands": [{"action": "set_box", "nesting_box": "2"}], "isQuery": false}
 
-"done" / "John" / "Don" / "dawn" / "save" / "safe" / "say" / "confirm" / "that's all" / "finished" →
+"done" / "John" / "Don" / "dawn" / "gun" / "save" / "safe" / "say" / "confirm" / "that's all" / "finished" / "yeah" →
 {"commands": [{"action": "confirm"}], "isQuery": false}
 
-"cancel" / "clear" / "never mind" / "start over" →
+"cancel" / "clear" / "Claire" / "can sell" / "never mind" / "start over" / "no" / "undo" →
 {"commands": [{"action": "cancel"}], "isQuery": false}
 
-"mic on" / "start listening" / "turn on microphone" / "resume listening" →
+"mic on" / "Mike on" / "bike on" / "start listening" / "unmute" →
 {"commands": [{"action": "mic_on"}], "isQuery": false}
 
-"mic off" / "stop listening" / "turn off mic" / "pause" / "mute" →
+"mic off" / "Mike off" / "Paul" / "stop listening" / "mute" / "pause" →
 {"commands": [{"action": "mic_off"}], "isQuery": false}
 
-"refresh mic" / "restart mic" / "fresh mic" / "reset mic" / "fix microphone" →
+"refresh mic" / "refresh Mike" / "restart bike" / "reset mic" / "fix mic" →
 {"commands": [{"action": "mic_refresh"}], "isQuery": false}
 
 "how many eggs today?" →
@@ -95,7 +131,8 @@ Destinations:
 - "incubation": for hatching, to hatch, incubate, for incubation, incubator
 - "farm_consumption": for home, for us, personal, keep, farm use, home use, eating
 
-Be smart about natural language. Extract the intent even if phrased conversationally.`;
+Be smart about natural language. Extract the intent even if phrased conversationally.
+If a word sounds like a command phonetically, treat it as that command.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
