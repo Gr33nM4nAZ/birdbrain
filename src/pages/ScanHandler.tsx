@@ -82,6 +82,70 @@ const getOrCreateFeedWaterDuty = async (farmId: string): Promise<string | null> 
   return newDuty?.id || null;
 };
 
+// Helper to get or create an egg collection duty for a farm
+const getOrCreateEggCollectionDuty = async (farmId: string, housingId: string): Promise<string | null> => {
+  // Try to find an existing egg collection duty for this housing
+  const { data: existingDuty } = await supabase
+    .from('farm_duties')
+    .select('id')
+    .eq('farm_id', farmId)
+    .eq('duty_category', 'egg_collection')
+    .eq('is_active', true)
+    .limit(1)
+    .maybeSingle();
+
+  if (existingDuty) {
+    return existingDuty.id;
+  }
+
+  // Also check for duties with "egg" in the name
+  const { data: namedDuty } = await supabase
+    .from('farm_duties')
+    .select('id')
+    .eq('farm_id', farmId)
+    .ilike('custom_name', '%egg%')
+    .eq('is_active', true)
+    .limit(1)
+    .maybeSingle();
+
+  if (namedDuty) {
+    return namedDuty.id;
+  }
+
+  // Get farm owner to create duty
+  const { data: farm } = await supabase
+    .from('farms')
+    .select('owner_user_id')
+    .eq('id', farmId)
+    .single();
+
+  if (!farm) return null;
+
+  // Create a default egg collection duty
+  const { data: newDuty, error } = await supabase
+    .from('farm_duties')
+    .insert({
+      farm_id: farmId,
+      custom_name: 'Egg Collection',
+      description: 'Collect eggs from nesting boxes',
+      duty_category: 'egg_collection',
+      is_recurring: true,
+      recurrence_pattern: 'daily',
+      is_active: true,
+      created_by_user_id: farm.owner_user_id,
+      point_value: 10,
+    })
+    .select('id')
+    .single();
+
+  if (error) {
+    console.error('Error creating egg collection duty:', error);
+    return null;
+  }
+
+  return newDuty?.id || null;
+};
+
 export default function ScanHandler() {
   const { codeData } = useParams<{ codeData: string }>();
   const navigate = useNavigate();
@@ -360,6 +424,10 @@ export default function ScanHandler() {
         // Show confirmation UI for feed/water stations
         await handleStationScan(code);
         break;
+      case 'EGG_COLLECTION':
+        // Smart egg collection flow - find or create duty
+        await handleEggCollectionScan(code);
+        break;
       case 'NESTING_BOX':
         navigate(`/duties?action=egg-collection&nesting_box=${code.asset_id}`);
         break;
@@ -380,6 +448,129 @@ export default function ScanHandler() {
         break;
       default:
         navigate('/dashboard');
+    }
+  };
+
+  // Handle EGG_COLLECTION QR scan - smart duty matching
+  const handleEggCollectionScan = async (code: QRCodeType) => {
+    if (!user?.id) {
+      setError('Please sign in to collect eggs');
+      setMode('error');
+      return;
+    }
+
+    try {
+      const today = format(new Date(), 'yyyy-MM-dd');
+      const housingId = code.asset_id;
+
+      // 1. Search for pending egg collection duties for this housing today
+      const { data: duties, error: queryError } = await supabase
+        .from('duty_instances')
+        .select(`
+          id,
+          scheduled_time,
+          assigned_to_user_id,
+          status,
+          related_housing_id,
+          farm_duties!inner(
+            id,
+            custom_name,
+            duty_category
+          )
+        `)
+        .eq('farm_id', code.farm_id)
+        .eq('scheduled_for_date', today)
+        .eq('status', 'pending')
+        .eq('related_housing_id', housingId)
+        .order('scheduled_time', { ascending: true, nullsFirst: false });
+
+      if (queryError) {
+        console.error('Error finding egg duties:', queryError);
+      }
+
+      // Also check for duties without housing filter that match egg_collection category
+      const { data: generalDuties } = await supabase
+        .from('duty_instances')
+        .select(`
+          id,
+          scheduled_time,
+          assigned_to_user_id,
+          status,
+          related_housing_id,
+          farm_duties!inner(
+            id,
+            custom_name,
+            duty_category
+          )
+        `)
+        .eq('farm_id', code.farm_id)
+        .eq('scheduled_for_date', today)
+        .eq('status', 'pending')
+        .is('related_housing_id', null)
+        .or(`farm_duties.duty_category.eq.egg_collection,farm_duties.custom_name.ilike.%egg%`)
+        .order('scheduled_time', { ascending: true, nullsFirst: false });
+
+      // Combine and filter
+      const allDuties = [...(duties || []), ...(generalDuties || [])].filter((d: any) => 
+        d.farm_duties?.duty_category === 'egg_collection' || 
+        d.farm_duties?.custom_name?.toLowerCase().includes('egg')
+      );
+
+      // 2. Prioritize: assigned to user > unassigned > oldest
+      let bestDuty: any = null;
+      if (allDuties.length > 0) {
+        // First: assigned to current user
+        bestDuty = allDuties.find((d: any) => d.assigned_to_user_id === user.id);
+        // Second: unassigned
+        if (!bestDuty) bestDuty = allDuties.find((d: any) => !d.assigned_to_user_id);
+        // Third: oldest
+        if (!bestDuty) bestDuty = allDuties[0];
+      }
+
+      if (bestDuty) {
+        // Navigate to existing duty
+        navigate(`/duties/${bestDuty.id}`);
+      } else {
+        // Auto-create a new egg collection duty instance
+        const dutyId = await getOrCreateEggCollectionDuty(code.farm_id, housingId);
+        
+        if (dutyId) {
+          // Create new duty instance
+          const { data: newInstance, error: createError } = await supabase
+            .from('duty_instances')
+            .insert({
+              farm_id: code.farm_id,
+              duty_id: dutyId,
+              related_housing_id: housingId,
+              scheduled_for_date: today,
+              status: 'pending',
+            })
+            .select('id')
+            .single();
+          
+          if (createError) {
+            console.error('Error creating duty instance:', createError);
+            setError('Failed to create egg collection task');
+            setMode('error');
+            return;
+          }
+
+          if (newInstance) {
+            toast({
+              title: '🥚 Egg Collection Started',
+              description: 'Created a new collection task for today',
+            });
+            navigate(`/duties/${newInstance.id}`);
+          }
+        } else {
+          // Fallback: navigate to duties page with egg collection action
+          navigate(`/duties?action=egg-collection&housing=${housingId}`);
+        }
+      }
+    } catch (err: any) {
+      console.error('Egg collection scan error:', err);
+      setError(err.message || 'Failed to process egg collection scan');
+      setMode('error');
     }
   };
 

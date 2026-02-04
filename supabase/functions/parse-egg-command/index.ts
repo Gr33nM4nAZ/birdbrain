@@ -158,9 +158,37 @@ serve(async (req) => {
     console.log("[parse-egg-command] Available colors:", availableColors);
     console.log("[parse-egg-command] Available boxes:", availableBoxes);
 
+    // Generate phonetic aliases for nesting boxes
+    const formatBoxesWithPhonetics = (boxes: string[]): string => {
+      const NUMBER_MAP: Record<string, string[]> = {
+        '1': ['one', 'won'], '2': ['two', 'to', 'too'], '3': ['three', 'tree'],
+        '4': ['four', 'for'], '5': ['five'], '6': ['six'], '7': ['seven'],
+        '8': ['eight', 'ate'], '9': ['nine'], '10': ['ten'], '11': ['eleven'], '12': ['twelve'],
+      };
+      
+      return boxes.map(box => {
+        const lower = box.toLowerCase();
+        const aliases: Set<string> = new Set([box]);
+        
+        // Extract trailing number and add variations
+        const numMatch = lower.match(/(\d+)$/);
+        if (numMatch && NUMBER_MAP[numMatch[1]]) {
+          NUMBER_MAP[numMatch[1]].forEach(alias => {
+            aliases.add(lower.replace(/\d+$/, alias));
+          });
+          // Also add just the number variants
+          NUMBER_MAP[numMatch[1]].forEach(a => aliases.add(a));
+          aliases.add(numMatch[1]);
+        }
+        
+        const aliasArr = [...aliases];
+        return `- "${box}" (also: ${aliasArr.slice(1, 6).join(', ')})`;
+      }).join('\n');
+    };
+
     const userMessage = `Parse this voice command: "${transcript}"
 ${availableColors ? `\nAvailable egg colors on this farm: ${availableColors.join(", ")}` : ""}
-${availableBoxes ? `\nAvailable nesting boxes: ${availableBoxes.join(", ")}` : ""}`;
+${availableBoxes && availableBoxes.length > 0 ? `\nAvailable nesting boxes (with common mishearings):\n${formatBoxesWithPhonetics(availableBoxes)}` : ""}`;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
