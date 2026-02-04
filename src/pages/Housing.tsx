@@ -12,9 +12,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Building2, Trash2 } from 'lucide-react';
+import { Plus, Building2, Trash2, Egg, QrCode } from 'lucide-react';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
+import { GenerateQRDialog } from '@/components/qr/GenerateQRDialog';
 
 export default function Housing() {
   const { currentFarm } = useFarm();
@@ -24,6 +25,7 @@ export default function Housing() {
   const [housing, setHousing] = useState<any[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({ name: '', type: 'coop', location_description: '', capacity_notes: '', notes: '' });
+  const [qrDialogHousing, setQrDialogHousing] = useState<any | null>(null);
 
   const canAddHousing = canAddMoreHousing(housing.length);
 
@@ -109,14 +111,51 @@ export default function Housing() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {housing.map((h) => (
               <Card key={h.id} className="shadow-warm">
-                <CardHeader className="flex flex-row items-center justify-between">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="font-heading">{h.name}</CardTitle>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(h.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  <div className="flex items-center gap-1">
+                    <Button 
+                      variant="ghost" 
+                      size="icon"
+                      onClick={() => setQrDialogHousing(h)}
+                      title="Generate Egg Collection QR"
+                    >
+                      <Egg className="h-4 w-4 text-primary" />
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(h.id)}>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
                 </CardHeader>
-                <CardContent><p className="text-sm text-muted-foreground">Type: {h.type}</p>{h.location_description && <p className="text-sm text-muted-foreground">Location: {h.location_description}</p>}</CardContent>
+                <CardContent className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Type: {h.type}</p>
+                  {h.location_description && (
+                    <p className="text-sm text-muted-foreground">Location: {h.location_description}</p>
+                  )}
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="w-full mt-2"
+                    onClick={() => setQrDialogHousing(h)}
+                  >
+                    <QrCode className="h-4 w-4 mr-2" />
+                    Egg Collection QR
+                  </Button>
+                </CardContent>
               </Card>
             ))}
           </div>
+        )}
+
+        {/* QR Code Dialog for Egg Collection */}
+        {qrDialogHousing && (
+          <GenerateQRDialog
+            open={!!qrDialogHousing}
+            onOpenChange={(open) => !open && setQrDialogHousing(null)}
+            assetType="EGG_COLLECTION"
+            assetId={qrDialogHousing.id}
+            defaultLabel={`${qrDialogHousing.name} - Egg Collection`}
+          />
         )}
       </div>
     </AppLayout>

@@ -4,7 +4,7 @@ import { useFarm } from './useFarm';
 import { useAuth } from './useAuth';
 import { useToast } from './use-toast';
 
-export type QRAssetType = 'NESTING_BOX' | 'HOUSING' | 'BIRD' | 'FLOCK' | 'INCUBATOR' | 'BROODER' | 'FEED_STATION' | 'WATER_STATION';
+export type QRAssetType = 'NESTING_BOX' | 'HOUSING' | 'BIRD' | 'FLOCK' | 'INCUBATOR' | 'BROODER' | 'FEED_STATION' | 'WATER_STATION' | 'EGG_COLLECTION';
 
 export interface QRCode {
   id: string;
