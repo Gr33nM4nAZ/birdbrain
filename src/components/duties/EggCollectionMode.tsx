@@ -1074,15 +1074,12 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                     )}
                   </Tooltip>
                 </TooltipProvider>
-                
-                {/* ElevenLabs attribution - right next to mic button (hidden when offline) */}
-                {isOnline && <ElevenLabsBadge className="hidden sm:flex" />}
               </div>
               
-              {/* Mobile: Show badge below voice controls (hidden when offline) */}
+              {/* ElevenLabs Attribution - Prominent, own line, hidden when offline */}
               {isOnline && (
-                <div className="sm:hidden mt-2 flex justify-end">
-                  <ElevenLabsBadge />
+                <div className="mt-3 pt-3 border-t border-border/30">
+                  <ElevenLabsBadge variant="banner" />
                 </div>
               )}
             </div>
