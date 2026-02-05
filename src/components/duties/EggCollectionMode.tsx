@@ -12,6 +12,7 @@ import { useUserCredits } from '@/hooks/useUserCredits';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useAudioFeedback } from '@/hooks/useAudioFeedback';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
+import { useNestingBoxPhonetics, findBoxByPhonetic } from '@/hooks/useNestingBoxPhonetics';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -165,8 +166,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const [weightG, setWeightG] = useState<string>('');
   
   // QR Code generation dialogs
-  const [qrDialogBox, setQrDialogBox] = useState<NestingBox | null>(null);
   const [showHousingQR, setShowHousingQR] = useState(false);
+  const [housingName, setHousingName] = useState<string>('Coop');
 
   const points = duty.farm_duty.point_value || 1;
   const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Egg Collection';
@@ -174,6 +175,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Determine which colors to show - DYNAMIC from location breeds, with fallback
   const displayColors = dynamicColors.length > 0 ? dynamicColors : FALLBACK_COLORS;
   const quickColors = showAllColors ? ALL_COLORS : displayColors.slice(0, 6);
+
+  // Phonetic mappings for nesting box voice recognition
+  const phoneticMappings = useNestingBoxPhonetics(nestingBoxes);
 
   // Voice commands hook - local (fast) parser
   const { parseTranscript } = useEggVoiceCommands(quickColors);
@@ -218,6 +222,19 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
 
   // Helper to find and select a nesting box by name/number
   const selectBoxByName = useCallback((boxName: string) => {
+    // First try phonetic matching for better voice recognition
+    const phoneticMatch = findBoxByPhonetic(nestingBoxes, phoneticMappings, boxName);
+    if (phoneticMatch) {
+      // Find the full box object from our state to ensure type compatibility
+      const fullBox = nestingBoxes.find(b => b.id === phoneticMatch.id);
+      if (fullBox) {
+        setSelectedBox(fullBox);
+        toast({ title: `📦 Selected ${fullBox.name_or_number}` });
+        return true;
+      }
+    }
+    
+    // Fallback to simple string matching
     const box = nestingBoxes.find(b => 
       b.name_or_number === boxName ||
       b.name_or_number.toLowerCase() === boxName.toLowerCase() ||
@@ -230,7 +247,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       return true;
     }
     return false;
-  }, [nestingBoxes, toast]);
+  }, [nestingBoxes, phoneticMappings, toast]);
 
   // Helper to process AI commands (handles all action types)
   const processAICommands = useCallback((commands: AIEggCommand[]) => {
@@ -519,6 +536,22 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Fetch housing name for QR labels
+  useEffect(() => {
+    const fetchHousingName = async () => {
+      const hId = housingId || duty.related_housing_id;
+      if (hId) {
+        const { data } = await supabase
+          .from('housing')
+          .select('name')
+          .eq('id', hId)
+          .single();
+        if (data) setHousingName(data.name);
+      }
+    };
+    fetchHousingName();
+  }, [housingId, duty.related_housing_id]);
 
   // Auto-start duty if pending
   useEffect(() => {
@@ -1355,46 +1388,30 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           </CardContent>
         </Card>
 
-        {/* QR Labels Card - Clear and Prominent */}
-        {nestingBoxes.length > 0 && (
+        {/* QR Label for Egg Collection - Single Housing-Level QR */}
+        {(housingId || duty.related_housing_id) && (
           <Card className="shadow-warm border-primary/20 border-2">
             <CardHeader className="pb-2">
               <CardTitle className="font-heading text-lg flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-primary" />
-                Print QR Labels
+                Scan to Collect Eggs
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Label your nesting boxes for faster egg collection
+                Print and place this QR code inside your coop
               </p>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {/* Grid of nesting box QR buttons - LARGER and CLEARER */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {nestingBoxes.map(box => (
-                  <Button
-                    key={box.id}
-                    variant="outline"
-                    className="h-auto py-3 flex flex-col items-center gap-1"
-                    onClick={() => setQrDialogBox(box)}
-                  >
-                    <QrCode className="h-6 w-6" />
-                    <span className="font-medium">{box.name_or_number}</span>
-                    <span className="text-xs text-muted-foreground">Print Label</span>
-                  </Button>
-                ))}
-              </div>
-              
-              {/* Housing QR */}
-              {(housingId || duty.related_housing_id) && (
-                <Button
-                  variant="default"
-                  className="w-full h-12"
-                  onClick={() => setShowHousingQR(true)}
-                >
-                  <QrCode className="h-5 w-5 mr-2" />
-                  Print Housing Label
-                </Button>
-              )}
+            <CardContent className="space-y-2">
+              <Button
+                variant="default"
+                className="w-full h-14"
+                onClick={() => setShowHousingQR(true)}
+              >
+                <QrCode className="h-5 w-5 mr-2" />
+                Generate QR for {housingName}
+              </Button>
+              <p className="text-xs text-muted-foreground text-center">
+                Scanning this QR will open or create an egg collection duty for today
+              </p>
             </CardContent>
           </Card>
         )}
@@ -1596,22 +1613,13 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         </div>
       </div>
       
-      {/* QR Dialog for Nesting Box */}
-      <GenerateQRDialog
-        open={!!qrDialogBox}
-        onOpenChange={(open) => !open && setQrDialogBox(null)}
-        assetType="NESTING_BOX"
-        assetId={qrDialogBox?.id || ''}
-        defaultLabel={qrDialogBox?.name_or_number}
-      />
-
-      {/* QR Dialog for Housing */}
+      {/* QR Dialog for Egg Collection */}
       <GenerateQRDialog
         open={showHousingQR}
         onOpenChange={setShowHousingQR}
-        assetType="HOUSING"
+        assetType="EGG_COLLECTION"
         assetId={housingId || duty.related_housing_id || ''}
-        defaultLabel="Housing - Egg Collection"
+        defaultLabel={`${housingName} - Egg Collection`}
       />
     </AppLayout>
   );
