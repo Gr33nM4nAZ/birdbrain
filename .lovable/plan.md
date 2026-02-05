@@ -1,13 +1,23 @@
 
 # Plan: Fix QR Code System and Voice Box Recognition
 
+## Status: ✅ COMPLETED
+
 ## Problems Summary
 
 | Issue | Root Cause | Impact |
 |-------|------------|--------|
-| 2 QR codes shown | Old per-nesting-box design still in UI | Confusing UI |
-| QR scan doesn't find duties | "Print Housing Label" creates `HOUSING` type instead of `EGG_COLLECTION` | Broken flow |
-| Voice box recognition unclear | `useNestingBoxPhonetics` hook created but never integrated | Partial functionality |
+| ~~2 QR codes shown~~ | ~~Old per-nesting-box design still in UI~~ | ~~Confusing UI~~ ✅ Fixed |
+| ~~QR scan doesn't find duties~~ | ~~"Print Housing Label" creates `HOUSING` type instead of `EGG_COLLECTION`~~ | ~~Broken flow~~ ✅ Fixed |
+| ~~Voice box recognition unclear~~ | ~~`useNestingBoxPhonetics` hook created but never integrated~~ | ~~Partial functionality~~ ✅ Fixed |
+
+## Changes Made
+
+1. **Fixed QR Asset Type**: Changed from `HOUSING` to `EGG_COLLECTION` - now routes correctly through ScanHandler
+2. **Simplified QR UI**: Replaced per-nesting-box QR grid with single housing-level "Scan to Collect Eggs" button
+3. **Integrated Phonetics**: Added `useNestingBoxPhonetics` hook integration for voice box selection
+4. **Added Housing Name**: QR labels now show actual coop name (e.g., "1st coop - Egg Collection")
+5. **Database Constraint**: Added `EGG_COLLECTION` to `qr_codes_asset_type_check` constraint
 
 ## Solution Architecture
 

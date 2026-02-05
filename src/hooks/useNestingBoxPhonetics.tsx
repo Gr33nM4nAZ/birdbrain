@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 interface NestingBox {
   id: string;
   name_or_number: string;
+  housing_id?: string;
 }
 
 export interface PhoneticMapping {
@@ -196,10 +197,10 @@ export function useNestingBoxPhonetics(boxes: NestingBox[]): PhoneticMapping[] {
  * Find a box by matching against phonetic aliases
  */
 export function findBoxByPhonetic(
-  boxes: NestingBox[],
+  boxes: Array<{ id: string; name_or_number: string; housing_id?: string }>,
   phoneticMappings: PhoneticMapping[],
   spokenName: string
-): NestingBox | null {
+): { id: string; name_or_number: string; housing_id?: string } | null {
   const normalizedSpoken = spokenName.toLowerCase().trim();
   
   // First, try exact match
