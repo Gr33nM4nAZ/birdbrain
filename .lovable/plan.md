@@ -1,211 +1,247 @@
 
-# Plan: Fix QR Code System and Voice Box Recognition
 
-## Status: ✅ COMPLETED
+# Plan: Update Cookie Consent, Terms of Service, and Privacy Policy
 
-## Problems Summary
+## Overview
 
-| Issue | Root Cause | Impact |
-|-------|------------|--------|
-| ~~2 QR codes shown~~ | ~~Old per-nesting-box design still in UI~~ | ~~Confusing UI~~ ✅ Fixed |
-| ~~QR scan doesn't find duties~~ | ~~"Print Housing Label" creates `HOUSING` type instead of `EGG_COLLECTION`~~ | ~~Broken flow~~ ✅ Fixed |
-| ~~Voice box recognition unclear~~ | ~~`useNestingBoxPhonetics` hook created but never integrated~~ | ~~Partial functionality~~ ✅ Fixed |
+The legal documents need to be updated to reflect several features that have been implemented but are not fully covered:
 
-## Changes Made
+| Feature | Current Coverage | Needs Update |
+|---------|-----------------|--------------|
+| Google OAuth | Not mentioned | Yes - Third-party authentication |
+| Voice Commands (ElevenLabs) | Not mentioned | Yes - Microphone access, audio data |
+| AI Processing (Gemini) | Partially in Privacy | Yes - More details needed |
+| QR Code Scanning | Not mentioned | Yes - Camera access |
+| Farm Team/Roles | Partially covered | Minor update |
+| Referral System | Not mentioned | Yes |
+| Credits System | Not mentioned | Yes |
+| PWA/Offline Mode | Not mentioned | Yes - Local storage |
 
-1. **Fixed QR Asset Type**: Changed from `HOUSING` to `EGG_COLLECTION` - now routes correctly through ScanHandler
-2. **Simplified QR UI**: Replaced per-nesting-box QR grid with single housing-level "Scan to Collect Eggs" button
-3. **Integrated Phonetics**: Added `useNestingBoxPhonetics` hook integration for voice box selection
-4. **Added Housing Name**: QR labels now show actual coop name (e.g., "1st coop - Egg Collection")
-5. **Database Constraint**: Added `EGG_COLLECTION` to `qr_codes_asset_type_check` constraint
+## File Changes
 
-## Solution Architecture
+### 1. Cookie Consent (`src/components/CookieConsent.tsx`)
 
+**Current Issue:** The cookie consent is too generic and doesn't mention:
+- Third-party services (Google OAuth, ElevenLabs)
+- Session management cookies
+- Offline data caching
+
+**Updates:**
+- Add mention of third-party authentication providers
+- Mention audio/voice data handling
+- Clarify offline data storage
+
+```typescript
+// Update the consent text to be more comprehensive:
+<p className="text-sm text-foreground">
+  We use cookies and local storage to: keep you signed in, enable offline mode, 
+  remember your preferences, and connect to third-party services (Google Sign-In, 
+  ElevenLabs voice). By continuing, you accept our{" "}
+  <Link to="/privacy">Privacy Policy</Link> and{" "}
+  <Link to="/terms">Terms of Service</Link>.
+</p>
+```
+
+### 2. Terms of Service (`src/pages/Terms.tsx`)
+
+**New Sections to Add:**
+
+**Section: Third-Party Authentication**
 ```text
-BEFORE (Broken):
-┌───────────────────────────────────────────────────────┐
-│ Print QR Labels                                       │
-│ ┌─────────────┐ ┌─────────────┐                       │
-│ │ A1          │ │ A2          │  ← Per-box QRs       │
-│ │ NESTING_BOX │ │ NESTING_BOX │    (wrong type)      │
-│ └─────────────┘ └─────────────┘                       │
-│                                                       │
-│ ┌────────────────────────────────────────────────────┐│
-│ │ Print Housing Label → HOUSING type (wrong!)       ││
-│ └────────────────────────────────────────────────────┘│
-└───────────────────────────────────────────────────────┘
-
-AFTER (Fixed):
-┌───────────────────────────────────────────────────────┐
-│ Scan to Collect Eggs                                  │
-│ ┌────────────────────────────────────────────────────┐│
-│ │ 🏠 1st coop - Egg Collection                       ││
-│ │    EGG_COLLECTION type → finds/creates duties     ││
-│ │    [Generate QR]  [Print Label]                   ││
-│ └────────────────────────────────────────────────────┘│
-│                                                       │
-│ Select box via voice: "A1", "A2", "box one", etc.    │
-└───────────────────────────────────────────────────────┘
+- Google Sign-In integration
+- User data received from providers (email, name, profile picture)
+- OAuth token handling
 ```
 
-## Technical Implementation
-
-### 1. Fix Housing QR Dialog to Use EGG_COLLECTION
-
-**File: `src/components/duties/EggCollectionMode.tsx`**
-
-Change the Housing QR dialog from `HOUSING` to `EGG_COLLECTION`:
-
-```typescript
-// BEFORE (line 1609):
-<GenerateQRDialog
-  open={showHousingQR}
-  assetType="HOUSING"  // Wrong type!
-  assetId={housingId || duty.related_housing_id || ''}
-  defaultLabel="Housing - Egg Collection"
-/>
-
-// AFTER:
-<GenerateQRDialog
-  open={showHousingQR}
-  assetType="EGG_COLLECTION"  // Correct type!
-  assetId={housingId || duty.related_housing_id || ''}
-  defaultLabel={`${housingName} - Egg Collection`}
-/>
+**Section: Voice & Audio Features**
+```text
+- Microphone access for egg collection commands
+- ElevenLabs transcription service (third-party processor)
+- No permanent audio storage (transcripts only)
+- Voice data is processed in real-time
 ```
 
-### 2. Simplify QR Labels Section (Remove Per-Box QRs)
-
-**File: `src/components/duties/EggCollectionMode.tsx`**
-
-Replace the per-nesting-box QR grid with a single prominent EGG_COLLECTION QR:
-
-Current (lines 1358-1400):
-```typescript
-// Grid of individual nesting box QRs - REMOVE THIS
-<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-  {nestingBoxes.map(box => (
-    <Button onClick={() => setQrDialogBox(box)}>
-      A1, A2, etc.
-    </Button>
-  ))}
-</div>
+**Section: AI-Powered Features**
+```text
+- Natural language processing for voice commands
+- AI uses Lovable AI (Gemini) for parsing
+- No personally identifiable information sent to AI
+- Context-limited to farm colors and nesting box names
 ```
 
-Replace with:
-```typescript
-<Card>
-  <CardHeader>
-    <CardTitle>Scan to Collect Eggs</CardTitle>
-    <p>Print and place this QR code inside your coop</p>
-  </CardHeader>
-  <CardContent>
-    <Button onClick={() => setShowHousingQR(true)} className="w-full">
-      <QrCode className="mr-2" />
-      Generate Egg Collection QR for {housingName}
-    </Button>
-    <p className="text-xs text-muted-foreground mt-2">
-      Scanning this QR will open or create an egg collection duty for today
-    </p>
-  </CardContent>
-</Card>
+**Section: Camera & QR Code Features**
+```text
+- QR code scanning for duty workflows
+- Camera access on-demand (not persistent)
+- QR data links to farm duties only
 ```
 
-### 3. Remove Unused Per-Box QR Dialog
-
-**File: `src/components/duties/EggCollectionMode.tsx`**
-
-Remove the nesting box QR state and dialog since we're moving to housing-level QRs:
-
-```typescript
-// REMOVE:
-const [qrDialogBox, setQrDialogBox] = useState<NestingBox | null>(null);
-
-// REMOVE the NESTING_BOX dialog (lines 1599-1606):
-<GenerateQRDialog
-  open={!!qrDialogBox}
-  onOpenChange={(open) => !open && setQrDialogBox(null)}
-  assetType="NESTING_BOX"
-  assetId={qrDialogBox?.id || ''}
-  ...
-/>
+**Section: Credits & Referral System**
+```text
+- How credits are earned
+- Referral code tracking
+- Reward distribution
 ```
 
-### 4. Integrate useNestingBoxPhonetics for Better Matching
-
-**File: `src/components/duties/EggCollectionMode.tsx`**
-
-Add the phonetics hook and use it for local box selection:
-
-```typescript
-// Add import
-import { useNestingBoxPhonetics, findBoxByPhonetic } from '@/hooks/useNestingBoxPhonetics';
-
-// In component:
-const phoneticMappings = useNestingBoxPhonetics(nestingBoxes);
-
-// Update selectBoxByName to use phonetic matching:
-const selectBoxByName = useCallback((boxName: string) => {
-  // First try phonetic matching
-  const match = findBoxByPhonetic(nestingBoxes, phoneticMappings, boxName);
-  if (match) {
-    setSelectedBox(match);
-    toast({ title: `📦 Selected ${match.name_or_number}` });
-    return true;
-  }
-  return false;
-}, [nestingBoxes, phoneticMappings, toast]);
+**Section: Offline Mode & Local Storage**
+```text
+- Data syncs when online
+- What is stored locally
+- PWA installation consent
 ```
 
-### 5. Fetch Housing Name for Better Labels
+**Updates to Existing Sections:**
+- Update "Description of Service" to mention voice control, AI, QR codes
+- Update "User Content" to include voice transcripts and audio permissions
 
-**File: `src/components/duties/EggCollectionMode.tsx`**
+### 3. Privacy Policy (`src/pages/Privacy.tsx`)
 
-Add state to store housing name for display:
+**New Sections to Add:**
 
-```typescript
-const [housingName, setHousingName] = useState<string>('Coop');
-
-// In useEffect that fetches nesting boxes, also fetch housing:
-useEffect(() => {
-  const fetchHousing = async () => {
-    const hId = housingId || duty.related_housing_id;
-    if (hId) {
-      const { data } = await supabase
-        .from('housing')
-        .select('name')
-        .eq('id', hId)
-        .single();
-      if (data) setHousingName(data.name);
-    }
-  };
-  fetchHousing();
-}, [housingId, duty.related_housing_id]);
+**Section: Third-Party Services**
+```text
+- Google (OAuth authentication)
+- ElevenLabs (voice transcription)
+- Lovable AI/Gemini (command parsing)
+- Data shared with each service
+- Links to their privacy policies
 ```
 
-## Files to Modify
+**Section: Voice & Audio Data**
+```text
+- Microphone permission required for voice commands
+- Audio is streamed to ElevenLabs for transcription
+- We do not permanently store audio recordings
+- Only text transcripts may be logged for debugging
+- You control when the microphone is active
+```
 
-| File | Change |
-|------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Fix QR asset type from `HOUSING` to `EGG_COLLECTION` |
-| `src/components/duties/EggCollectionMode.tsx` | Replace per-box QR grid with single housing QR button |
-| `src/components/duties/EggCollectionMode.tsx` | Remove `qrDialogBox` state and `NESTING_BOX` dialog |
-| `src/components/duties/EggCollectionMode.tsx` | Import and use `useNestingBoxPhonetics` for box selection |
-| `src/components/duties/EggCollectionMode.tsx` | Add housing name fetch for better labels |
+**Section: Camera Access**
+```text
+- Camera used for QR code scanning
+- No images are stored or transmitted
+- Permission is requested on-demand
+```
 
-## Result After Fix
+**Section: Offline Data & PWA**
+```text
+- Service worker caching
+- IndexedDB for offline egg collection
+- Data syncs when connectivity restored
+- How to clear cached data
+```
 
-1. **Single QR button** - One "Egg Collection QR" at the coop level (not per-box)
-2. **Correct routing** - Scanning triggers `handleEggCollectionScan` which finds/creates duties
-3. **Better voice matching** - Phonetic aliases work for selecting boxes via voice
-4. **Cleaner UI** - No confusion about which QR to print
-5. **Voice command flow** - Say "box one" or "A1" to switch boxes, eggs collect under current duty
+**Section: Credits & Referral Data**
+```text
+- How referral codes are tracked
+- Credit earning and usage data
+- No sharing of referral data with third parties
+```
 
-## Testing After Implementation
+**Updates to Existing Sections:**
+- Expand "Information We Collect" to include voice transcripts, camera permissions
+- Expand "How We Use Your Information" to include AI processing
+- Update "Cookies and Tracking" to be more specific about localStorage usage
 
-1. Navigate to an existing egg collection duty
-2. Click "Generate Egg Collection QR"
-3. Print or display the QR code
-4. Scan it with your phone camera
-5. Verify it opens the duty directly (not /housing page)
-6. Test voice commands: "box one", "A1", "switch to box two"
+### 4. Discoverability TOS Dialog (`src/components/DiscoverabilityTOSDialog.tsx`)
+
+**Minor Update:**
+- Add note that discoverable profiles may appear in AI training datasets
+- Clarify that voice recordings are NOT shared publicly
+
+## Implementation Summary
+
+| File | Type of Change |
+|------|----------------|
+| `src/components/CookieConsent.tsx` | Update consent text |
+| `src/pages/Terms.tsx` | Add 6 new sections, update 2 existing |
+| `src/pages/Privacy.tsx` | Add 5 new sections, update 4 existing |
+| `src/components/DiscoverabilityTOSDialog.tsx` | Minor text update |
+
+## Technical Details
+
+### Cookie Consent Update
+
+The cookie banner text needs to clearly indicate:
+1. Authentication cookies (sessions)
+2. Preference cookies (theme, settings)
+3. Offline storage (IndexedDB, localStorage)
+4. Third-party connections (Google, ElevenLabs)
+
+### Terms of Service Additions
+
+Add after Section 7 (Founding Member Program):
+
+**Section 8: Third-Party Authentication**
+- When you sign in with Google, we receive your email, name, and profile picture
+- We use this to create/link your BirdBrain account
+- Google's terms apply to data they collect
+
+**Section 9: Voice & Audio Features**
+- Voice commands require microphone permission
+- Audio is processed by ElevenLabs for transcription
+- No audio is stored permanently
+- Transcripts may be logged temporarily for debugging
+- You can disable voice at any time
+
+**Section 10: AI-Powered Features**
+- Voice commands are parsed using AI (Gemini via Lovable AI)
+- Only command text is sent (no personal info)
+- AI responses are used to interpret your intent
+
+**Section 11: Camera & QR Codes**
+- QR scanning requires camera permission
+- No images are stored or transmitted
+- QR codes link to your farm's duties
+
+**Section 12: Credits & Referrals**
+- Credits are earned for contributions (breed images, etc.)
+- Referral codes track who invited whom
+- Rewards are granted per our discretion
+
+**Section 13: Offline Mode**
+- The app can work offline using cached data
+- Data syncs when you're back online
+- You can install as a PWA for full offline support
+
+Renumber existing sections 8-10 to 14-16.
+
+### Privacy Policy Additions
+
+Add after Section 6 (Cookies and Tracking):
+
+**Section 7: Third-Party Services**
+We integrate with the following services:
+- **Google Sign-In**: Email, name, profile picture for authentication
+- **ElevenLabs**: Audio streams for voice transcription
+- **Lovable AI (Gemini)**: Text commands for parsing
+
+Each service has its own privacy policy.
+
+**Section 8: Voice & Audio Data**
+- Voice features require microphone permission
+- Audio is streamed in real-time to ElevenLabs
+- We do NOT store audio recordings
+- Text transcripts may be logged temporarily
+- You control the microphone button
+
+**Section 9: Camera Access**
+- QR scanning requires camera permission
+- No images are saved or uploaded
+- Permission is only requested when needed
+
+**Section 10: Offline Storage**
+- We use IndexedDB and localStorage for offline mode
+- This includes cached duty data, egg collections
+- Data syncs automatically when online
+- Clear browser data to remove cached content
+
+Renumber remaining sections accordingly.
+
+## Result After Implementation
+
+1. **Legal Compliance**: Full disclosure of all data collection and third-party services
+2. **User Trust**: Transparent about voice/audio handling (no permanent storage)
+3. **Feature Coverage**: All current features documented
+4. **GDPR/CCPA Ready**: Clear explanation of data rights and controls
+
