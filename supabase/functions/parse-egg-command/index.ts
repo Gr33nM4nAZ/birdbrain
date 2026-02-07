@@ -6,11 +6,12 @@ const corsHeaders = {
 };
 
 interface EggCommand {
-  action: "collect" | "set_box" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "mic_refresh" | "unknown";
+  action: "collect" | "set_box" | "set_carton" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "mic_refresh" | "unknown";
   count?: number;
   color?: string;
   destination?: "sale" | "incubation" | "farm_consumption";
   nesting_box?: string;
+  carton?: string;
   query?: string;
 }
 
@@ -68,6 +69,7 @@ SET_BOX action (switching nesting box):
 Actions:
 - "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
 - "set_box": Switch nesting box. Requires nesting_box
+- "set_carton": Switch active carton. Requires carton field (carton name/number)
 - "confirm": Save/confirm staged eggs. No additional fields needed.
 - "cancel": Clear staged eggs. No additional fields needed.
 - "mic_on": Start listening. No additional fields needed.
@@ -116,6 +118,9 @@ Example outputs:
 "how many eggs today?" →
 {"commands": [{"action": "query", "query": "how many eggs today?"}], "isQuery": true}
 
+"carton 1" / "car ten one" / "carbon 2" / "switch to carton CRT-001" →
+{"commands": [{"action": "set_carton", "carton": "1"}], "isQuery": false}
+
 Color mapping (normalize to these):
 - tan, beige → Cream
 - chocolate, dark → Dark Brown
@@ -131,6 +136,10 @@ Destinations:
 - "incubation": for hatching, to hatch, incubate, for incubation, incubator
 - "farm_consumption": for home, for us, personal, keep, farm use, home use, eating
 
+Carton Selection:
+- When user says "carton X" or similar, return set_carton action with the carton name/number
+- Cartons inherit their destination (sale/incubation/farm_consumption) so eggs don't need explicit destination
+
 Be smart about natural language. Extract the intent even if phrased conversationally.
 If a word sounds like a command phonetically, treat it as that command.`;
 
@@ -145,7 +154,7 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY is not configured");
     }
 
-    const { transcript, availableColors, availableBoxes } = await req.json();
+    const { transcript, availableColors, availableBoxes, availableCartons } = await req.json();
     
     if (!transcript || typeof transcript !== "string") {
       return new Response(
@@ -157,6 +166,7 @@ serve(async (req) => {
     console.log("[parse-egg-command] Parsing transcript:", transcript);
     console.log("[parse-egg-command] Available colors:", availableColors);
     console.log("[parse-egg-command] Available boxes:", availableBoxes);
+    console.log("[parse-egg-command] Available cartons:", availableCartons);
 
     // Generate phonetic aliases for nesting boxes
     const formatBoxesWithPhonetics = (boxes: string[]): string => {
@@ -186,9 +196,15 @@ serve(async (req) => {
       }).join('\n');
     };
 
+    // Format carton names with phonetic hints
+    const formatCartonsWithPhonetics = (cartons: string[]): string => {
+      return cartons.map(c => `- "${c}"`).join('\n');
+    };
+
     const userMessage = `Parse this voice command: "${transcript}"
 ${availableColors ? `\nAvailable egg colors on this farm: ${availableColors.join(", ")}` : ""}
-${availableBoxes && availableBoxes.length > 0 ? `\nAvailable nesting boxes (with common mishearings):\n${formatBoxesWithPhonetics(availableBoxes)}` : ""}`;
+${availableBoxes && availableBoxes.length > 0 ? `\nAvailable nesting boxes (with common mishearings):\n${formatBoxesWithPhonetics(availableBoxes)}` : ""}
+${availableCartons && availableCartons.length > 0 ? `\nAvailable cartons:\n${formatCartonsWithPhonetics(availableCartons)}` : ""}`;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",

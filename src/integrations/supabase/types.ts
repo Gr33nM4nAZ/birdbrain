@@ -655,6 +655,7 @@ export type Database = {
           capacity_eggs: number
           carton_number: string
           created_at: string | null
+          destination: string | null
           farm_id: string
           id: string
           is_for_incubation: boolean | null
@@ -668,6 +669,7 @@ export type Database = {
           capacity_eggs: number
           carton_number: string
           created_at?: string | null
+          destination?: string | null
           farm_id: string
           id?: string
           is_for_incubation?: boolean | null
@@ -681,6 +683,7 @@ export type Database = {
           capacity_eggs?: number
           carton_number?: string
           created_at?: string | null
+          destination?: string | null
           farm_id?: string
           id?: string
           is_for_incubation?: boolean | null
