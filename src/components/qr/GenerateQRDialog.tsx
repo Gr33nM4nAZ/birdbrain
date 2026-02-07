@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { Download, Printer, Loader2, FileText } from 'lucide-react';
+import { Download, Printer, Loader2, FileText, Egg, Copy, Check, ExternalLink } from 'lucide-react';
+import { toast } from '@/hooks/use-toast';
 import jsPDF from 'jspdf';
 import {
   Dialog,
@@ -31,10 +33,12 @@ export function GenerateQRDialog({
   assetId,
   defaultLabel,
 }: GenerateQRDialogProps) {
+  const navigate = useNavigate();
   const { getOrCreateQRCode, getQRCodeUrl, loading } = useQRCodes();
   const [qrCode, setQRCode] = useState<QRCode | null>(null);
   const [label, setLabel] = useState(defaultLabel || '');
   const [generating, setGenerating] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (open && !qrCode) {
@@ -57,6 +61,42 @@ export function GenerateQRDialog({
 
   const qrUrl = qrCode ? getQRCodeUrl(qrCode.code_data) : '';
   const displayLabel = qrCode?.label || label || assetType;
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(qrUrl);
+      setCopied(true);
+      toast({ title: 'Link copied!' });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast({ title: 'Failed to copy', variant: 'destructive' });
+    }
+  };
+
+  const handleOpenLink = () => {
+    // Extract the path from the full URL (e.g., /scan/bb-xxx)
+    const path = qrUrl.replace('https://birdbrain.site', '');
+    navigate(path);
+    onOpenChange(false);
+  };
+
+  // Get appropriate button label based on asset type
+  const getActionLabel = () => {
+    switch (assetType) {
+      case 'EGG_COLLECTION':
+        return 'Open Egg Collection';
+      case 'HOUSING':
+        return 'Open Housing';
+      case 'FEED_STATION':
+      case 'WATER_STATION':
+        return 'Open Station';
+      default:
+        return 'Open Link';
+    }
+  };
+
+  // Get appropriate icon based on asset type
+  const ActionIcon = assetType === 'EGG_COLLECTION' ? Egg : ExternalLink;
 
   const handleDownloadPNG = () => {
     const svg = document.querySelector('#qr-dialog-svg');
@@ -252,6 +292,43 @@ export function GenerateQRDialog({
               <p className="text-sm text-muted-foreground text-center">
                 {SCAN_INSTRUCTION}
               </p>
+
+              {/* Direct Link Section */}
+              <div className="w-full space-y-3 pt-2">
+                <div className="relative">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t" />
+                  </div>
+                  <div className="relative flex justify-center text-xs uppercase">
+                    <span className="bg-background px-2 text-muted-foreground">
+                      Or click to open
+                    </span>
+                  </div>
+                </div>
+
+                <Button 
+                  onClick={handleOpenLink}
+                  className="w-full"
+                  size="lg"
+                >
+                  <ActionIcon className="h-4 w-4 mr-2" />
+                  {getActionLabel()}
+                </Button>
+
+                <div className="flex items-center gap-2 bg-muted/50 rounded-md px-3 py-2">
+                  <code className="flex-1 text-xs truncate text-muted-foreground">
+                    {qrUrl}
+                  </code>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={handleCopyLink}
+                    className="shrink-0"
+                  >
+                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
 
               <div className="w-full space-y-2">
                 <Label htmlFor="qr-label">Label</Label>
