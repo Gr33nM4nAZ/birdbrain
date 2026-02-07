@@ -1,158 +1,181 @@
 
-# Plan: Add Clickable Link to QR Code Dialog for Egg Collection
+# Plan: Fix Voice Commands and Implement Purpose-Based Cartons
 
-## Overview
+## Issues Identified
 
-Add a clickable link below the QR code that allows users to navigate directly to egg collection duties without needing to scan. This link should point to the same URL encoded in the QR code, which will trigger the smart duty-finding logic in ScanHandler.
+### Issue 1: "Save" and "Done" Commands Not Working
+**Root Cause:** The `stagedEggs.length` check happens with a stale closure value. When you say "done", the code checks if there are staged eggs, but it's using the count from when the handler was created, not the current state.
 
-## Current Flow
+**Location:** `EggCollectionMode.tsx` lines 388-393
 
-When a user **scans** an EGG_COLLECTION QR code:
-1. The phone opens `https://birdbrain.site/scan/{code_data}`
-2. `ScanHandler.tsx` resolves the QR code and calls `handleEggCollectionScan()`
-3. This function searches for pending egg collection duties for today at that housing location
-4. If found, navigates to the duty
-5. If not found, creates a new duty instance and navigates to it
-
-## Proposed Change
-
-Add a clickable link section to `GenerateQRDialog.tsx` that shows:
-- The full scan URL (clickable)
-- A prominent "Open Egg Collection" button that uses the same URL
-- A "Copy Link" button for sharing
-
-This allows users to:
-- Click directly from the dialog to find/create their egg collection duty
-- Share the link with team members
-- Use the link on devices where scanning isn't convenient
-
-## UI Design
-
-```
-┌────────────────────────────────────────┐
-│ QR Code                                │
-│ Your QR code is ready...               │
-│                                        │
-│        ┌──────────────────┐            │
-│        │   [QR CODE]      │            │
-│        └──────────────────┘            │
-│                                        │
-│   1st coop - Egg Collection            │
-│   Scan with BirdBrain.site app         │
-│                                        │
-│ ───────── Or click to open ─────────── │
-│                                        │
-│   [🥚 Open Egg Collection]  (button)   │
-│                                        │
-│   https://birdbrain.site/scan/bb-...   │
-│   [Copy Link]                          │
-│                                        │
-│ Label: 1st coop - Egg Collection       │
-│ [PNG] [PDF] [Print]                    │
-│ Tip: Laminate the printed QR code...   │
-└────────────────────────────────────────┘
-```
-
-## Technical Implementation
-
-### File: `src/components/qr/GenerateQRDialog.tsx`
-
-**Changes:**
-1. Add `useState` for copy feedback
-2. Add a new section between the scan instruction and label input
-3. Include:
-   - A separator with "Or click to open"
-   - A primary button that opens the QR URL directly (works for all asset types)
-   - The URL displayed in a copyable format
-   - A copy button
-
-**Code additions:**
+**Current broken code:**
 ```typescript
-// Add state for copy feedback
-const [copied, setCopied] = useState(false);
+// This uses a STALE value of stagedEggs from when the callback was created
+if (confirmedSave && stagedEggs.length > 0) {
+  confirmAndSaveEggsRef.current?.();
+}
+```
 
-// Add copy handler
-const handleCopyLink = async () => {
-  try {
-    await navigator.clipboard.writeText(qrUrl);
-    setCopied(true);
-    toast({ title: 'Link copied!' });
-    setTimeout(() => setCopied(false), 2000);
-  } catch {
-    toast({ title: 'Failed to copy', variant: 'destructive' });
+### Issue 2: Quick Mode Doesn't Support Confirm/Cancel
+**Root Cause:** The local parser (`processLocalCommands`) only handles `collect` actions - it ignores `confirm`, `cancel`, `set_box`, etc.
+
+**Impact:** Users in Quick Mode (non-AI) can only collect eggs but cannot save them by voice.
+
+### Issue 3: Commands Must Accumulate (Debounce Confusion)
+**Current behavior:** All voice input is buffered for 1.5 seconds before processing. Users may think nothing is happening.
+
+## Your Carton Workflow Idea - Analysis
+
+| Benefit | Explanation |
+|---------|-------------|
+| Fewer commands | No need to say "for sale" or "for incubation" |
+| Less confusion | Just say carton name, destination is automatic |
+| Already supported | Cartons have `is_for_incubation` and `is_for_sale` flags |
+| Cleaner workflow | "3 brown, carton 1" instead of "3 brown for sale in carton 1" |
+
+**Proposed Enhancement:** Add a `destination` column to cartons that can be `sale`, `incubation`, or `farm_consumption`. When eggs go into a carton, they automatically inherit the carton's destination.
+
+## Implementation Plan
+
+### 1. Database: Add Carton Destination Column
+
+Add a single `destination` column to replace the boolean flags:
+
+```sql
+ALTER TABLE cartons 
+ADD COLUMN destination VARCHAR(20) DEFAULT 'sale' 
+CHECK (destination IN ('sale', 'incubation', 'farm_consumption'));
+```
+
+This simplifies the existing `is_for_incubation` and `is_for_sale` booleans into a single field.
+
+### 2. Fix Stale Closure Issue for Confirm Command
+
+Use a ref for staged eggs count instead of relying on the closure:
+
+```typescript
+// Create ref for current staged eggs
+const stagedEggsRef = useRef<StagedEgg[]>([]);
+
+// Keep ref synced with state
+useEffect(() => {
+  stagedEggsRef.current = stagedEggs;
+}, [stagedEggs]);
+
+// In processAICommands or voice handler, use ref:
+if (confirmedSave && stagedEggsRef.current.length > 0) {
+  confirmAndSaveEggsRef.current?.();
+}
+```
+
+### 3. Enhance Local Parser to Support All Commands
+
+Update `useEggVoiceCommands.tsx` to parse confirm, cancel, and set_box commands:
+
+```typescript
+// Add detection for control commands
+const CONFIRM_WORDS = ['done', 'save', 'confirm', 'finished', 'yes', 'okay'];
+const CANCEL_WORDS = ['cancel', 'clear', 'nevermind', 'undo', 'start over'];
+const BOX_PATTERNS = ['box', 'nesting box', 'nest'];
+
+export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
+  const text = transcript.toLowerCase().trim();
+  
+  // Check for confirm commands first
+  if (CONFIRM_WORDS.some(word => text.includes(word))) {
+    return [{ action: 'confirm', count: 0, color: null }];
   }
-};
-
-// Add open handler (uses navigate for in-app, window.open for external)
-const handleOpenLink = () => {
-  // Extract the path from the full URL
-  // qrUrl = https://birdbrain.site/scan/bb-xxx
-  // We want to navigate to /scan/bb-xxx
-  const path = qrUrl.replace('https://birdbrain.site', '');
-  navigate(path);
-  onOpenChange(false); // Close dialog
-};
+  
+  // Check for cancel commands
+  if (CANCEL_WORDS.some(word => text.includes(word))) {
+    return [{ action: 'cancel', count: 0, color: null }];
+  }
+  
+  // Check for box selection commands
+  const boxMatch = text.match(/(?:box|nesting box|nest)\s*(\w+)/i);
+  if (boxMatch) {
+    return [{ action: 'set_box', count: 0, color: null, nesting_box: boxMatch[1] }];
+  }
+  
+  // Existing color/count parsing...
+  // (existing egg collection logic)
+}
 ```
 
-**New JSX section (after "Scan with BirdBrain.site app"):**
+### 4. Add Support for Carton Selection by Voice
+
+Update AI parser prompt to recognize carton names:
+
+```typescript
+// Add carton names to the context sent to AI
+const cartonNames = cartons.map(c => c.carton_number);
+
+// In edge function, add to user message:
+${cartonNames.length > 0 ? `Available cartons: ${cartonNames.join(", ")}` : ""}
+
+// Add new action type for carton selection:
+- "set_carton": Switch active carton. Requires carton_number.
+```
+
+### 5. UI Enhancement: Show Carton Purpose in Selection
+
+Update carton display to clearly show purpose:
+
 ```tsx
-{/* Direct Link Section */}
-<div className="w-full space-y-3 pt-2">
-  <div className="relative">
-    <div className="absolute inset-0 flex items-center">
-      <span className="w-full border-t" />
-    </div>
-    <div className="relative flex justify-center text-xs uppercase">
-      <span className="bg-background px-2 text-muted-foreground">
-        Or click to open
-      </span>
-    </div>
-  </div>
-
-  <Button 
-    onClick={handleOpenLink}
-    className="w-full"
-    size="lg"
-  >
-    <Egg className="h-4 w-4 mr-2" />
-    Open Egg Collection
-  </Button>
-
-  <div className="flex items-center gap-2 bg-muted/50 rounded-md px-3 py-2">
-    <code className="flex-1 text-xs truncate text-muted-foreground">
-      {qrUrl}
-    </code>
-    <Button 
-      variant="ghost" 
-      size="sm"
-      onClick={handleCopyLink}
-      className="shrink-0"
-    >
-      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-    </Button>
-  </div>
-</div>
+{cartons.map(carton => (
+  <SelectItem key={carton.id} value={carton.id}>
+    {carton.carton_number}
+    <Badge variant="outline" className="ml-2">
+      {carton.destination === 'sale' && '💰 Sale'}
+      {carton.destination === 'incubation' && '🥚 Hatch'}
+      {carton.destination === 'farm_consumption' && '🏠 Home'}
+    </Badge>
+    ({cartonEggCount}/{carton.capacity_eggs})
+  </SelectItem>
+))}
 ```
+
+### 6. Auto-Set Egg Destination from Carton
+
+When adding eggs to a carton, automatically set their destination based on carton purpose:
+
+```typescript
+// In confirmAndSaveEggs
+const eggsToInsert = stagedEggs.map((staged, idx) => ({
+  // ... existing fields
+  // Override destination with carton's purpose
+  status: activeCarton.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+  is_for_incubation: activeCarton.destination === 'incubation',
+}));
+```
+
+## Updated Voice Command Reference
+
+After implementation, the supported commands will be:
+
+| Command | Examples | Notes |
+|---------|----------|-------|
+| Collect eggs | "3 brown", "two white eggs" | Color + count |
+| Select box | "box 1", "nesting box A" | Track lineage |
+| Select carton | "carton 1", "CRT-002" | Sets destination automatically |
+| Confirm/Save | "done", "save", "finished" | Saves staged eggs |
+| Cancel/Clear | "cancel", "clear", "start over" | Clears staged eggs |
+| Mic control | "mic off", "stop listening" | Hands-free control |
 
 ## Files to Modify
 
-| File | Change |
-|------|--------|
-| `src/components/qr/GenerateQRDialog.tsx` | Add clickable link section with button and copy URL functionality |
-
-## Additional Notes
-
-- The button will work for ALL asset types (not just EGG_COLLECTION) since it simply navigates to the scan URL which already handles routing based on asset type
-- For EGG_COLLECTION specifically, this will:
-  - Find an existing pending egg collection duty for today at that housing
-  - Or create a new one if none exists
-  - Navigate directly to the duty detail page in Egg Collection Mode
-- The `react-router-dom` `useNavigate` hook needs to be imported
+| File | Changes |
+|------|---------|
+| Database migration | Add `destination` column to cartons |
+| `src/components/duties/EggCollectionMode.tsx` | Fix stale closure bug, add stagedEggsRef, add carton voice selection |
+| `src/hooks/useEggVoiceCommands.tsx` | Add confirm/cancel/set_box parsing for Quick Mode |
+| `supabase/functions/parse-egg-command/index.ts` | Add carton selection support to AI prompt |
+| `src/pages/Cartons.tsx` | Add destination selector when creating cartons |
 
 ## Result After Implementation
 
-1. Users can click "Open Egg Collection" button directly from the QR dialog
-2. The link is visible and copyable for sharing with team members
-3. Same smart duty-finding logic is triggered whether scanning QR or clicking link
-4. Works on desktop browsers where camera scanning isn't practical
-5. Faster workflow for farm owners managing duties from their phone while in the dialog
+1. **"Done" and "Save" work reliably** - Fixed stale closure issue
+2. **Quick Mode supports all commands** - No need for AI credits for basic control
+3. **Carton-based workflow** - Say "carton 1" and eggs automatically go to sale
+4. **Fewer voice commands needed** - Destination is implied by carton choice
+5. **Clear UI indicators** - Cartons show their purpose (Sale/Hatch/Home)
