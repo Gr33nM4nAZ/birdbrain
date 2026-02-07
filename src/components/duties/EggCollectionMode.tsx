@@ -150,6 +150,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const [stagedEggs, setStagedEggs] = useState<StagedEgg[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   
+  // REF for staged eggs to avoid stale closure in voice handler
+  const stagedEggsRef = useRef<StagedEgg[]>([]);
+  
   // Advanced mode state
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [layerBirds, setLayerBirds] = useState<LayerBird[]>([]);
@@ -315,19 +318,79 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     return { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh };
   }, [selectBoxByName, toast]);
 
-  // Helper to process local commands (simpler, only handles collect)
-  const processLocalCommands = useCallback((commands: Array<{ action: string; count: number; color?: string | null; destination?: EggDestination }>) => {
+  // Keep stagedEggsRef synced with state (fixes stale closure bug)
+  useEffect(() => {
+    stagedEggsRef.current = stagedEggs;
+  }, [stagedEggs]);
+
+  // Helper to process local commands - now handles ALL command types
+  const processLocalCommands = useCallback((commands: Array<{ action: string; count: number; color?: string | null; destination?: EggDestination; nesting_box?: string; carton?: string }>) => {
     let totalCollected = 0;
+    let confirmedSave = false;
+    let cancelled = false;
+    let micOn = false;
+    let micOff = false;
+    let micRefresh = false;
+    
     for (const cmd of commands) {
-      if (cmd.action === 'collect' && cmd.color) {
-        for (let i = 0; i < cmd.count; i++) {
-          stageEggRef.current?.(cmd.color, cmd.destination);
-          totalCollected++;
-        }
+      switch (cmd.action) {
+        case 'collect':
+          // Handle nesting box if provided with collect
+          if (cmd.nesting_box) {
+            selectBoxByName(cmd.nesting_box);
+          }
+          if (cmd.color) {
+            for (let i = 0; i < cmd.count; i++) {
+              stageEggRef.current?.(cmd.color, cmd.destination);
+              totalCollected++;
+            }
+          }
+          break;
+          
+        case 'set_box':
+          if (cmd.nesting_box) {
+            selectBoxByName(cmd.nesting_box);
+          }
+          break;
+          
+        case 'set_carton':
+          if (cmd.carton) {
+            // Find and select matching carton
+            const matchedCarton = cartons.find(c => 
+              c.carton_number.toLowerCase().includes(cmd.carton!.toLowerCase()) ||
+              cmd.carton!.toLowerCase().includes(c.carton_number.toLowerCase())
+            );
+            if (matchedCarton) {
+              setActiveCarton(matchedCarton);
+              toast({ title: `📦 Selected ${matchedCarton.carton_number}` });
+            }
+          }
+          break;
+          
+        case 'confirm':
+          confirmedSave = true;
+          break;
+          
+        case 'cancel':
+          cancelled = true;
+          break;
+          
+        case 'mic_on':
+          micOn = true;
+          break;
+          
+        case 'mic_off':
+          micOff = true;
+          break;
+          
+        case 'mic_refresh':
+          micRefresh = true;
+          break;
       }
     }
-    return totalCollected;
-  }, []);
+    
+    return { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh };
+  }, [selectBoxByName, cartons, toast]);
 
   // Voice input handler with debounce - accumulates transcripts before processing
   const handleVoiceTranscript = useCallback(async (text: string) => {
@@ -384,10 +447,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             playAudioRef.current('mic_on');
           }
           
-          // Handle confirm action
-          if (confirmedSave && stagedEggs.length > 0) {
-            toast({ title: '💾 Saving eggs...', description: `Confirming ${stagedEggs.length} eggs` });
-            // Use setTimeout to allow state to update before calling confirmAndSaveEggs
+          // Handle confirm action - USE REF to get current staged eggs count
+          if (confirmedSave && stagedEggsRef.current.length > 0) {
+            const eggCount = stagedEggsRef.current.length;
+            toast({ title: '💾 Saving eggs...', description: `Confirming ${eggCount} eggs` });
+            // Use setTimeout to allow any pending state updates
             setTimeout(() => {
               confirmAndSaveEggsRef.current?.();
             }, 100);
@@ -412,20 +476,55 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           }
         }
       } else {
-        // Use local (quick) parser
+        // Use local (quick) parser - now handles all command types!
         const commands = parseTranscript(fullTranscript);
         if (commands.length > 0) {
-          const totalCollected = processLocalCommands(commands);
+          const { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh } = processLocalCommands(commands);
+          
+          // Handle mic control via voice
+          if (micOn) {
+            toast({ title: '🎤 Microphone is on' });
+          }
+          
+          if (micOff) {
+            stopListeningRef.current?.();
+            playAudioRef.current('mic_off');
+            toast({ title: '🎤 Microphone off' });
+          }
+          
+          // Handle mic refresh
+          if (micRefresh) {
+            toast({ title: '🔄 Refreshing microphone...' });
+            refreshMicRef.current?.();
+            playAudioRef.current('mic_on');
+          }
+          
+          // Handle confirm action - USE REF to avoid stale closure
+          if (confirmedSave && stagedEggsRef.current.length > 0) {
+            const eggCount = stagedEggsRef.current.length;
+            toast({ title: '💾 Saving eggs...', description: `Confirming ${eggCount} eggs` });
+            setTimeout(() => {
+              confirmAndSaveEggsRef.current?.();
+            }, 100);
+          }
+          
+          // Handle cancel action
+          if (cancelled) {
+            clearStagedEggsRef.current?.();
+            playAudioRef.current('error');
+            toast({ title: '🗑️ Cleared staged eggs' });
+          }
+          
           if (totalCollected > 0) {
             toast({
               title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged`,
-              description: 'Tap "Confirm & Add" to save to carton',
+              description: 'Say "done" or "save" to confirm',
             });
           }
         }
       }
     }, 1500);
-  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, spendCredits, refetchCredits, creditBalance, quickColors, boxNames, processAICommands, processLocalCommands, stagedEggs.length, toast]);
+  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, spendCredits, refetchCredits, creditBalance, quickColors, boxNames, processAICommands, processLocalCommands, toast]);
 
   const {
     isListening,

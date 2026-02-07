@@ -13,8 +13,9 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Box, ShoppingCart, Egg, PlusCircle } from 'lucide-react';
+import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package } from 'lucide-react';
 import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
 import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
 
@@ -48,8 +49,7 @@ export default function Cartons() {
     carton_number: '', 
     capacity_eggs: '12', 
     location_description: '',
-    is_for_sale: false,
-    is_for_incubation: false
+    destination: 'sale' as 'sale' | 'incubation' | 'farm_consumption'
   });
   
   // Egg collection dialog state
@@ -78,8 +78,7 @@ export default function Cartons() {
         carton_number: nextNumber, 
         capacity_eggs: '12', 
         location_description: '',
-        is_for_sale: false,
-        is_for_incubation: false
+        destination: 'sale'
       });
     }
   };
@@ -91,8 +90,9 @@ export default function Cartons() {
       carton_number: form.carton_number,
       capacity_eggs: parseInt(form.capacity_eggs), 
       location_description: form.location_description || null,
-      is_for_sale: form.is_for_sale,
-      is_for_incubation: form.is_for_incubation,
+      destination: form.destination,
+      is_for_sale: form.destination === 'sale',
+      is_for_incubation: form.destination === 'incubation',
       packed_by_user_id: user.id,
       farm_id: currentFarm.id 
     });
@@ -105,10 +105,14 @@ export default function Cartons() {
     }
   };
 
-  const handleToggle = async (cartonId: string, field: 'is_for_sale' | 'is_for_incubation', value: boolean) => {
+  const handleDestinationChange = async (cartonId: string, destination: 'sale' | 'incubation' | 'farm_consumption') => {
     const { error } = await supabase
       .from('cartons')
-      .update({ [field]: value })
+      .update({ 
+        destination,
+        is_for_sale: destination === 'sale',
+        is_for_incubation: destination === 'incubation'
+      })
       .eq('id', cartonId);
     
     if (error) {
@@ -141,6 +145,34 @@ export default function Cartons() {
     return 'Open';
   };
 
+  const getDestinationBadge = (destination: string) => {
+    switch (destination) {
+      case 'sale':
+        return (
+          <Badge variant="secondary" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+            <ShoppingCart className="h-3 w-3 mr-1" />
+            For Sale
+          </Badge>
+        );
+      case 'incubation':
+        return (
+          <Badge variant="secondary" className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+            <Egg className="h-3 w-3 mr-1" />
+            For Hatching
+          </Badge>
+        );
+      case 'farm_consumption':
+        return (
+          <Badge variant="secondary" className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+            <Home className="h-3 w-3 mr-1" />
+            For Home
+          </Badge>
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6 animate-fade-in">
@@ -154,20 +186,43 @@ export default function Cartons() {
                 <div><Label>Carton Number</Label><Input value={form.carton_number} readOnly className="bg-muted" /></div>
                 <div><Label>Capacity (eggs) *</Label><Input type="number" value={form.capacity_eggs} onChange={(e) => setForm({...form, capacity_eggs: e.target.value})} required /></div>
                 <div><Label>Location</Label><Input value={form.location_description} onChange={(e) => setForm({...form, location_description: e.target.value})} /></div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="is_for_sale" className="flex items-center gap-2">
-                    <ShoppingCart className="h-4 w-4" />
-                    Mark for Sale
-                  </Label>
-                  <Switch id="is_for_sale" checked={form.is_for_sale} onCheckedChange={(checked) => setForm({...form, is_for_sale: checked})} />
+                
+                {/* Destination Selector */}
+                <div className="space-y-2">
+                  <Label>Purpose</Label>
+                  <Select 
+                    value={form.destination} 
+                    onValueChange={(value: 'sale' | 'incubation' | 'farm_consumption') => setForm({...form, destination: value})}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select purpose" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="sale">
+                        <div className="flex items-center gap-2">
+                          <ShoppingCart className="h-4 w-4 text-green-600" />
+                          <span>For Sale</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="incubation">
+                        <div className="flex items-center gap-2">
+                          <Egg className="h-4 w-4 text-amber-600" />
+                          <span>For Hatching</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="farm_consumption">
+                        <div className="flex items-center gap-2">
+                          <Home className="h-4 w-4 text-blue-600" />
+                          <span>For Home</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Eggs added to this carton will automatically be marked for this purpose.
+                  </p>
                 </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="is_for_incubation" className="flex items-center gap-2">
-                    <Egg className="h-4 w-4" />
-                    Mark for Incubation
-                  </Label>
-                  <Switch id="is_for_incubation" checked={form.is_for_incubation} onCheckedChange={(checked) => setForm({...form, is_for_incubation: checked})} />
-                </div>
+                
                 <Button type="submit" className="w-full">Add Carton</Button>
               </form>
             </DialogContent>
@@ -197,20 +252,9 @@ export default function Cartons() {
                       </Badge>
                     </div>
 
-                    {/* Sale/Incubation Badges */}
+                    {/* Purpose Badge */}
                     <div className="flex gap-2 flex-wrap">
-                      {c.is_for_sale && (
-                        <Badge variant="secondary" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                          <ShoppingCart className="h-3 w-3 mr-1" />
-                          For Sale
-                        </Badge>
-                      )}
-                      {c.is_for_incubation && (
-                        <Badge variant="secondary" className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-                          <Egg className="h-3 w-3 mr-1" />
-                          For Incubation
-                        </Badge>
-                      )}
+                      {getDestinationBadge(c.destination || 'sale')}
                     </div>
                     <div className="bg-muted/50 rounded-lg p-3">
                       <div className="grid grid-cols-6 gap-1 mb-2">
@@ -285,26 +329,31 @@ export default function Cartons() {
                       {fillPercent >= 100 ? 'Carton Full' : 'Collect Eggs'}
                     </Button>
 
-                    {/* Toggle controls */}
+                    {/* Destination control */}
                     <div className="flex items-center justify-between pt-2 border-t">
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <ShoppingCart className="h-4 w-4" />
-                        <span>Sale</span>
+                        <Package className="h-4 w-4" />
+                        <span>Purpose</span>
                       </div>
-                      <Switch 
-                        checked={c.is_for_sale || false} 
-                        onCheckedChange={(checked) => handleToggle(c.id, 'is_for_sale', checked)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Egg className="h-4 w-4" />
-                        <span>Incubation</span>
-                      </div>
-                      <Switch 
-                        checked={c.is_for_incubation || false} 
-                        onCheckedChange={(checked) => handleToggle(c.id, 'is_for_incubation', checked)}
-                      />
+                      <Select 
+                        value={c.destination || 'sale'} 
+                        onValueChange={(value: 'sale' | 'incubation' | 'farm_consumption') => handleDestinationChange(c.id, value)}
+                      >
+                        <SelectTrigger className="w-[130px] h-8">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="sale">
+                            <span className="flex items-center gap-1">💰 Sale</span>
+                          </SelectItem>
+                          <SelectItem value="incubation">
+                            <span className="flex items-center gap-1">🥚 Hatch</span>
+                          </SelectItem>
+                          <SelectItem value="farm_consumption">
+                            <span className="flex items-center gap-1">🏠 Home</span>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   </CardContent>
                 </Card>
