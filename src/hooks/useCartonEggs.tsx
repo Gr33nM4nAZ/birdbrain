@@ -33,45 +33,8 @@ export function useCartonEggs(farmId: string | undefined) {
       
       if (error) throw error;
       
-      const fetchedEggs = data || [];
-      
-      // Auto-assign slot numbers to eggs that don't have them
-      const eggsByCarton: Record<string, Egg[]> = {};
-      fetchedEggs.forEach(egg => {
-        if (!eggsByCarton[egg.carton_id]) {
-          eggsByCarton[egg.carton_id] = [];
-        }
-        eggsByCarton[egg.carton_id].push(egg);
-      });
-      
-      const updatedEggs: Egg[] = [];
-      
-      for (const cartonId of Object.keys(eggsByCarton)) {
-        const cartonEggs = eggsByCarton[cartonId];
-        const usedSlots = new Set(
-          cartonEggs.filter(e => e.carton_slot_number).map(e => e.carton_slot_number)
-        );
-        let nextSlot = 1;
-        
-        for (const egg of cartonEggs) {
-          if (egg.carton_slot_number) {
-            updatedEggs.push(egg);
-          } else {
-            // Find next available slot
-            while (usedSlots.has(nextSlot)) nextSlot++;
-            usedSlots.add(nextSlot);
-            
-            // Update in database
-            await supabase.from('eggs')
-              .update({ carton_slot_number: nextSlot })
-              .eq('id', egg.id);
-            
-            updatedEggs.push({ ...egg, carton_slot_number: nextSlot });
-          }
-        }
-      }
-      
-      setEggs(updatedEggs);
+      // Database now has unique constraint, so we can trust the data as-is
+      setEggs(data || []);
     } catch (error) {
       console.error('Error fetching eggs:', error);
       setEggs([]);

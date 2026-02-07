@@ -18,18 +18,19 @@ import { Plus, Box, ShoppingCart, Egg, PlusCircle } from 'lucide-react';
 import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
 import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
 
-// Generate the next carton number (CRT-001, CRT-002, etc.)
-const generateNextCartonNumber = (existingCartons: any[]) => {
-  if (existingCartons.length === 0) return 'CRT-001';
+// Generate the next carton number from database to avoid duplicates
+const generateNextCartonNumber = async (farmId: string): Promise<string> => {
+  const { data } = await supabase
+    .from('cartons')
+    .select('carton_number')
+    .eq('farm_id', farmId)
+    .order('carton_number', { ascending: false })
+    .limit(1);
   
-  const numbers = existingCartons
-    .map(c => {
-      const match = c.carton_number?.match(/CRT-(\d+)/);
-      return match ? parseInt(match[1], 10) : 0;
-    })
-    .filter(n => !isNaN(n));
+  if (!data || data.length === 0) return 'CRT-001';
   
-  const maxNumber = numbers.length > 0 ? Math.max(...numbers) : 0;
+  const match = data[0].carton_number?.match(/CRT-(\d+)/);
+  const maxNumber = match ? parseInt(match[1], 10) : 0;
   return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
 };
 
@@ -69,10 +70,10 @@ export default function Cartons() {
     fetchCartons(); 
   }, [currentFarm]);
 
-  const handleOpenDialog = (open: boolean) => {
+  const handleOpenDialog = async (open: boolean) => {
     setIsOpen(open);
-    if (open) {
-      const nextNumber = generateNextCartonNumber(cartons);
+    if (open && currentFarm) {
+      const nextNumber = await generateNextCartonNumber(currentFarm.id);
       setForm({ 
         carton_number: nextNumber, 
         capacity_eggs: '12', 

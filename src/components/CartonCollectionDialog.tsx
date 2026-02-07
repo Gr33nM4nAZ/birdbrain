@@ -117,20 +117,38 @@ export function CartonCollectionDialog({
       return;
     }
 
-    const targetSlot = slotNumber ?? selectedSlot ?? findNextEmptySlot();
+    setIsLoading(true);
+    
+    // Query database for actual used slots to avoid race conditions
+    const { data: existingSlots } = await supabase
+      .from('eggs')
+      .select('carton_slot_number')
+      .eq('carton_id', carton.id)
+      .eq('status', 'in_carton');
+    
+    const usedSlots = new Set((existingSlots || []).map(e => e.carton_slot_number).filter(Boolean));
+    
+    // Find next available slot from database state
+    const findAvailableSlot = (): number | null => {
+      for (let i = 1; i <= capacity; i++) {
+        if (!usedSlots.has(i)) return i;
+      }
+      return null;
+    };
+    
+    const targetSlot = slotNumber ?? selectedSlot ?? findAvailableSlot();
     if (!targetSlot) {
+      setIsLoading(false);
       toast({ variant: 'destructive', title: 'Carton full', description: 'No empty slots available' });
       return;
     }
 
-    // Check if slot is already taken
-    const slotTaken = cartonEggs.some(e => e.carton_slot_number === targetSlot);
-    if (slotTaken) {
+    // Check if slot is already taken (from fresh database query)
+    if (usedSlots.has(targetSlot)) {
+      setIsLoading(false);
       toast({ variant: 'destructive', title: 'Slot occupied', description: `Slot ${targetSlot} already has an egg` });
       return;
     }
-
-    setIsLoading(true);
     
     try {
       // Insert egg with slot number
