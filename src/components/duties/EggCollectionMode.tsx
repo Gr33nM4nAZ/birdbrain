@@ -569,16 +569,22 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     startDuty();
   }, [duty.id, duty.status]);
 
-  // Generate next carton number
-  const generateNextCartonNumber = () => {
-    if (cartons.length === 0) return 'CRT-001';
-    const numbers = cartons
-      .map(c => {
-        const match = c.carton_number?.match(/CRT-(\d+)/);
-        return match ? parseInt(match[1], 10) : 0;
-      })
-      .filter(n => !isNaN(n));
-    const maxNumber = numbers.length > 0 ? Math.max(...numbers) : 0;
+  // Generate next carton number from database to avoid duplicates
+  const generateNextCartonNumber = async (): Promise<string> => {
+    if (!currentFarm) return 'CRT-001';
+    
+    // Query database for the highest carton number to avoid duplicates
+    const { data } = await supabase
+      .from('cartons')
+      .select('carton_number')
+      .eq('farm_id', currentFarm.id)
+      .order('carton_number', { ascending: false })
+      .limit(1);
+    
+    if (!data || data.length === 0) return 'CRT-001';
+    
+    const match = data[0].carton_number?.match(/CRT-(\d+)/);
+    const maxNumber = match ? parseInt(match[1], 10) : 0;
     return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
   };
 
@@ -586,7 +592,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const createCarton = async () => {
     if (!currentFarm) return;
     
-    const newNumber = generateNextCartonNumber();
+    const newNumber = await generateNextCartonNumber();
     const { data, error } = await supabase
       .from('cartons')
       .insert({
@@ -721,9 +727,16 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     setIsSaving(true);
     const today = new Date().toISOString().split('T')[0];
     
-    // Calculate starting slot number
-    const currentCartonEggCount = eggs.filter(e => e.carton_id === activeCarton.id).length;
-    let currentSlot = currentCartonEggCount + 1;
+    // Query database for the highest slot number to avoid duplicates
+    const { data: slotData } = await supabase
+      .from('eggs')
+      .select('carton_slot_number')
+      .eq('carton_id', activeCarton.id)
+      .order('carton_slot_number', { ascending: false })
+      .limit(1);
+    
+    const highestSlot = slotData?.[0]?.carton_slot_number || 0;
+    let currentSlot = highestSlot + 1;
 
     // Prepare all eggs for insert (same structure for online/offline)
     const eggsToInsert = stagedEggs.map((staged, idx) => ({
@@ -820,8 +833,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         description: `Added to ${activeCarton.carton_number}`,
       });
 
-      // Check if carton is full
-      const newCartonCount = currentCartonEggCount + newEggs.length;
+      // Check if carton is full (highestSlot was the count before insert)
+      const newCartonCount = highestSlot + newEggs.length;
       if (newCartonCount >= activeCarton.capacity_eggs) {
         await supabase
           .from('cartons')
