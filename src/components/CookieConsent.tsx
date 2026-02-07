@@ -38,15 +38,17 @@ export function CookieConsent() {
           
           <div className="flex-1">
             <p className="text-sm text-foreground">
-              We use cookies to improve your experience, analyze site usage, and remember your preferences 
-              including public sharing settings.{" "}
+              We use cookies and local storage to: keep you signed in, enable offline mode, 
+              remember your preferences, and connect to third-party services (Google Sign-In, 
+              ElevenLabs voice). By continuing, you accept our{" "}
               <Link to="/privacy" className="text-primary hover:underline">
                 Privacy Policy
               </Link>
-              {" • "}
+              {" "}and{" "}
               <Link to="/terms" className="text-primary hover:underline">
                 Terms of Service
               </Link>
+              .
             </p>
           </div>
           

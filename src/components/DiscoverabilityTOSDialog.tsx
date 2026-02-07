@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Globe, Search, Users } from "lucide-react";
+import { Globe, Search, Users, AlertTriangle } from "lucide-react";
 
 interface DiscoverabilityTOSDialogProps {
   open: boolean;
@@ -83,7 +83,7 @@ export function DiscoverabilityTOSDialog({
                   <p className="text-muted-foreground text-xs mt-1">
                     Your {profileType}'s data (name, breed, health metrics, egg production, photos) 
                     may be used by researchers, breeders, and AI systems for educational purposes, 
-                    breed analysis, and poultry research.
+                    breed analysis, and poultry research. This data may be included in AI training datasets.
                   </p>
                 </div>
               </div>
@@ -96,6 +96,17 @@ export function DiscoverabilityTOSDialog({
                     You grant BirdBrain a non-exclusive license to display, distribute, and 
                     sublicense this content for research and educational purposes. You retain 
                     ownership of your content and can disable discoverability at any time.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-3 p-3 rounded-lg bg-warning/10 border border-warning/30">
+                <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-foreground">What's NOT Shared</p>
+                  <p className="text-muted-foreground text-xs mt-1">
+                    Voice recordings are never shared publicly. Only your {profileType}'s profile 
+                    data and photos you've added are made discoverable.
                   </p>
                 </div>
               </div>
@@ -134,8 +145,8 @@ export function DiscoverabilityTOSDialog({
             htmlFor="tos-agreement" 
             className="text-sm cursor-pointer leading-relaxed"
           >
-            I understand that this profile will be publicly visible and indexed for research purposes, 
-            and I agree to the{" "}
+            I understand that this profile will be publicly visible, indexed for research purposes, 
+            and may be included in AI training datasets. I agree to the{" "}
             <Link 
               to="/terms" 
               target="_blank" 
