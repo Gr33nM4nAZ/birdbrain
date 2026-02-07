@@ -35,8 +35,17 @@ export default function Terms() {
             <h2 className="text-2xl font-semibold text-foreground">2. Description of Service</h2>
             <p className="text-muted-foreground">
               BirdBrain is a poultry farm management platform that helps users track birds, manage egg production, 
-              organize farm duties, and collaborate with team members. The Service may include various features 
-              and tools that are subject to change.
+              organize farm duties, and collaborate with team members. The Service includes:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Voice-controlled egg collection using microphone and AI transcription</li>
+              <li>QR code scanning for quick duty access via camera</li>
+              <li>Offline mode with automatic data synchronization</li>
+              <li>AI-powered natural language processing for voice commands</li>
+              <li>Third-party authentication (Google Sign-In)</li>
+            </ul>
+            <p className="text-muted-foreground">
+              Features and tools are subject to change as we improve the Service.
             </p>
           </section>
 
@@ -52,9 +61,10 @@ export default function Terms() {
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">4. User Content</h2>
             <p className="text-muted-foreground">
-              You retain ownership of any content you submit to the Service. By uploading content, you grant us 
-              a license to use, store, and display that content as necessary to provide the Service. You are 
-              responsible for ensuring you have the rights to any content you upload.
+              You retain ownership of any content you submit to the Service, including photos, text, and voice 
+              transcripts. By uploading content or using voice features, you grant us a license to use, store, 
+              process, and display that content as necessary to provide the Service. You are responsible for 
+              ensuring you have the rights to any content you upload.
             </p>
           </section>
 
@@ -92,7 +102,8 @@ export default function Terms() {
             </ul>
             <p className="text-muted-foreground">
               We encourage users to only enable discoverability for content they are comfortable sharing publicly. 
-              Do not include sensitive personal information in discoverable profiles.
+              Do not include sensitive personal information in discoverable profiles. Voice recordings are never 
+              shared publicly.
             </p>
           </section>
 
@@ -115,7 +126,88 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">8. Limitation of Liability</h2>
+            <h2 className="text-2xl font-semibold text-foreground">8. Third-Party Authentication</h2>
+            <p className="text-muted-foreground">
+              You may sign in using third-party providers such as Google. When you do so:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>We receive your email address, name, and profile picture from the provider</li>
+              <li>We use this information to create or link your BirdBrain account</li>
+              <li>The third-party provider's terms and privacy policy apply to data they collect</li>
+              <li>You can disconnect third-party providers from your account settings</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">9. Voice & Audio Features</h2>
+            <p className="text-muted-foreground">
+              The Service offers voice control for hands-free egg collection. By using voice features:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>You grant permission to access your device's microphone when you activate voice mode</li>
+              <li>Audio is processed by ElevenLabs for real-time transcription</li>
+              <li>We do not permanently store audio recordings</li>
+              <li>Text transcripts may be logged temporarily for debugging purposes</li>
+              <li>You can disable voice features at any time by not using the microphone button</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">10. AI-Powered Features</h2>
+            <p className="text-muted-foreground">
+              The Service uses AI to interpret voice commands and provide intelligent assistance:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Voice command text is sent to AI (Gemini via Lovable AI) for parsing</li>
+              <li>Only command text and minimal farm context (egg colors, nesting box names) is shared</li>
+              <li>No personally identifiable information is sent to AI processors</li>
+              <li>AI responses are used solely to interpret your intent and execute commands</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">11. Camera & QR Codes</h2>
+            <p className="text-muted-foreground">
+              The Service uses QR codes for quick access to farm duties:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>QR code scanning requires camera permission, requested on-demand</li>
+              <li>No images from scanning are stored or transmitted</li>
+              <li>QR codes are unique to your farm and link directly to specific duties</li>
+              <li>You can generate printable QR labels for your coops and equipment</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">12. Credits & Referrals</h2>
+            <p className="text-muted-foreground">
+              BirdBrain may offer credits and referral rewards:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Credits can be earned for contributions such as verified breed images</li>
+              <li>Referral codes allow you to invite others and earn rewards</li>
+              <li>We track which users referred whom for reward distribution</li>
+              <li>Rewards are granted at our discretion and may change over time</li>
+              <li>Credits have no cash value and cannot be transferred or sold</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">13. Offline Mode</h2>
+            <p className="text-muted-foreground">
+              The Service supports offline use:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>You can install BirdBrain as a Progressive Web App (PWA)</li>
+              <li>Data is cached locally using IndexedDB and localStorage</li>
+              <li>Actions performed offline sync automatically when you're back online</li>
+              <li>Local data may include duty information, egg collections, and preferences</li>
+              <li>Clearing browser data will remove cached content</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">14. Limitation of Liability</h2>
             <p className="text-muted-foreground">
               The Service is provided "as is" without warranties of any kind. We are not liable for any 
               indirect, incidental, or consequential damages arising from your use of the Service. Our 
@@ -124,7 +216,7 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">9. Changes to Terms</h2>
+            <h2 className="text-2xl font-semibold text-foreground">15. Changes to Terms</h2>
             <p className="text-muted-foreground">
               We may modify these terms at any time. We will notify users of significant changes via email 
               or through the Service. Continued use of the Service after changes constitutes acceptance of 
@@ -133,7 +225,7 @@ export default function Terms() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">10. Contact</h2>
+            <h2 className="text-2xl font-semibold text-foreground">16. Contact</h2>
             <p className="text-muted-foreground">
               If you have questions about these Terms of Service, please contact us through the application.
             </p>

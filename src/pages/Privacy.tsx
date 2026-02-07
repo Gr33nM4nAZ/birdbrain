@@ -26,19 +26,32 @@ export default function Privacy() {
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">1. Information We Collect</h2>
             <p className="text-muted-foreground">
-              We collect information you provide directly, including: account information (email, name), 
-              farm data (birds, eggs, duties), and any content you upload. We also automatically collect 
-              usage data, device information, and cookies.
+              We collect information you provide directly, including:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Account information (email, name, profile picture from Google Sign-In)</li>
+              <li>Farm data (birds, eggs, duties, housing, breeding records)</li>
+              <li>Content you upload (photos, notes, diary entries)</li>
+              <li>Voice command transcripts (text only, not audio recordings)</li>
+            </ul>
+            <p className="text-muted-foreground">
+              We also automatically collect usage data, device information, and cookies.
             </p>
           </section>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">2. How We Use Your Information</h2>
             <p className="text-muted-foreground">
-              We use your information to: provide and improve the Service, communicate with you about 
-              your account, send product updates and announcements, analyze usage patterns to improve 
-              features, and ensure security of the platform.
+              We use your information to:
             </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Provide and improve the Service</li>
+              <li>Process voice commands using AI transcription and parsing</li>
+              <li>Communicate with you about your account</li>
+              <li>Send product updates and announcements</li>
+              <li>Analyze usage patterns to improve features</li>
+              <li>Ensure security of the platform</li>
+            </ul>
           </section>
 
           <section className="space-y-4">
@@ -77,6 +90,7 @@ export default function Privacy() {
               <li>
                 <strong className="text-foreground">AI & Research Access:</strong> Data from discoverable profiles may be 
                 accessed and analyzed by AI systems, researchers, breeders, and educational institutions.
+                This data may be included in AI training datasets.
               </li>
               <li>
                 <strong className="text-foreground">Data Retention:</strong> Even after disabling discoverability, cached 
@@ -85,21 +99,114 @@ export default function Privacy() {
             </ul>
             <p className="text-muted-foreground">
               You maintain full control over discoverability and can disable it at any time from your 
-              profile's share settings.
+              profile's share settings. Voice recordings are never shared publicly.
             </p>
           </section>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">6. Cookies and Tracking</h2>
             <p className="text-muted-foreground">
-              We use cookies to: keep you signed in, remember your preferences (including cookie consent 
-              and discoverability settings), and analyze usage. You can control cookie preferences through 
-              your browser settings. Some features may not work properly if cookies are disabled.
+              We use cookies and local storage to:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Keep you signed in (session cookies)</li>
+              <li>Remember your preferences (theme, cookie consent, discoverability settings)</li>
+              <li>Enable offline functionality (IndexedDB, localStorage)</li>
+              <li>Analyze usage patterns</li>
+            </ul>
+            <p className="text-muted-foreground">
+              You can control cookie preferences through your browser settings. Some features may not 
+              work properly if cookies are disabled.
             </p>
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">7. Your Rights</h2>
+            <h2 className="text-2xl font-semibold text-foreground">7. Third-Party Services</h2>
+            <p className="text-muted-foreground">
+              We integrate with the following third-party services:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>
+                <strong className="text-foreground">Google Sign-In:</strong> We receive your email, name, and profile 
+                picture when you authenticate. See{" "}
+                <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                  Google's Privacy Policy
+                </a>.
+              </li>
+              <li>
+                <strong className="text-foreground">ElevenLabs:</strong> Audio streams are sent for real-time voice 
+                transcription. We do not store audio recordings. See{" "}
+                <a href="https://elevenlabs.io/privacy" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                  ElevenLabs Privacy Policy
+                </a>.
+              </li>
+              <li>
+                <strong className="text-foreground">Lovable AI (Gemini):</strong> Voice command text is parsed to understand 
+                your intent. Only command text and minimal farm context is shared.
+              </li>
+            </ul>
+            <p className="text-muted-foreground">
+              Each service has its own privacy policy governing how they handle your data.
+            </p>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">8. Voice & Audio Data</h2>
+            <p className="text-muted-foreground">
+              When you use voice features:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Microphone permission is required and requested on-demand</li>
+              <li>Audio is streamed in real-time to ElevenLabs for transcription</li>
+              <li>We do NOT permanently store audio recordings</li>
+              <li>Text transcripts may be logged temporarily for debugging (up to 30 days)</li>
+              <li>You control when the microphone is active via the voice button</li>
+              <li>Voice features can be avoided entirely by using manual input</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">9. Camera Access</h2>
+            <p className="text-muted-foreground">
+              When you use QR code scanning:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>Camera permission is requested on-demand when you open the scanner</li>
+              <li>No images from scanning are saved or uploaded</li>
+              <li>Camera access is only used to decode QR codes</li>
+              <li>You can deny camera permission and manually enter codes instead</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">10. Offline Storage</h2>
+            <p className="text-muted-foreground">
+              To enable offline functionality, we store data locally:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>IndexedDB stores pending egg collections and duty completions</li>
+              <li>localStorage stores your preferences and session data</li>
+              <li>Service workers cache app assets for offline access</li>
+              <li>Data syncs automatically when connectivity is restored</li>
+              <li>Clear your browser data to remove all cached content</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">11. Credits & Referral Data</h2>
+            <p className="text-muted-foreground">
+              If you participate in our credits or referral program:
+            </p>
+            <ul className="list-disc pl-6 text-muted-foreground space-y-2">
+              <li>We track credit transactions (earned, spent, reason)</li>
+              <li>Referral codes link referring users to referred users</li>
+              <li>This data is used to calculate and distribute rewards</li>
+              <li>We do not share referral data with third parties</li>
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">12. Your Rights</h2>
             <p className="text-muted-foreground">
               You have the right to: access your data, correct inaccurate data, delete your account 
               and data, export your data, opt out of marketing communications, and control the public 
@@ -108,7 +215,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">8. Children's Privacy</h2>
+            <h2 className="text-2xl font-semibold text-foreground">13. Children's Privacy</h2>
             <p className="text-muted-foreground">
               The Service is not intended for children under 13. We do not knowingly collect personal 
               information from children. If you believe we have collected information from a child, 
@@ -117,7 +224,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">9. International Users</h2>
+            <h2 className="text-2xl font-semibold text-foreground">14. International Users</h2>
             <p className="text-muted-foreground">
               If you are using the Service from outside the United States, please be aware that your 
               data may be transferred to and processed in the United States or other countries where 
@@ -126,7 +233,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">10. Changes to This Policy</h2>
+            <h2 className="text-2xl font-semibold text-foreground">15. Changes to This Policy</h2>
             <p className="text-muted-foreground">
               We may update this Privacy Policy from time to time. We will notify you of significant 
               changes via email or through the Service. Your continued use after changes constitutes 
@@ -135,7 +242,7 @@ export default function Privacy() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">11. Contact Us</h2>
+            <h2 className="text-2xl font-semibold text-foreground">16. Contact Us</h2>
             <p className="text-muted-foreground">
               If you have questions about this Privacy Policy or our data practices, please contact 
               us through the application.
