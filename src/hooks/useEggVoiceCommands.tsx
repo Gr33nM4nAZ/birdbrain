@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 
-// Egg destination types - exported for use in collection components
+// Egg destination types - exported for use in collection components (now determined by carton)
 export type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
 
 // Voice action types for the enhanced hands-free experience
@@ -10,7 +10,6 @@ export interface EggCommand {
   action: VoiceAction;
   count: number;
   color: string | null;
-  destination?: EggDestination;
   nesting_box?: string;
   carton?: string;
   query?: string;
@@ -53,24 +52,6 @@ const COLOR_SYNONYMS: Record<string, string> = {
   'terracotta': 'Dark Brown',
   'teal': 'Blue-Green',
   'mint': 'Green',
-};
-
-// Destination patterns for voice commands
-const DESTINATION_PATTERNS: Record<string, EggDestination> = {
-  'for home': 'farm_consumption',
-  'for us': 'farm_consumption',
-  'for the house': 'farm_consumption',
-  'personal': 'farm_consumption',
-  'keep': 'farm_consumption',
-  'farm use': 'farm_consumption',
-  'home use': 'farm_consumption',
-  'for hatching': 'incubation',
-  'for incubation': 'incubation',
-  'to hatch': 'incubation',
-  'incubate': 'incubation',
-  'for sale': 'sale',
-  'to sell': 'sale',
-  'selling': 'sale',
 };
 
 // Control command patterns - expanded for phonetic resilience
@@ -124,30 +105,6 @@ function matchesPattern(text: string, patterns: string[]): boolean {
 }
 
 /**
- * Cleans destination phrases from a segment for color/count parsing
- */
-function cleanDestinationPhrases(segment: string): string {
-  let cleaned = segment;
-  for (const pattern of Object.keys(DESTINATION_PATTERNS)) {
-    cleaned = cleaned.replace(new RegExp(pattern, 'gi'), '');
-  }
-  return cleaned.trim();
-}
-
-/**
- * Detects destination from a segment
- */
-function detectSegmentDestination(segment: string): EggDestination | undefined {
-  const segmentLower = segment.toLowerCase();
-  for (const [pattern, dest] of Object.entries(DESTINATION_PATTERNS)) {
-    if (segmentLower.includes(pattern)) {
-      return dest;
-    }
-  }
-  return undefined;
-}
-
-/**
  * Extract nesting box reference from text
  */
 function extractNestingBox(text: string): string | null {
@@ -173,7 +130,7 @@ function extractCarton(text: string): string | null {
 
 /**
  * Parses a voice transcript into egg collection commands
- * Now handles all command types: collect, confirm, cancel, set_box, set_carton, mic control
+ * Destination is now determined by the active carton, not by voice
  */
 export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
   const text = transcript.toLowerCase().trim();
@@ -238,12 +195,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
   const segments = cleanedText.split(/[,.]/).filter(s => s.trim());
 
   for (const segment of segments) {
-    // Detect destination FOR THIS SEGMENT (not globally)
-    const segmentDestination = detectSegmentDestination(segment);
-    
-    // Clean destination phrases from segment for color/count parsing
-    const cleanSegment = cleanDestinationPhrases(segment);
-    const words = cleanSegment.split(/\s+/).filter(w => w.trim());
+    const words = segment.split(/\s+/).filter(w => w.trim());
     
     let count = 1;
     let color: string | null = null;
@@ -280,7 +232,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
     }
     
     // Also check for multi-word colors like "light brown"
-    const segmentLower = cleanSegment.toLowerCase();
+    const segmentLower = segment.toLowerCase();
     for (const [synonym, normalized] of Object.entries(COLOR_SYNONYMS)) {
       if (segmentLower.includes(synonym)) {
         color = normalized;
@@ -293,7 +245,6 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
         action: 'collect',
         count,
         color,
-        destination: segmentDestination, // Per-segment destination
         nesting_box: boxRef || undefined, // Include box if mentioned in same command
       });
     }
@@ -304,7 +255,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
 
 /**
  * Hook for parsing egg collection voice commands
- * Now supports full command set including confirm, cancel, set_box, set_carton
+ * Destination is now determined by the active carton, not voice
  */
 export function useEggVoiceCommands(availableColors: string[]) {
   const parseTranscript = useCallback((transcript: string): EggCommand[] => {
