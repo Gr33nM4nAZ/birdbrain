@@ -1,315 +1,230 @@
 
-# Plan: Rework Staged Eggs UI to Use Carton-Based Destination
 
-## Problem Summary
+# Plan: Fix Voice Command Number Parsing and Sync Carton Data
 
-The current egg collection workflow has **two redundant systems** for determining egg destination:
+## Problems Identified
 
-1. **Egg Destination Selector** (Sale/Hatch/Home toggle) - Lines 1325-1376
-2. **Carton Destination** (`cartons.destination` column) - Already exists in database
+### 1. Voice Parsing Bug - Number Confusion
+**Root Cause:** When you say "11 blue eggs carton 4", the local parser:
+1. Splits text into segments by comma/period
+2. Scans through ALL words looking for numbers
+3. The `4` from "carton 4" overwrites the `11` because it's processed AFTER the color
 
-This creates confusion because:
-- Users have to specify the destination twice (once for the carton, once per egg)
-- The staged eggs show fire emoji `🔥` based on the egg's destination, not the carton's destination
-- The `Carton` interface in the code only has `is_for_incubation` but not the newer `destination` column
-- The staged eggs preview doesn't show the selected nesting box or target carton
+**Current Flow (Broken):**
+```
+"11 blue eggs carton 4" 
+  ↓
+extractCarton returns "4" but carton check fails (hasColorWord is true)
+  ↓ 
+Falls through to egg collection parsing
+  ↓
+Loops through words: ["11", "blue", "carton", "4"]
+  ↓
+count = 11 (from "11")
+color = "Blue" (from "blue")
+count = 4 (from "4") ← OVERWRITES!
+```
 
-**Your observation is correct**: Since cartons already have a `destination` (sale/incubation/farm_consumption), eggs should automatically inherit this destination. No need to specify it separately!
+**Solution:** Process commands in a specific ORDER:
+1. First, detect and extract carton references (remove "carton X" from text)
+2. Then, detect and extract box references (remove "box X" from text)  
+3. Finally, parse egg count and color from REMAINING text
 
-## Solution Overview
+### 2. Outdated EggCollectionDialog
+**Root Cause:** The `EggCollectionDialog.tsx` component (used from nesting boxes page) was not updated when we implemented carton-based destinations.
 
-| Change | Impact |
-|--------|--------|
-| Remove "Egg Destination" selector card | Cleaner UI, less confusion |
-| Update `Carton` interface to include `destination` | Proper TypeScript types |
-| Eggs inherit destination from active carton | Single source of truth |
-| Update staged eggs preview to show nesting box & carton | Better context for users |
-| Update carton selector to show purpose badges | Visual clarity |
+It still has:
+- `eggDestination` state (line 97)
+- Manual "Egg Destination" selector UI (Sale/Hatch/Home toggle)
+- Doesn't inherit destination from the active carton
+
+**Solution:** Update `EggCollectionDialog.tsx` to:
+- Remove the `eggDestination` state and UI
+- Inherit destination from the active carton
+- Show carton purpose badges like `EggCollectionMode.tsx` does
+
+### 3. Voice Workflow Improvement
+**Your suggestion is correct:** It's cleaner to say "Set carton 4" as a SEPARATE command first, then say "11 blue eggs".
+
+The system already supports this via `set_carton` action, but the parsing needs to be more robust when commands are combined.
 
 ## Technical Implementation
 
-### 1. Update Carton Interface (Lines 73-78)
+### Fix 1: Smarter Number Extraction in Local Parser
 
-Current:
+Update `parseEggTranscript()` in `useEggVoiceCommands.tsx` to:
+1. Extract and remove carton references BEFORE parsing egg counts
+2. Extract and remove box references BEFORE parsing egg counts
+3. Only parse numbers that appear BEFORE or immediately after a color
+
 ```typescript
-interface Carton {
-  id: string;
-  carton_number: string;
-  capacity_eggs: number;
-  is_for_incubation?: boolean;
+// NEW: Strip carton references from text before parsing eggs
+const stripCartonReference = (text: string): { cleanedText: string; carton: string | null } => {
+  const cartonMatch = text.match(/(?:carton|cart|car ten|carbon)\s*(\S+)/i);
+  if (cartonMatch) {
+    return {
+      cleanedText: text.replace(cartonMatch[0], '').trim(),
+      carton: cartonMatch[1]
+    };
+  }
+  return { cleanedText: text, carton: null };
+};
+
+// NEW: Strip box references from text before parsing eggs  
+const stripBoxReference = (text: string): { cleanedText: string; box: string | null } => {
+  const boxMatch = text.match(/(?:box|bucks|bach|blocks|walks|nesting box|nest box|next box|nest)\s*(\w+)/i);
+  if (boxMatch) {
+    return {
+      cleanedText: text.replace(boxMatch[0], '').trim(),
+      box: boxMatch[1]
+    };
+  }
+  return { cleanedText: text, box: null };
+};
+
+// In parseEggTranscript:
+export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
+  const text = transcript.toLowerCase().trim();
+  
+  // === CONTROL COMMANDS (check first) ===
+  // ... existing control command checks ...
+  
+  // === EXTRACT CONTEXT FIRST (before egg parsing) ===
+  const { cleanedText: afterCarton, carton: cartonRef } = stripCartonReference(text);
+  const { cleanedText: afterBox, box: boxRef } = stripBoxReference(afterCarton);
+  
+  // If ONLY carton was mentioned (no colors), return set_carton
+  const hasColorWord = /* check for colors in remaining text */;
+  if (cartonRef && !hasColorWord) {
+    return [{ action: 'set_carton', count: 0, color: null, carton: cartonRef }];
+  }
+  
+  // If ONLY box was mentioned (no colors), return set_box
+  if (boxRef && !hasColorWord) {
+    return [{ action: 'set_box', count: 0, color: null, nesting_box: boxRef }];
+  }
+  
+  // === EGG COLLECTION (parse from CLEANED text) ===
+  // Now parse eggs from `afterBox` (which has carton and box stripped out)
+  // This means "11 blue eggs" won't see the "4" from "carton 4"
+  
+  // ... rest of parsing using afterBox instead of text ...
+  
+  // Return both the egg collection AND context commands
+  const commands: EggCommand[] = [];
+  
+  // If carton was mentioned, set it first
+  if (cartonRef) {
+    commands.push({ action: 'set_carton', count: 0, color: null, carton: cartonRef });
+  }
+  
+  // If box was mentioned, set it
+  if (boxRef) {
+    commands.push({ action: 'set_box', count: 0, color: null, nesting_box: boxRef });
+  }
+  
+  // Then add egg collection commands
+  // ... parse eggs from cleaned text ...
+  
+  return commands;
 }
 ```
 
-Change to:
-```typescript
-interface Carton {
-  id: string;
-  carton_number: string;
-  capacity_eggs: number;
-  destination: 'sale' | 'incubation' | 'farm_consumption';
-  is_for_incubation?: boolean; // Keep for backwards compat
-}
+### Fix 2: Update AI Parser Prompt
+
+Update `parse-egg-command/index.ts` to be EXPLICIT about command priority:
+
+```
+COMMAND PRIORITY - CRITICAL:
+When a voice command contains BOTH egg collection AND carton/box selection:
+1. First return the set_carton action
+2. Then return the set_box action (if present)
+3. Finally return the collect action
+
+Example: "11 blue eggs carton 4" →
+{"commands": [
+  {"action": "set_carton", "carton": "4"},
+  {"action": "collect", "count": 11, "color": "Blue"}
+], "isQuery": false}
+
+NEVER use the carton number as the egg count!
+"carton 4" means SELECT carton 4, not "4 eggs"
 ```
 
-### 2. Update StagedEgg Interface (Lines 106-117)
+### Fix 3: Update EggCollectionDialog.tsx
 
-Remove the `destination` field since it will be inherited from the active carton:
+Remove the manual destination selector and inherit from carton:
 
 ```typescript
+// REMOVE these:
+const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
+const markForIncubation = eggDestination === 'incubation';
+
+// ADD: Get destination from active carton
+const cartonDestination = activeCarton?.destination || 'sale';
+const markForIncubation = cartonDestination === 'incubation';
+
+// Update StagedEgg interface - remove destination field
 interface StagedEgg {
   id: string;
   shell_color: string;
   egg_size: string;
   weight_g: number | null;
-  nesting_box_id: string | null;
-  nesting_box_name: string | null; // NEW: Store the name for display
-  bird_id: string | null;
-  guessed_farm_breed_id: string | null;
-  guessed_bird_id: string | null;
+  // destination removed - comes from carton
+  slot_number: number;
 }
-```
 
-### 3. Update `stageEgg()` Function (Lines 752-803)
-
-Remove `destination` parameter handling and store nesting box name:
-
-```typescript
-const stageEgg = (color: string) => {
-  // ... existing guessed source logic ...
+// Update confirmAndSave to use carton destination
+const confirmAndSave = async () => {
+  const cartonDestination = activeCarton?.destination || 'sale';
   
-  const stagedEgg: StagedEgg = {
-    id: crypto.randomUUID(),
-    shell_color: color,
-    egg_size: eggSize,
-    weight_g: weightG ? parseFloat(weightG) : null,
-    nesting_box_id: selectedBox?.id || null,
-    nesting_box_name: selectedBox?.name_or_number || null, // Store for display
-    bird_id: finalBirdId,
-    guessed_farm_breed_id: guessedFarmBreedId,
-    guessed_bird_id: guessedBirdId,
-  };
-  // ...
-};
-```
-
-### 4. Update `confirmAndSaveEggs()` Function (Lines 822-964)
-
-Use carton's destination instead of per-egg destination:
-
-```typescript
-const confirmAndSaveEggs = async () => {
-  // ... existing setup ...
-  
-  // Get destination from active carton (single source of truth)
-  const cartonDestination = activeCarton.destination || 'sale';
-  
-  const eggsToInsert = stagedEggs.map((staged, idx) => ({
-    farm_id: currentFarm.id,
-    nesting_box_id: staged.nesting_box_id,
-    carton_id: activeCarton.id,
-    shell_color: staged.shell_color,
-    egg_size: staged.egg_size,
-    weight_g: staged.weight_g,
-    laid_date: today,
-    // Inherit from carton destination
+  const eggsToInsert = stagedEggs.map((egg) => ({
+    // ... other fields ...
     status: cartonDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
     is_for_incubation: cartonDestination === 'incubation',
-    bird_id: staged.bird_id,
-    guessed_farm_breed_id: staged.guessed_farm_breed_id,
-    guessed_bird_id: staged.guessed_bird_id,
-    carton_slot_number: currentSlot + idx,
-    collection_log_id: null,
   }));
   // ...
 };
+
+// REMOVE the Egg Destination toggle UI
+// ADD carton purpose badges to carton selector
 ```
 
-### 5. Remove "Egg Destination" Card (Lines 1325-1376)
+### Fix 4: Ensure Carton Destination is Fetched
 
-Delete the entire "Egg Destination Selector" card since destination is now determined by the carton.
-
-### 6. Remove `eggDestination` State and Related Logic
-
-Remove these lines:
-- Line 162: `const [eggDestination, setEggDestination] = useState<EggDestination>('sale');`
-- Line 165: `const markForIncubation = eggDestination === 'incubation';`
-- Lines 985-998: `handleDestinationChange` function
-
-### 7. Update Staged Eggs Preview (Lines 1253-1323)
-
-Add context showing which nesting box and carton eggs will go to:
-
-```tsx
-{stagedEggs.length > 0 && (
-  <Card className="shadow-warm border-2 border-amber-400 bg-amber-50 dark:bg-amber-900/20">
-    <CardHeader className="pb-2">
-      <CardTitle className="font-heading text-lg flex items-center justify-between">
-        <span className="flex items-center gap-2">
-          📋 Ready to Add ({stagedEggs.length})
-        </span>
-        <Button variant="ghost" size="sm" onClick={clearStagedEggs}>
-          <Trash2 className="h-4 w-4 mr-1" />
-          Clear
-        </Button>
-      </CardTitle>
-    </CardHeader>
-    <CardContent className="space-y-3">
-      {/* NEW: Context showing destination carton and box */}
-      <div className="flex items-center gap-2 text-sm bg-muted/50 rounded-md px-3 py-2">
-        <Package className="h-4 w-4 text-muted-foreground" />
-        <span className="font-medium">{activeCarton?.carton_number}</span>
-        {activeCarton?.destination && (
-          <Badge variant="outline" className="text-xs">
-            {activeCarton.destination === 'sale' && '💰 Sale'}
-            {activeCarton.destination === 'incubation' && '🔥 Hatch'}
-            {activeCarton.destination === 'farm_consumption' && '🏠 Home'}
-          </Badge>
-        )}
-        {selectedBox && (
-          <>
-            <span className="text-muted-foreground">•</span>
-            <span className="text-muted-foreground">Box: {selectedBox.name_or_number}</span>
-          </>
-        )}
-      </div>
-      
-      {/* Color summary */}
-      <div className="flex flex-wrap gap-2">
-        {getStagedColorStats().map(({ color, count }) => (
-          <Badge key={color} variant="secondary" className="flex items-center gap-1">
-            <EggIcon color={color} size="sm" />
-            <span>{count} {color}</span>
-          </Badge>
-        ))}
-      </div>
-      
-      {/* Individual eggs - now showing nesting box if different */}
-      <div className="flex flex-wrap gap-2">
-        {stagedEggs.map((egg) => (
-          <button
-            key={egg.id}
-            onClick={() => removeStagedEgg(egg.id)}
-            className="flex items-center gap-1 px-2 py-1 bg-background rounded-full text-xs border hover:bg-destructive/10 transition-colors group"
-            title="Tap to remove"
-          >
-            <EggIcon color={egg.shell_color} size="sm" />
-            <span>{egg.shell_color}</span>
-            {egg.nesting_box_name && (
-              <span className="text-muted-foreground">({egg.nesting_box_name})</span>
-            )}
-            <X className="h-3 w-3 text-muted-foreground group-hover:text-destructive" />
-          </button>
-        ))}
-      </div>
-
-      {/* Confirm button */}
-      <Button onClick={confirmAndSaveEggs} disabled={isSaving} className="w-full bg-amber-500 hover:bg-amber-600 text-white">
-        {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
-        Confirm & Add to {activeCarton?.carton_number}
-      </Button>
-    </CardContent>
-  </Card>
-)}
-```
-
-### 8. Update Carton Selector to Show Purpose (Lines 1435-1453)
-
-Show purpose badges on carton buttons:
-
-```tsx
-{cartons.map(carton => (
-  <Button
-    key={carton.id}
-    variant={activeCarton?.id === carton.id ? "default" : "outline"}
-    size="sm"
-    onClick={() => setActiveCarton(carton)}
-    className="whitespace-nowrap"
-  >
-    {carton.carton_number}
-    {carton.destination === 'incubation' && <FlameKindling className="h-3 w-3 ml-1 text-orange-500" />}
-    {carton.destination === 'farm_consumption' && <Home className="h-3 w-3 ml-1 text-blue-500" />}
-    {carton.destination === 'sale' && <ShoppingCart className="h-3 w-3 ml-1 text-green-500" />}
-  </Button>
-))}
-```
-
-### 9. Update Active Carton Display (Lines 1378-1455)
-
-Show purpose badge in the header:
-
-```tsx
-<CardTitle className="font-heading text-lg flex items-center gap-2">
-  <Package className="h-5 w-5" />
-  {activeCarton?.carton_number || 'No Carton'}
-  {activeCarton?.destination && (
-    <Badge variant="secondary" className="text-xs">
-      {activeCarton.destination === 'sale' && <>💰 For Sale</>}
-      {activeCarton.destination === 'incubation' && <><FlameKindling className="h-3 w-3 mr-1" />For Hatching</>}
-      {activeCarton.destination === 'farm_consumption' && <>🏠 For Home</>}
-    </Badge>
-  )}
-</CardTitle>
-```
-
-### 10. Update Voice Command Processing
-
-Update `processLocalCommands` and `processAICommands` to remove `voiceDestination` parameter since destination comes from carton:
+The carton query in `EggCollectionDialog` needs to include the `destination` field:
 
 ```typescript
-case 'collect':
-  if (cmd.nesting_box) {
-    selectBoxByName(cmd.nesting_box);
-  }
-  if (cmd.color) {
-    for (let i = 0; i < cmd.count; i++) {
-      stageEggRef.current?.(cmd.color); // No destination param
-      totalCollected++;
-    }
-  }
-  break;
-```
-
-### 11. Update createCarton to Use Current Carton's Destination as Default
-
-When creating a new carton (e.g., when one fills up), inherit the destination from the previous carton:
-
-```typescript
-const createCarton = async () => {
-  if (!currentFarm) return;
-  
-  const newNumber = await generateNextCartonNumber();
-  // Inherit destination from current active carton, or default to 'sale'
-  const destination = activeCarton?.destination || 'sale';
-  
-  const { data, error } = await supabase
-    .from('cartons')
-    .insert({
-      farm_id: currentFarm.id,
-      carton_number: newNumber,
-      capacity_eggs: 12,
-      status: 'open',
-      destination: destination,
-      is_for_incubation: destination === 'incubation',
-    })
-    .select()
-    .single();
-  // ...
-};
+// In the cartons query or prop passing
+// Ensure cartons have destination field available
+const activeCarton = cartons.find(c => c.id === activeCartonId);
+const cartonDestination = activeCarton?.destination || 'sale';
 ```
 
 ## Files to Modify
 
 | File | Changes |
 |------|---------|
-| `src/components/duties/EggCollectionMode.tsx` | Update interfaces, remove destination selector, update staged preview, update voice commands |
-| `src/hooks/useEggVoiceCommands.tsx` | Remove destination from EggCommand interface and parsing |
-| `supabase/functions/parse-egg-command/index.ts` | Remove destination from AI parser schema |
+| `src/hooks/useEggVoiceCommands.tsx` | Strip carton/box references before parsing egg counts; return multi-command array |
+| `supabase/functions/parse-egg-command/index.ts` | Update AI prompt to enforce command priority |
+| `src/components/EggCollectionDialog.tsx` | Remove eggDestination state/UI, inherit from carton, add purpose badges |
 
-## Result After Implementation
+## Expected Workflow After Fix
 
-1. **No more "Egg Destination" card** - Cleaner interface
-2. **Carton determines egg destination** - Single source of truth
-3. **Staged eggs show context** - Users see which carton and box eggs go to
-4. **Carton buttons show purpose** - Visual indicators (💰/🔥/🏠)
-5. **Voice commands simplified** - No need to say "for sale" or "for hatching"
-6. **Fire emoji based on carton** - Shows correctly when carton is for incubation
+**Voice Command:** "11 blue eggs carton 4"
+
+**New Parsing Flow:**
+1. Strip "carton 4" → cartonRef = "4", cleanedText = "11 blue eggs"
+2. Parse cleanedText → count = 11, color = "Blue"
+3. Return commands: `[{set_carton: "4"}, {collect: 11, "Blue"}]`
+
+**Processing:**
+1. First command sets active carton to "4" (inherits destination)
+2. Second command stages 11 blue eggs
+
+**Alternative Workflow (cleaner):**
+1. Say "carton 4" → Sets carton
+2. Say "11 blue eggs" → Stages eggs to carton 4
+
+Both workflows will work correctly after this fix.
+
