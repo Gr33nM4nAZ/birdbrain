@@ -74,6 +74,7 @@ interface Carton {
   id: string;
   carton_number: string;
   capacity_eggs: number;
+  destination: 'sale' | 'incubation' | 'farm_consumption';
   is_for_incubation?: boolean;
 }
 
@@ -103,14 +104,14 @@ interface LayerBird {
   };
 }
 
-// Staged egg (not yet saved to DB)
+// Staged egg (not yet saved to DB) - destination comes from active carton
 interface StagedEgg {
   id: string;
   shell_color: string;
   egg_size: string;
   weight_g: number | null;
-  destination: EggDestination;
   nesting_box_id: string | null;
+  nesting_box_name: string | null;
   bird_id: string | null;
   guessed_farm_breed_id: string | null;
   guessed_bird_id: string | null;
@@ -158,11 +159,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const [layerBirds, setLayerBirds] = useState<LayerBird[]>([]);
   const [selectedBird, setSelectedBird] = useState<LayerBird | null>(null);
   
-  // Egg destination: 'sale' | 'incubation' | 'farm_consumption'
-  const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
-  
-  // Derive incubation flag from destination
-  const markForIncubation = eggDestination === 'incubation';
+  // Destination now comes from active carton - no separate state needed
   
   // Egg size and weight for advanced options
   const [eggSize, setEggSize] = useState<string>('Large');
@@ -268,11 +265,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           if (cmd.nesting_box) {
             selectBoxByName(cmd.nesting_box);
           }
-          // Stage the eggs
+          // Stage the eggs (destination comes from active carton)
           if (cmd.color) {
             const count = cmd.count || 1;
             for (let i = 0; i < count; i++) {
-              stageEggRef.current?.(cmd.color, cmd.destination);
+              stageEggRef.current?.(cmd.color);
               totalCollected++;
             }
           }
@@ -341,7 +338,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           }
           if (cmd.color) {
             for (let i = 0; i < cmd.count; i++) {
-              stageEggRef.current?.(cmd.color, cmd.destination);
+              stageEggRef.current?.(cmd.color);
               totalCollected++;
             }
           }
@@ -622,13 +619,18 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     ]);
 
     setNestingBoxes(boxRes.data || []);
-    setCartons(cartonRes.data || []);
+    // Cast cartons to our interface type
+    const cartonsData = (cartonRes.data || []).map(c => ({
+      ...c,
+      destination: (c.destination || 'sale') as 'sale' | 'incubation' | 'farm_consumption'
+    }));
+    setCartons(cartonsData);
     setEggs(eggsRes.data || []);
     setLayerBirds((birdsRes.data as any) || []);
 
     // Auto-select first open carton
-    if (cartonRes.data && cartonRes.data.length > 0 && !activeCarton) {
-      setActiveCarton(cartonRes.data[0]);
+    if (cartonsData.length > 0 && !activeCarton) {
+      setActiveCarton(cartonsData[0]);
     }
   }, [currentFarm, activeCarton]);
 
@@ -687,11 +689,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
   };
 
-  // Create a new carton
+  // Create a new carton - inherits destination from current active carton
   const createCarton = async () => {
     if (!currentFarm) return;
     
     const newNumber = await generateNextCartonNumber();
+    // Inherit destination from current carton, default to 'sale'
+    const destination = activeCarton?.destination || 'sale';
+    
     const { data, error } = await supabase
       .from('cartons')
       .insert({
@@ -699,7 +704,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         carton_number: newNumber,
         capacity_eggs: 12,
         status: 'open',
-        is_for_incubation: markForIncubation,
+        destination: destination,
+        is_for_incubation: destination === 'incubation',
       })
       .select()
       .single();
@@ -709,8 +715,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       return;
     }
 
-    setCartons([...cartons, data]);
-    setActiveCarton(data);
+    // Cast to our interface type
+    const newCarton: Carton = {
+      ...data,
+      destination: (data.destination || 'sale') as 'sale' | 'incubation' | 'farm_consumption'
+    };
+
+    setCartons([...cartons, newCarton]);
+    setActiveCarton(newCarton);
     toast({ title: `Created ${newNumber}` });
   };
 
@@ -749,8 +761,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     return null;
   };
 
-  // STAGE egg locally (NOT saved to DB yet)
-  const stageEgg = (color: string, voiceDestination?: EggDestination) => {
+  // STAGE egg locally (NOT saved to DB yet) - destination comes from active carton
+  const stageEgg = (color: string) => {
     if (!activeCarton) {
       toast({ variant: 'destructive', title: 'No carton selected', description: 'Create or select a carton first' });
       return;
@@ -784,17 +796,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       }
     }
 
-    // Use voice destination if provided, otherwise use UI selection
-    const finalDestination = voiceDestination || eggDestination;
-
-    // Create staged egg (NOT saved to DB)
+    // Create staged egg (NOT saved to DB) - includes nesting box name for display
     const stagedEgg: StagedEgg = {
       id: crypto.randomUUID(),
       shell_color: color,
       egg_size: eggSize,
       weight_g: weightG ? parseFloat(weightG) : null,
-      destination: finalDestination,
       nesting_box_id: selectedBox?.id || null,
+      nesting_box_name: selectedBox?.name_or_number || null,
       bird_id: finalBirdId,
       guessed_farm_breed_id: guessedFarmBreedId,
       guessed_bird_id: guessedBirdId,
@@ -837,6 +846,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     const highestSlot = slotData?.[0]?.carton_slot_number || 0;
     let currentSlot = highestSlot + 1;
 
+    // Get destination from active carton (single source of truth)
+    const cartonDestination = activeCarton.destination || 'sale';
+
     // Prepare all eggs for insert (same structure for online/offline)
     const eggsToInsert = stagedEggs.map((staged, idx) => ({
       farm_id: currentFarm.id,
@@ -846,9 +858,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       egg_size: staged.egg_size,
       weight_g: staged.weight_g,
       laid_date: today,
-      status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+      status: cartonDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
       bird_id: staged.bird_id,
-      is_for_incubation: staged.destination === 'incubation',
+      is_for_incubation: cartonDestination === 'incubation',
       guessed_farm_breed_id: staged.guessed_farm_breed_id,
       guessed_bird_id: staged.guessed_bird_id,
       carton_slot_number: currentSlot + idx,
@@ -982,21 +994,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     playAudio('mic_off');
   }, [stopListening, playAudio]);
 
-  const handleDestinationChange = async (value: string) => {
-    if (!value) return;
-    const newDestination = value as EggDestination;
-    setEggDestination(newDestination);
-    
-    const isIncubation = newDestination === 'incubation';
-    if (activeCarton) {
-      await supabase
-        .from('cartons')
-        .update({ is_for_incubation: isIncubation })
-        .eq('id', activeCarton.id);
-      
-      setActiveCarton({ ...activeCarton, is_for_incubation: isIncubation });
-    }
-  };
+  // No longer needed - destination is determined by the active carton
 
   // Complete the duty
   const handleComplete = async () => {
@@ -1285,6 +1283,26 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </div>
               
               {/* Individual eggs - tap to remove */}
+              {/* Context showing target carton and nesting box */}
+              <div className="flex items-center gap-2 text-sm bg-muted/50 rounded-md px-3 py-2">
+                <Package className="h-4 w-4 text-muted-foreground" />
+                <span className="font-medium">{activeCarton?.carton_number}</span>
+                {activeCarton?.destination && (
+                  <Badge variant="outline" className="text-xs">
+                    {activeCarton.destination === 'sale' && '💰 Sale'}
+                    {activeCarton.destination === 'incubation' && '🔥 Hatch'}
+                    {activeCarton.destination === 'farm_consumption' && '🏠 Home'}
+                  </Badge>
+                )}
+                {selectedBox && (
+                  <>
+                    <span className="text-muted-foreground">•</span>
+                    <span className="text-muted-foreground">Box: {selectedBox.name_or_number}</span>
+                  </>
+                )}
+              </div>
+
+              {/* Individual eggs - tap to remove, shows nesting box if set */}
               <div className="flex flex-wrap gap-2">
                 {stagedEggs.map((egg) => (
                   <button
@@ -1295,10 +1313,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   >
                     <EggIcon color={egg.shell_color} size="sm" />
                     <span>{egg.shell_color}</span>
-                    {egg.destination !== 'sale' && (
-                      <span className="text-muted-foreground">
-                        ({egg.destination === 'incubation' ? '🔥' : '🏠'})
-                      </span>
+                    {egg.nesting_box_name && (
+                      <span className="text-muted-foreground">({egg.nesting_box_name})</span>
                     )}
                     <X className="h-3 w-3 text-muted-foreground group-hover:text-destructive" />
                   </button>
@@ -1316,76 +1332,36 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 ) : (
                   <CheckCircle2 className="h-4 w-4 mr-2" />
                 )}
-                Confirm & Add to Carton
+                Confirm & Add to {activeCarton?.carton_number}
               </Button>
             </CardContent>
           </Card>
         )}
 
-        {/* Egg Destination Selector - 3-way toggle */}
+        {/* Active Carton Display */}
         <Card className={cn(
           "shadow-warm transition-colors",
-          eggDestination === 'incubation' && "bg-amber-50 dark:bg-amber-900/20 border-amber-300",
-          eggDestination === 'farm_consumption' && "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-300"
+          activeCarton?.destination === 'incubation' && "bg-amber-50/50 dark:bg-amber-900/10 border-amber-200",
+          activeCarton?.destination === 'farm_consumption' && "bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-200"
         )}>
-          <CardContent className="py-4 space-y-3">
-            <Label className="text-sm font-medium">Egg Destination</Label>
-            <ToggleGroup 
-              type="single" 
-              value={eggDestination} 
-              onValueChange={handleDestinationChange}
-              className="w-full grid grid-cols-3"
-            >
-              <ToggleGroupItem 
-                value="sale" 
-                className={cn(
-                  "flex-1 gap-2 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                )}
-              >
-                <ShoppingCart className="h-4 w-4" />
-                <span className="hidden sm:inline">For Sale</span>
-                <span className="sm:hidden">Sale</span>
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="incubation" 
-                className={cn(
-                  "flex-1 gap-2 data-[state=on]:bg-amber-500 data-[state=on]:text-white"
-                )}
-              >
-                <FlameKindling className="h-4 w-4" />
-                <span className="hidden sm:inline">For Hatching</span>
-                <span className="sm:hidden">Hatch</span>
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="farm_consumption" 
-                className={cn(
-                  "flex-1 gap-2 data-[state=on]:bg-emerald-600 data-[state=on]:text-white"
-                )}
-              >
-                <Home className="h-4 w-4" />
-                <span className="hidden sm:inline">For Home</span>
-                <span className="sm:hidden">Home</span>
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <p className="text-xs text-muted-foreground text-center">
-              {eggDestination === 'sale' && "Eggs will be available for marketplace sale"}
-              {eggDestination === 'incubation' && "Eggs will go to incubation batch for hatching"}
-              {eggDestination === 'farm_consumption' && "Eggs are for personal/farm use only"}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Active Carton Display */}
-        <Card className="shadow-warm">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="font-heading text-lg flex items-center gap-2">
                 <Package className="h-5 w-5" />
                 {activeCarton?.carton_number || 'No Carton'}
-                {activeCarton?.is_for_incubation && (
-                  <Badge variant="secondary" className="text-xs">
-                    <FlameKindling className="h-3 w-3 mr-1" />
-                    Incubation
+                {activeCarton?.destination && (
+                  <Badge 
+                    variant="secondary" 
+                    className={cn(
+                      "text-xs",
+                      activeCarton.destination === 'sale' && "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+                      activeCarton.destination === 'incubation' && "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+                      activeCarton.destination === 'farm_consumption' && "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                    )}
+                  >
+                    {activeCarton.destination === 'sale' && <><ShoppingCart className="h-3 w-3 mr-1" />Sale</>}
+                    {activeCarton.destination === 'incubation' && <><FlameKindling className="h-3 w-3 mr-1" />Hatch</>}
+                    {activeCarton.destination === 'farm_consumption' && <><Home className="h-3 w-3 mr-1" />Home</>}
                   </Badge>
                 )}
               </CardTitle>
@@ -1432,7 +1408,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               Tap an egg to remove it
             </p>
 
-            {/* Carton selector */}
+            {/* Carton selector with purpose icons */}
             {cartons.length > 1 && (
               <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
                 {cartons.map(carton => (
@@ -1444,9 +1420,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                     className="whitespace-nowrap"
                   >
                     {carton.carton_number}
-                    {carton.is_for_incubation && (
-                      <FlameKindling className="h-3 w-3 ml-1 text-farm-terracotta" />
-                    )}
+                    {carton.destination === 'sale' && <ShoppingCart className="h-3 w-3 ml-1 text-green-600" />}
+                    {carton.destination === 'incubation' && <FlameKindling className="h-3 w-3 ml-1 text-amber-500" />}
+                    {carton.destination === 'farm_consumption' && <Home className="h-3 w-3 ml-1 text-blue-500" />}
                   </Button>
                 ))}
               </div>

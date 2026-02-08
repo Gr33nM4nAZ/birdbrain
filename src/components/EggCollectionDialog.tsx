@@ -126,7 +126,7 @@ export function EggCollectionDialog({
         for (const cmd of commands) {
           if (cmd.action === 'collect' && cmd.color) {
             for (let i = 0; i < cmd.count; i++) {
-              stageEggRef.current?.(cmd.color, cmd.destination);
+              stageEggRef.current?.(cmd.color);
               totalStaged++;
             }
           }

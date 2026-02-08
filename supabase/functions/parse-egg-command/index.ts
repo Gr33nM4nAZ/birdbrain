@@ -9,7 +9,6 @@ interface EggCommand {
   action: "collect" | "set_box" | "set_carton" | "confirm" | "cancel" | "query" | "mic_on" | "mic_off" | "mic_refresh" | "unknown";
   count?: number;
   color?: string;
-  destination?: "sale" | "incubation" | "farm_consumption";
   nesting_box?: string;
   carton?: string;
   query?: string;
@@ -24,6 +23,8 @@ interface ParseResponse {
 const SYSTEM_PROMPT = `You are BirdBrain's egg collection voice assistant. Parse voice commands into structured JSON actions.
 
 CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
+
+IMPORTANT: Egg destination is now determined by the active carton. Do NOT parse "for sale", "for hatching", "for home" - these phrases should be ignored. The carton determines where eggs go.
 
 PHONETIC CONFUSION - CRITICAL (noisy environments cause these mishearings):
 
@@ -67,7 +68,7 @@ SET_BOX action (switching nesting box):
 - When followed by a number/letter, treat as set_box
 
 Actions:
-- "collect": Log eggs. Requires color, optional count (default 1), destination (default "sale"), nesting_box
+- "collect": Log eggs. Requires color, optional count (default 1), optional nesting_box
 - "set_box": Switch nesting box. Requires nesting_box
 - "set_carton": Switch active carton. Requires carton field (carton name/number)
 - "confirm": Save/confirm staged eggs. No additional fields needed.
@@ -85,17 +86,17 @@ Response format:
 
 Example outputs:
 
-"3 white eggs for hatching from box 1" →
-{"commands": [{"action": "collect", "count": 3, "color": "White", "destination": "incubation", "nesting_box": "1"}], "isQuery": false}
+"3 white eggs from box 1" →
+{"commands": [{"action": "collect", "count": 3, "color": "White", "nesting_box": "1"}], "isQuery": false}
 
-"two brown for sale" →
-{"commands": [{"action": "collect", "count": 2, "color": "Brown", "destination": "sale"}], "isQuery": false}
+"two brown" →
+{"commands": [{"action": "collect", "count": 2, "color": "Brown"}], "isQuery": false}
 
-"one blue egg for home" →
-{"commands": [{"action": "collect", "count": 1, "color": "Blue", "destination": "farm_consumption"}], "isQuery": false}
+"one blue egg" →
+{"commands": [{"action": "collect", "count": 1, "color": "Blue"}], "isQuery": false}
 
-"3 brown for sale, 2 blue for hatching" →
-{"commands": [{"action": "collect", "count": 3, "color": "Brown", "destination": "sale"}, {"action": "collect", "count": 2, "color": "Blue", "destination": "incubation"}], "isQuery": false}
+"3 brown, 2 blue" →
+{"commands": [{"action": "collect", "count": 3, "color": "Brown"}, {"action": "collect", "count": 2, "color": "Blue"}], "isQuery": false}
 
 "switch to box 2" / "nesting box A1" / "bucks 3" / "Bach 2" →
 {"commands": [{"action": "set_box", "nesting_box": "2"}], "isQuery": false}
@@ -131,14 +132,10 @@ Color mapping (normalize to these):
 
 Number words: one/a/an=1, two/to/too=2, three=3, four/for=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12
 
-Destinations:
-- "sale" (default): for sale, to sell, selling
-- "incubation": for hatching, to hatch, incubate, for incubation, incubator
-- "farm_consumption": for home, for us, personal, keep, farm use, home use, eating
-
 Carton Selection:
 - When user says "carton X" or similar, return set_carton action with the carton name/number
-- Cartons inherit their destination (sale/incubation/farm_consumption) so eggs don't need explicit destination
+- Cartons have their destination (sale/incubation/farm_consumption) set in advance
+- Eggs automatically inherit their destination from the active carton
 
 Be smart about natural language. Extract the intent even if phrased conversationally.
 If a word sounds like a command phonetically, treat it as that command.`;
