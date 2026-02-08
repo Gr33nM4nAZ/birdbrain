@@ -1,181 +1,315 @@
 
-# Plan: Fix Voice Commands and Implement Purpose-Based Cartons
+# Plan: Rework Staged Eggs UI to Use Carton-Based Destination
 
-## Issues Identified
+## Problem Summary
 
-### Issue 1: "Save" and "Done" Commands Not Working
-**Root Cause:** The `stagedEggs.length` check happens with a stale closure value. When you say "done", the code checks if there are staged eggs, but it's using the count from when the handler was created, not the current state.
+The current egg collection workflow has **two redundant systems** for determining egg destination:
 
-**Location:** `EggCollectionMode.tsx` lines 388-393
+1. **Egg Destination Selector** (Sale/Hatch/Home toggle) - Lines 1325-1376
+2. **Carton Destination** (`cartons.destination` column) - Already exists in database
 
-**Current broken code:**
+This creates confusion because:
+- Users have to specify the destination twice (once for the carton, once per egg)
+- The staged eggs show fire emoji `🔥` based on the egg's destination, not the carton's destination
+- The `Carton` interface in the code only has `is_for_incubation` but not the newer `destination` column
+- The staged eggs preview doesn't show the selected nesting box or target carton
+
+**Your observation is correct**: Since cartons already have a `destination` (sale/incubation/farm_consumption), eggs should automatically inherit this destination. No need to specify it separately!
+
+## Solution Overview
+
+| Change | Impact |
+|--------|--------|
+| Remove "Egg Destination" selector card | Cleaner UI, less confusion |
+| Update `Carton` interface to include `destination` | Proper TypeScript types |
+| Eggs inherit destination from active carton | Single source of truth |
+| Update staged eggs preview to show nesting box & carton | Better context for users |
+| Update carton selector to show purpose badges | Visual clarity |
+
+## Technical Implementation
+
+### 1. Update Carton Interface (Lines 73-78)
+
+Current:
 ```typescript
-// This uses a STALE value of stagedEggs from when the callback was created
-if (confirmedSave && stagedEggs.length > 0) {
-  confirmAndSaveEggsRef.current?.();
+interface Carton {
+  id: string;
+  carton_number: string;
+  capacity_eggs: number;
+  is_for_incubation?: boolean;
 }
 ```
 
-### Issue 2: Quick Mode Doesn't Support Confirm/Cancel
-**Root Cause:** The local parser (`processLocalCommands`) only handles `collect` actions - it ignores `confirm`, `cancel`, `set_box`, etc.
-
-**Impact:** Users in Quick Mode (non-AI) can only collect eggs but cannot save them by voice.
-
-### Issue 3: Commands Must Accumulate (Debounce Confusion)
-**Current behavior:** All voice input is buffered for 1.5 seconds before processing. Users may think nothing is happening.
-
-## Your Carton Workflow Idea - Analysis
-
-| Benefit | Explanation |
-|---------|-------------|
-| Fewer commands | No need to say "for sale" or "for incubation" |
-| Less confusion | Just say carton name, destination is automatic |
-| Already supported | Cartons have `is_for_incubation` and `is_for_sale` flags |
-| Cleaner workflow | "3 brown, carton 1" instead of "3 brown for sale in carton 1" |
-
-**Proposed Enhancement:** Add a `destination` column to cartons that can be `sale`, `incubation`, or `farm_consumption`. When eggs go into a carton, they automatically inherit the carton's destination.
-
-## Implementation Plan
-
-### 1. Database: Add Carton Destination Column
-
-Add a single `destination` column to replace the boolean flags:
-
-```sql
-ALTER TABLE cartons 
-ADD COLUMN destination VARCHAR(20) DEFAULT 'sale' 
-CHECK (destination IN ('sale', 'incubation', 'farm_consumption'));
-```
-
-This simplifies the existing `is_for_incubation` and `is_for_sale` booleans into a single field.
-
-### 2. Fix Stale Closure Issue for Confirm Command
-
-Use a ref for staged eggs count instead of relying on the closure:
-
+Change to:
 ```typescript
-// Create ref for current staged eggs
-const stagedEggsRef = useRef<StagedEgg[]>([]);
-
-// Keep ref synced with state
-useEffect(() => {
-  stagedEggsRef.current = stagedEggs;
-}, [stagedEggs]);
-
-// In processAICommands or voice handler, use ref:
-if (confirmedSave && stagedEggsRef.current.length > 0) {
-  confirmAndSaveEggsRef.current?.();
+interface Carton {
+  id: string;
+  carton_number: string;
+  capacity_eggs: number;
+  destination: 'sale' | 'incubation' | 'farm_consumption';
+  is_for_incubation?: boolean; // Keep for backwards compat
 }
 ```
 
-### 3. Enhance Local Parser to Support All Commands
+### 2. Update StagedEgg Interface (Lines 106-117)
 
-Update `useEggVoiceCommands.tsx` to parse confirm, cancel, and set_box commands:
+Remove the `destination` field since it will be inherited from the active carton:
 
 ```typescript
-// Add detection for control commands
-const CONFIRM_WORDS = ['done', 'save', 'confirm', 'finished', 'yes', 'okay'];
-const CANCEL_WORDS = ['cancel', 'clear', 'nevermind', 'undo', 'start over'];
-const BOX_PATTERNS = ['box', 'nesting box', 'nest'];
-
-export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
-  const text = transcript.toLowerCase().trim();
-  
-  // Check for confirm commands first
-  if (CONFIRM_WORDS.some(word => text.includes(word))) {
-    return [{ action: 'confirm', count: 0, color: null }];
-  }
-  
-  // Check for cancel commands
-  if (CANCEL_WORDS.some(word => text.includes(word))) {
-    return [{ action: 'cancel', count: 0, color: null }];
-  }
-  
-  // Check for box selection commands
-  const boxMatch = text.match(/(?:box|nesting box|nest)\s*(\w+)/i);
-  if (boxMatch) {
-    return [{ action: 'set_box', count: 0, color: null, nesting_box: boxMatch[1] }];
-  }
-  
-  // Existing color/count parsing...
-  // (existing egg collection logic)
+interface StagedEgg {
+  id: string;
+  shell_color: string;
+  egg_size: string;
+  weight_g: number | null;
+  nesting_box_id: string | null;
+  nesting_box_name: string | null; // NEW: Store the name for display
+  bird_id: string | null;
+  guessed_farm_breed_id: string | null;
+  guessed_bird_id: string | null;
 }
 ```
 
-### 4. Add Support for Carton Selection by Voice
+### 3. Update `stageEgg()` Function (Lines 752-803)
 
-Update AI parser prompt to recognize carton names:
+Remove `destination` parameter handling and store nesting box name:
 
 ```typescript
-// Add carton names to the context sent to AI
-const cartonNames = cartons.map(c => c.carton_number);
-
-// In edge function, add to user message:
-${cartonNames.length > 0 ? `Available cartons: ${cartonNames.join(", ")}` : ""}
-
-// Add new action type for carton selection:
-- "set_carton": Switch active carton. Requires carton_number.
+const stageEgg = (color: string) => {
+  // ... existing guessed source logic ...
+  
+  const stagedEgg: StagedEgg = {
+    id: crypto.randomUUID(),
+    shell_color: color,
+    egg_size: eggSize,
+    weight_g: weightG ? parseFloat(weightG) : null,
+    nesting_box_id: selectedBox?.id || null,
+    nesting_box_name: selectedBox?.name_or_number || null, // Store for display
+    bird_id: finalBirdId,
+    guessed_farm_breed_id: guessedFarmBreedId,
+    guessed_bird_id: guessedBirdId,
+  };
+  // ...
+};
 ```
 
-### 5. UI Enhancement: Show Carton Purpose in Selection
+### 4. Update `confirmAndSaveEggs()` Function (Lines 822-964)
 
-Update carton display to clearly show purpose:
+Use carton's destination instead of per-egg destination:
+
+```typescript
+const confirmAndSaveEggs = async () => {
+  // ... existing setup ...
+  
+  // Get destination from active carton (single source of truth)
+  const cartonDestination = activeCarton.destination || 'sale';
+  
+  const eggsToInsert = stagedEggs.map((staged, idx) => ({
+    farm_id: currentFarm.id,
+    nesting_box_id: staged.nesting_box_id,
+    carton_id: activeCarton.id,
+    shell_color: staged.shell_color,
+    egg_size: staged.egg_size,
+    weight_g: staged.weight_g,
+    laid_date: today,
+    // Inherit from carton destination
+    status: cartonDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+    is_for_incubation: cartonDestination === 'incubation',
+    bird_id: staged.bird_id,
+    guessed_farm_breed_id: staged.guessed_farm_breed_id,
+    guessed_bird_id: staged.guessed_bird_id,
+    carton_slot_number: currentSlot + idx,
+    collection_log_id: null,
+  }));
+  // ...
+};
+```
+
+### 5. Remove "Egg Destination" Card (Lines 1325-1376)
+
+Delete the entire "Egg Destination Selector" card since destination is now determined by the carton.
+
+### 6. Remove `eggDestination` State and Related Logic
+
+Remove these lines:
+- Line 162: `const [eggDestination, setEggDestination] = useState<EggDestination>('sale');`
+- Line 165: `const markForIncubation = eggDestination === 'incubation';`
+- Lines 985-998: `handleDestinationChange` function
+
+### 7. Update Staged Eggs Preview (Lines 1253-1323)
+
+Add context showing which nesting box and carton eggs will go to:
+
+```tsx
+{stagedEggs.length > 0 && (
+  <Card className="shadow-warm border-2 border-amber-400 bg-amber-50 dark:bg-amber-900/20">
+    <CardHeader className="pb-2">
+      <CardTitle className="font-heading text-lg flex items-center justify-between">
+        <span className="flex items-center gap-2">
+          📋 Ready to Add ({stagedEggs.length})
+        </span>
+        <Button variant="ghost" size="sm" onClick={clearStagedEggs}>
+          <Trash2 className="h-4 w-4 mr-1" />
+          Clear
+        </Button>
+      </CardTitle>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      {/* NEW: Context showing destination carton and box */}
+      <div className="flex items-center gap-2 text-sm bg-muted/50 rounded-md px-3 py-2">
+        <Package className="h-4 w-4 text-muted-foreground" />
+        <span className="font-medium">{activeCarton?.carton_number}</span>
+        {activeCarton?.destination && (
+          <Badge variant="outline" className="text-xs">
+            {activeCarton.destination === 'sale' && '💰 Sale'}
+            {activeCarton.destination === 'incubation' && '🔥 Hatch'}
+            {activeCarton.destination === 'farm_consumption' && '🏠 Home'}
+          </Badge>
+        )}
+        {selectedBox && (
+          <>
+            <span className="text-muted-foreground">•</span>
+            <span className="text-muted-foreground">Box: {selectedBox.name_or_number}</span>
+          </>
+        )}
+      </div>
+      
+      {/* Color summary */}
+      <div className="flex flex-wrap gap-2">
+        {getStagedColorStats().map(({ color, count }) => (
+          <Badge key={color} variant="secondary" className="flex items-center gap-1">
+            <EggIcon color={color} size="sm" />
+            <span>{count} {color}</span>
+          </Badge>
+        ))}
+      </div>
+      
+      {/* Individual eggs - now showing nesting box if different */}
+      <div className="flex flex-wrap gap-2">
+        {stagedEggs.map((egg) => (
+          <button
+            key={egg.id}
+            onClick={() => removeStagedEgg(egg.id)}
+            className="flex items-center gap-1 px-2 py-1 bg-background rounded-full text-xs border hover:bg-destructive/10 transition-colors group"
+            title="Tap to remove"
+          >
+            <EggIcon color={egg.shell_color} size="sm" />
+            <span>{egg.shell_color}</span>
+            {egg.nesting_box_name && (
+              <span className="text-muted-foreground">({egg.nesting_box_name})</span>
+            )}
+            <X className="h-3 w-3 text-muted-foreground group-hover:text-destructive" />
+          </button>
+        ))}
+      </div>
+
+      {/* Confirm button */}
+      <Button onClick={confirmAndSaveEggs} disabled={isSaving} className="w-full bg-amber-500 hover:bg-amber-600 text-white">
+        {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+        Confirm & Add to {activeCarton?.carton_number}
+      </Button>
+    </CardContent>
+  </Card>
+)}
+```
+
+### 8. Update Carton Selector to Show Purpose (Lines 1435-1453)
+
+Show purpose badges on carton buttons:
 
 ```tsx
 {cartons.map(carton => (
-  <SelectItem key={carton.id} value={carton.id}>
+  <Button
+    key={carton.id}
+    variant={activeCarton?.id === carton.id ? "default" : "outline"}
+    size="sm"
+    onClick={() => setActiveCarton(carton)}
+    className="whitespace-nowrap"
+  >
     {carton.carton_number}
-    <Badge variant="outline" className="ml-2">
-      {carton.destination === 'sale' && '💰 Sale'}
-      {carton.destination === 'incubation' && '🥚 Hatch'}
-      {carton.destination === 'farm_consumption' && '🏠 Home'}
-    </Badge>
-    ({cartonEggCount}/{carton.capacity_eggs})
-  </SelectItem>
+    {carton.destination === 'incubation' && <FlameKindling className="h-3 w-3 ml-1 text-orange-500" />}
+    {carton.destination === 'farm_consumption' && <Home className="h-3 w-3 ml-1 text-blue-500" />}
+    {carton.destination === 'sale' && <ShoppingCart className="h-3 w-3 ml-1 text-green-500" />}
+  </Button>
 ))}
 ```
 
-### 6. Auto-Set Egg Destination from Carton
+### 9. Update Active Carton Display (Lines 1378-1455)
 
-When adding eggs to a carton, automatically set their destination based on carton purpose:
+Show purpose badge in the header:
 
-```typescript
-// In confirmAndSaveEggs
-const eggsToInsert = stagedEggs.map((staged, idx) => ({
-  // ... existing fields
-  // Override destination with carton's purpose
-  status: activeCarton.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
-  is_for_incubation: activeCarton.destination === 'incubation',
-}));
+```tsx
+<CardTitle className="font-heading text-lg flex items-center gap-2">
+  <Package className="h-5 w-5" />
+  {activeCarton?.carton_number || 'No Carton'}
+  {activeCarton?.destination && (
+    <Badge variant="secondary" className="text-xs">
+      {activeCarton.destination === 'sale' && <>💰 For Sale</>}
+      {activeCarton.destination === 'incubation' && <><FlameKindling className="h-3 w-3 mr-1" />For Hatching</>}
+      {activeCarton.destination === 'farm_consumption' && <>🏠 For Home</>}
+    </Badge>
+  )}
+</CardTitle>
 ```
 
-## Updated Voice Command Reference
+### 10. Update Voice Command Processing
 
-After implementation, the supported commands will be:
+Update `processLocalCommands` and `processAICommands` to remove `voiceDestination` parameter since destination comes from carton:
 
-| Command | Examples | Notes |
-|---------|----------|-------|
-| Collect eggs | "3 brown", "two white eggs" | Color + count |
-| Select box | "box 1", "nesting box A" | Track lineage |
-| Select carton | "carton 1", "CRT-002" | Sets destination automatically |
-| Confirm/Save | "done", "save", "finished" | Saves staged eggs |
-| Cancel/Clear | "cancel", "clear", "start over" | Clears staged eggs |
-| Mic control | "mic off", "stop listening" | Hands-free control |
+```typescript
+case 'collect':
+  if (cmd.nesting_box) {
+    selectBoxByName(cmd.nesting_box);
+  }
+  if (cmd.color) {
+    for (let i = 0; i < cmd.count; i++) {
+      stageEggRef.current?.(cmd.color); // No destination param
+      totalCollected++;
+    }
+  }
+  break;
+```
+
+### 11. Update createCarton to Use Current Carton's Destination as Default
+
+When creating a new carton (e.g., when one fills up), inherit the destination from the previous carton:
+
+```typescript
+const createCarton = async () => {
+  if (!currentFarm) return;
+  
+  const newNumber = await generateNextCartonNumber();
+  // Inherit destination from current active carton, or default to 'sale'
+  const destination = activeCarton?.destination || 'sale';
+  
+  const { data, error } = await supabase
+    .from('cartons')
+    .insert({
+      farm_id: currentFarm.id,
+      carton_number: newNumber,
+      capacity_eggs: 12,
+      status: 'open',
+      destination: destination,
+      is_for_incubation: destination === 'incubation',
+    })
+    .select()
+    .single();
+  // ...
+};
+```
 
 ## Files to Modify
 
 | File | Changes |
 |------|---------|
-| Database migration | Add `destination` column to cartons |
-| `src/components/duties/EggCollectionMode.tsx` | Fix stale closure bug, add stagedEggsRef, add carton voice selection |
-| `src/hooks/useEggVoiceCommands.tsx` | Add confirm/cancel/set_box parsing for Quick Mode |
-| `supabase/functions/parse-egg-command/index.ts` | Add carton selection support to AI prompt |
-| `src/pages/Cartons.tsx` | Add destination selector when creating cartons |
+| `src/components/duties/EggCollectionMode.tsx` | Update interfaces, remove destination selector, update staged preview, update voice commands |
+| `src/hooks/useEggVoiceCommands.tsx` | Remove destination from EggCommand interface and parsing |
+| `supabase/functions/parse-egg-command/index.ts` | Remove destination from AI parser schema |
 
 ## Result After Implementation
 
-1. **"Done" and "Save" work reliably** - Fixed stale closure issue
-2. **Quick Mode supports all commands** - No need for AI credits for basic control
-3. **Carton-based workflow** - Say "carton 1" and eggs automatically go to sale
-4. **Fewer voice commands needed** - Destination is implied by carton choice
-5. **Clear UI indicators** - Cartons show their purpose (Sale/Hatch/Home)
+1. **No more "Egg Destination" card** - Cleaner interface
+2. **Carton determines egg destination** - Single source of truth
+3. **Staged eggs show context** - Users see which carton and box eggs go to
+4. **Carton buttons show purpose** - Visual indicators (💰/🔥/🏠)
+5. **Voice commands simplified** - No need to say "for sale" or "for hatching"
+6. **Fire emoji based on carton** - Shows correctly when carton is for incubation
