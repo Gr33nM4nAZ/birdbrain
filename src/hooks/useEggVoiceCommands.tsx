@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 
-// Egg destination types - exported for use in collection components (now determined by carton)
+// Egg destination types - kept for backwards compatibility but now determined by carton
 export type EggDestination = 'sale' | 'incubation' | 'farm_consumption';
 
 // Voice action types for the enhanced hands-free experience
@@ -105,32 +105,60 @@ function matchesPattern(text: string, patterns: string[]): boolean {
 }
 
 /**
- * Extract nesting box reference from text
+ * Strip carton references from text BEFORE parsing egg counts
+ * This prevents "carton 4" from being interpreted as "4 eggs"
  */
-function extractNestingBox(text: string): string | null {
-  // Match patterns like "box 1", "nesting box A", "nest 3", "bucks 2"
-  const boxMatch = text.match(/(?:box|bucks|bach|blocks|walks|nesting box|nest box|next box|nest)\s*(\w+)/i);
-  if (boxMatch) {
-    return boxMatch[1];
+function stripCartonReference(text: string): { cleanedText: string; carton: string | null } {
+  // Match patterns like "carton 4", "car ten 1", "carbon 2", "cart one"
+  const cartonMatch = text.match(/(?:carton|cart|car ten|carbon)\s*(\S+)/i);
+  if (cartonMatch) {
+    return {
+      cleanedText: text.replace(cartonMatch[0], '').trim(),
+      carton: cartonMatch[1]
+    };
   }
-  return null;
+  return { cleanedText: text, carton: null };
 }
 
 /**
- * Extract carton reference from text
+ * Strip nesting box references from text BEFORE parsing egg counts
+ * This prevents "box 4" from being interpreted as "4 eggs"
  */
-function extractCarton(text: string): string | null {
-  // Match patterns like "carton 1", "CRT-001", "carton one"
-  const cartonMatch = text.match(/(?:carton|cart|car ten|carbon)\s*(\S+)/i);
-  if (cartonMatch) {
-    return cartonMatch[1];
+function stripBoxReference(text: string): { cleanedText: string; box: string | null } {
+  // Match patterns like "box 1", "nesting box A", "nest 3", "bucks 2"
+  const boxMatch = text.match(/(?:box|bucks|bach|blocks|walks|nesting box|nest box|next box|nest)\s*(\w+)/i);
+  if (boxMatch) {
+    return {
+      cleanedText: text.replace(boxMatch[0], '').trim(),
+      box: boxMatch[1]
+    };
   }
-  return null;
+  return { cleanedText: text, box: null };
+}
+
+/**
+ * Check if text contains any color words
+ */
+function hasColorInText(text: string, availableColors: string[]): boolean {
+  const lower = text.toLowerCase();
+  
+  // Check color synonyms
+  if (Object.keys(COLOR_SYNONYMS).some(c => lower.includes(c))) {
+    return true;
+  }
+  
+  // Check available colors directly
+  if (availableColors.some(c => lower.includes(c.toLowerCase()))) {
+    return true;
+  }
+  
+  return false;
 }
 
 /**
  * Parses a voice transcript into egg collection commands
- * Destination is now determined by the active carton, not by voice
+ * CRITICAL: Strips carton/box references BEFORE parsing numbers to prevent
+ * "11 blue eggs carton 4" from being parsed as "4 blue eggs"
  */
 export function parseEggTranscript(transcript: string, availableColors: string[]): EggCommand[] {
   const text = transcript.toLowerCase().trim();
@@ -162,27 +190,40 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
     return [{ action: 'cancel', count: 0, color: null }];
   }
   
-  // Check for nesting box selection (standalone)
-  const boxRef = extractNestingBox(text);
-  // Only return set_box if no color words are present
-  const hasColorWord = Object.keys(COLOR_SYNONYMS).some(c => text.includes(c)) ||
-    availableColors.some(c => text.toLowerCase().includes(c.toLowerCase()));
+  // === EXTRACT CONTEXT FIRST (before egg parsing) ===
+  // This is CRITICAL to prevent "carton 4" from overwriting egg counts
+  const { cleanedText: afterCarton, carton: cartonRef } = stripCartonReference(text);
+  const { cleanedText: afterBox, box: boxRef } = stripBoxReference(afterCarton);
   
-  if (boxRef && !hasColorWord) {
-    return [{ action: 'set_box', count: 0, color: null, nesting_box: boxRef }];
-  }
+  // Check if there are any color words in the CLEANED text
+  const hasColorWord = hasColorInText(afterBox, availableColors);
   
-  // Check for carton selection (standalone)
-  const cartonRef = extractCarton(text);
-  if (cartonRef && !hasColorWord) {
+  // If ONLY carton was mentioned (no colors), return set_carton
+  if (cartonRef && !hasColorWord && !boxRef) {
     return [{ action: 'set_carton', count: 0, color: null, carton: cartonRef }];
   }
   
+  // If ONLY box was mentioned (no colors), return set_box
+  if (boxRef && !hasColorWord && !cartonRef) {
+    return [{ action: 'set_box', count: 0, color: null, nesting_box: boxRef }];
+  }
+  
   // === EGG COLLECTION COMMANDS ===
+  // Parse from CLEANED text (carton/box references removed)
   const commands: EggCommand[] = [];
   
-  // Remove filler words but preserve segment structure
-  const cleanedText = text
+  // If carton was mentioned WITH colors, add set_carton FIRST
+  if (cartonRef) {
+    commands.push({ action: 'set_carton', count: 0, color: null, carton: cartonRef });
+  }
+  
+  // If box was mentioned WITH colors, add set_box SECOND
+  if (boxRef) {
+    commands.push({ action: 'set_box', count: 0, color: null, nesting_box: boxRef });
+  }
+  
+  // Now parse egg collection from the cleaned text (no carton/box numbers)
+  const cleanedText = afterBox
     .replace(/eggs?/gi, '')
     .replace(/collected?/gi, '')
     .replace(/got/gi, '')
@@ -245,7 +286,7 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
         action: 'collect',
         count,
         color,
-        nesting_box: boxRef || undefined, // Include box if mentioned in same command
+        // Don't include box here - it's already a separate command
       });
     }
   }
@@ -255,7 +296,6 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
 
 /**
  * Hook for parsing egg collection voice commands
- * Destination is now determined by the active carton, not voice
  */
 export function useEggVoiceCommands(availableColors: string[]) {
   const parseTranscript = useCallback((transcript: string): EggCommand[] => {
