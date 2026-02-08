@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCartonEggs } from '@/hooks/useCartonEggs';
 import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
-import { useEggVoiceCommands, EggDestination } from '@/hooks/useEggVoiceCommands';
+import { useEggVoiceCommands } from '@/hooks/useEggVoiceCommands';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -13,8 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useToast } from '@/hooks/use-toast';
 import { EggIcon } from '@/components/EggIcon';
 import { Badge } from '@/components/ui/badge';
-import { X, ChevronDown, ChevronRight, PlusCircle, Check, Package, Undo2, ShoppingCart, FlameKindling, Home, Loader2, Mic, MicOff, Trash2, CheckCircle2 } from 'lucide-react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { X, ChevronDown, ChevronRight, PlusCircle, Check, Package, Loader2, Mic, MicOff, Trash2, CheckCircle2, ShoppingCart, FlameKindling, Home } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import confetti from 'canvas-confetti';
 
@@ -27,13 +26,21 @@ interface EggCollectionDialogProps {
   onSuccess: () => void;
 }
 
-// Staged egg (not yet saved to DB)
+// Carton interface with destination
+interface Carton {
+  id: string;
+  carton_number: string;
+  capacity_eggs: number;
+  destination?: 'sale' | 'incubation' | 'farm_consumption';
+  is_for_incubation?: boolean;
+}
+
+// Staged egg (not yet saved to DB) - destination inherited from carton
 interface StagedEgg {
   id: string;
   shell_color: string;
   egg_size: string;
   weight_g: number | null;
-  destination: EggDestination;
   slot_number: number;
 }
 
@@ -64,6 +71,18 @@ const getColorStats = (eggs: StagedEgg[]) => {
     .map(([color, count]) => ({ color, count }));
 };
 
+// Get purpose badge for carton destination
+const getPurposeBadge = (destination?: string) => {
+  switch (destination) {
+    case 'incubation':
+      return { icon: FlameKindling, label: 'Hatch', color: 'text-orange-500' };
+    case 'farm_consumption':
+      return { icon: Home, label: 'Home', color: 'text-blue-500' };
+    default:
+      return { icon: ShoppingCart, label: 'Sale', color: 'text-green-500' };
+  }
+};
+
 export function EggCollectionDialog({ 
   open, 
   onOpenChange, 
@@ -83,7 +102,7 @@ export function EggCollectionDialog({
   const [savedEggsCount, setSavedEggsCount] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string | null>(null); // Sticky color mode
   const [activeCartonId, setActiveCartonId] = useState<string>('');
-  const [activeCarton, setActiveCarton] = useState<any>(null);
+  const [activeCarton, setActiveCarton] = useState<Carton | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAllColors, setShowAllColors] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -92,11 +111,6 @@ export function EggCollectionDialog({
   // Advanced options
   const [eggSize, setEggSize] = useState('Large');
   const [weightG, setWeightG] = useState('');
-  
-  // Egg destination: 'sale' | 'incubation' | 'farm_consumption'
-  const [eggDestination, setEggDestination] = useState<EggDestination>('sale');
-  // Derive incubation flag from destination
-  const markForIncubation = eggDestination === 'incubation';
 
   // Get eggs for the active carton from shared hook (already saved)
   const cartonEggs = activeCartonId ? getCartonEggs(activeCartonId) : [];
@@ -124,6 +138,18 @@ export function EggCollectionDialog({
       if (commands.length > 0) {
         let totalStaged = 0;
         for (const cmd of commands) {
+          // Handle set_carton command
+          if (cmd.action === 'set_carton' && cmd.carton) {
+            const matchedCarton = cartons.find(c => 
+              c.carton_number.toLowerCase().includes(cmd.carton!.toLowerCase()) ||
+              c.carton_number.endsWith(cmd.carton!)
+            );
+            if (matchedCarton) {
+              setActiveCartonId(matchedCarton.id);
+              toast({ title: `Switched to ${matchedCarton.carton_number}` });
+            }
+          }
+          // Handle egg collection
           if (cmd.action === 'collect' && cmd.color) {
             for (let i = 0; i < cmd.count; i++) {
               stageEggRef.current?.(cmd.color);
@@ -139,7 +165,7 @@ export function EggCollectionDialog({
         }
       }
     }, 1500);
-  }, [parseTranscript, toast]);
+  }, [parseTranscript, toast, cartons]);
 
   const {
     isListening,
@@ -153,7 +179,7 @@ export function EggCollectionDialog({
   });
 
   // Ref for voice handler
-  const stageEggRef = useRef<((color: string, voiceDestination?: EggDestination) => void) | null>(null);
+  const stageEggRef = useRef<((color: string) => void) | null>(null);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -174,13 +200,12 @@ export function EggCollectionDialog({
       setShowAllColors(false);
       setEggSize('Large');
       setWeightG('');
-      setEggDestination('sale');
       // Refresh eggs data
       refetchEggs();
       // Auto-select first available carton
       if (cartons.length > 0 && !activeCartonId) {
         setActiveCartonId(cartons[0].id);
-        setActiveCarton(cartons[0]);
+        setActiveCarton(cartons[0] as Carton);
       }
     }
   }, [open, cartons, refetchEggs]);
@@ -188,8 +213,8 @@ export function EggCollectionDialog({
   // Update active carton when selection changes
   useEffect(() => {
     if (activeCartonId && activeCartonId !== 'new') {
-      const carton = cartons.find(c => c.id === activeCartonId);
-      setActiveCarton(carton);
+      const carton = cartons.find(c => c.id === activeCartonId) as Carton | undefined;
+      setActiveCarton(carton || null);
     } else {
       setActiveCarton(null);
     }
@@ -208,18 +233,22 @@ export function EggCollectionDialog({
     return null;
   }, [activeCarton, cartonEggs, stagedEggs]);
 
-  // Create new carton
+  // Create new carton - inherit destination from current carton
   const handleCreateCarton = async () => {
     if (!farmId) return;
     
     const nextNumber = generateNextCartonNumber(cartons);
+    const destination = activeCarton?.destination || 'sale';
+    
     const { data: newCarton, error } = await supabase
       .from('cartons')
       .insert({
         farm_id: farmId,
         carton_number: nextNumber,
         capacity_eggs: 12,
-        status: 'open'
+        status: 'open',
+        destination: destination,
+        is_for_incubation: destination === 'incubation',
       })
       .select()
       .single();
@@ -244,8 +273,8 @@ export function EggCollectionDialog({
     });
   };
 
-  // Stage egg locally (NOT saved to DB yet)
-  const stageEgg = (color: string, voiceDestination?: EggDestination) => {
+  // Stage egg locally (NOT saved to DB yet) - destination comes from carton
+  const stageEgg = (color: string) => {
     if (!activeCarton) {
       toast({ variant: 'destructive', title: 'Error', description: 'Please select a carton first' });
       return;
@@ -257,14 +286,11 @@ export function EggCollectionDialog({
       return;
     }
 
-    const finalDestination = voiceDestination || eggDestination;
-
     const stagedEgg: StagedEgg = {
       id: crypto.randomUUID(),
       shell_color: color,
       egg_size: eggSize,
       weight_g: weightG ? parseFloat(weightG) : null,
-      destination: finalDestination,
       slot_number: targetSlot,
     };
 
@@ -284,7 +310,7 @@ export function EggCollectionDialog({
     setStagedEggs([]);
   };
 
-  // Confirm and save staged eggs to database
+  // Confirm and save staged eggs to database - destination from carton
   const confirmAndSaveEggs = async () => {
     if (!activeCarton || !selectedBox || !user || !farmId || stagedEggs.length === 0) {
       toast({ variant: 'destructive', title: 'Error', description: 'Missing required data' });
@@ -292,6 +318,9 @@ export function EggCollectionDialog({
     }
 
     setIsSaving(true);
+
+    // Get destination from active carton (single source of truth)
+    const cartonDestination = activeCarton.destination || 'sale';
 
     try {
       // Create collection log
@@ -307,7 +336,7 @@ export function EggCollectionDialog({
         .select()
         .single();
 
-      // Prepare eggs for bulk insert
+      // Prepare eggs for bulk insert - inherit destination from carton
       const eggsToInsert = stagedEggs.map(staged => ({
         farm_id: farmId,
         nesting_box_id: selectedBox.id,
@@ -316,8 +345,8 @@ export function EggCollectionDialog({
         egg_size: staged.egg_size,
         carton_slot_number: staged.slot_number,
         laid_date: new Date().toISOString().split('T')[0],
-        status: staged.destination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
-        is_for_incubation: staged.destination === 'incubation',
+        status: cartonDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
+        is_for_incubation: cartonDestination === 'incubation',
         weight_g: staged.weight_g,
         collection_log_id: collectionLog?.id || null
       }));
@@ -421,6 +450,7 @@ export function EggCollectionDialog({
   const eggCount = cartonEggs.length + stagedEggs.length;
   const capacity = activeCarton?.capacity_eggs || 12;
   const colorStats = getColorStats(stagedEggs);
+  const purposeBadge = getPurposeBadge(activeCarton?.destination);
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -460,6 +490,16 @@ export function EggCollectionDialog({
                 </Button>
               </div>
               
+              {/* Context: Target carton and its purpose */}
+              <div className="flex items-center gap-2 text-sm bg-muted/50 rounded-md px-3 py-2">
+                <Package className="h-4 w-4 text-muted-foreground" />
+                <span className="font-medium">{activeCarton?.carton_number}</span>
+                <Badge variant="outline" className="text-xs">
+                  <purposeBadge.icon className={cn("h-3 w-3 mr-1", purposeBadge.color)} />
+                  {purposeBadge.label}
+                </Badge>
+              </div>
+              
               {/* Color summary */}
               <div className="flex flex-wrap gap-1">
                 {colorStats.map(({ color, count }) => (
@@ -481,11 +521,6 @@ export function EggCollectionDialog({
                   >
                     <EggIcon color={egg.shell_color} size="xs" />
                     <span>{egg.shell_color}</span>
-                    {egg.destination !== 'sale' && (
-                      <span className="text-muted-foreground">
-                        ({egg.destination === 'incubation' ? '🔥' : '🏠'})
-                      </span>
-                    )}
                     <X className="h-3 w-3 text-muted-foreground group-hover:text-destructive" />
                   </button>
                 ))}
@@ -502,12 +537,12 @@ export function EggCollectionDialog({
                 ) : (
                   <CheckCircle2 className="h-4 w-4 mr-2" />
                 )}
-                Confirm & Add to Carton
+                Confirm & Add to {activeCarton?.carton_number}
               </Button>
             </div>
           )}
 
-          {/* Carton selection */}
+          {/* Carton selection with purpose badges */}
           <div className="flex gap-2">
             <div className="flex-1">
               <Label className="text-xs text-muted-foreground mb-1 block">Carton</Label>
@@ -518,11 +553,13 @@ export function EggCollectionDialog({
                 <SelectContent>
                   {cartons.map(c => {
                     const count = getCartonCount(c.id);
+                    const badge = getPurposeBadge(c.destination);
                     return (
                       <SelectItem key={c.id} value={c.id}>
                         <div className="flex items-center gap-2">
                           <Package className="h-3 w-3" />
                           {c.carton_number} ({count}/{c.capacity_eggs})
+                          <badge.icon className={cn("h-3 w-3", badge.color)} />
                         </div>
                       </SelectItem>
                     );
@@ -541,10 +578,14 @@ export function EggCollectionDialog({
           {activeCarton && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
+                <span className="flex items-center gap-2">
                   {selectedColor 
                     ? `Tap slots to add ${selectedColor} eggs` 
                     : 'Select a color below, then tap slots'}
+                  <Badge variant="outline" className="text-xs">
+                    <purposeBadge.icon className={cn("h-3 w-3 mr-1", purposeBadge.color)} />
+                    {purposeBadge.label}
+                  </Badge>
                 </span>
                 <span className="font-medium">{eggCount}/{capacity}</span>
               </div>
@@ -678,7 +719,7 @@ export function EggCollectionDialog({
             )}
           </div>
 
-          {/* Advanced options */}
+          {/* Advanced options - removed Egg Destination selector */}
           <Collapsible open={showAdvanced} onOpenChange={setShowAdvanced}>
             <CollapsibleTrigger asChild>
               <Button variant="ghost" size="sm" className="w-full justify-between text-xs text-muted-foreground">
@@ -709,38 +750,6 @@ export function EggCollectionDialog({
                   placeholder="Optional"
                   className="h-8 text-sm"
                 />
-              </div>
-              {/* Egg destination selector */}
-              <div className="space-y-2">
-                <Label className="text-xs">Egg Destination</Label>
-                <ToggleGroup 
-                  type="single" 
-                  value={eggDestination} 
-                  onValueChange={(v) => v && setEggDestination(v as EggDestination)}
-                  className="w-full grid grid-cols-3"
-                >
-                  <ToggleGroupItem 
-                    value="sale" 
-                    className="flex-1 gap-1 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                  >
-                    <ShoppingCart className="h-3 w-3" />
-                    Sale
-                  </ToggleGroupItem>
-                  <ToggleGroupItem 
-                    value="incubation" 
-                    className="flex-1 gap-1 text-xs data-[state=on]:bg-amber-500 data-[state=on]:text-white"
-                  >
-                    <FlameKindling className="h-3 w-3" />
-                    Hatch
-                  </ToggleGroupItem>
-                  <ToggleGroupItem 
-                    value="farm_consumption" 
-                    className="flex-1 gap-1 text-xs data-[state=on]:bg-emerald-600 data-[state=on]:text-white"
-                  >
-                    <Home className="h-3 w-3" />
-                    Home
-                  </ToggleGroupItem>
-                </ToggleGroup>
               </div>
             </CollapsibleContent>
           </Collapsible>

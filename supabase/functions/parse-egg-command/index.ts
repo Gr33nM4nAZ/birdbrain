@@ -26,6 +26,18 @@ CRITICAL: Return ONLY valid JSON, no markdown, no explanation, no code blocks.
 
 IMPORTANT: Egg destination is now determined by the active carton. Do NOT parse "for sale", "for hatching", "for home" - these phrases should be ignored. The carton determines where eggs go.
 
+COMMAND PRIORITY - CRITICAL:
+When a voice command contains BOTH egg collection AND carton/box selection:
+1. FIRST return the set_carton action (if carton mentioned)
+2. THEN return the set_box action (if box mentioned)
+3. FINALLY return the collect action with egg count and color
+
+NEVER use the carton number as the egg count!
+- "11 blue eggs carton 4" means: select carton 4, then collect 11 blue eggs
+- "carton 4" ONLY means SELECT carton 4, NOT "4 eggs"
+- The number BEFORE the color word is the egg count
+- The number AFTER "carton" is the carton identifier
+
 PHONETIC CONFUSION - CRITICAL (noisy environments cause these mishearings):
 
 MIC COMMANDS (the word "mic" is often misheard):
@@ -86,8 +98,11 @@ Response format:
 
 Example outputs:
 
+"11 blue eggs carton 4" →
+{"commands": [{"action": "set_carton", "carton": "4"}, {"action": "collect", "count": 11, "color": "Blue"}], "isQuery": false}
+
 "3 white eggs from box 1" →
-{"commands": [{"action": "collect", "count": 3, "color": "White", "nesting_box": "1"}], "isQuery": false}
+{"commands": [{"action": "set_box", "nesting_box": "1"}, {"action": "collect", "count": 3, "color": "White"}], "isQuery": false}
 
 "two brown" →
 {"commands": [{"action": "collect", "count": 2, "color": "Brown"}], "isQuery": false}
@@ -134,6 +149,7 @@ Number words: one/a/an=1, two/to/too=2, three=3, four/for=4, five=5, six=6, seve
 
 Carton Selection:
 - When user says "carton X" or similar, return set_carton action with the carton name/number
+- The number after "carton" is NEVER the egg count - it's always the carton identifier
 - Cartons have their destination (sale/incubation/farm_consumption) set in advance
 - Eggs automatically inherit their destination from the active carton
 
