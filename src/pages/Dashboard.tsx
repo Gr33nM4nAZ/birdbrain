@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
+import { useNavigationStats } from '@/hooks/useNavigationStats';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,7 +46,8 @@ interface QuickAction {
 
 export default function Dashboard() {
   const { currentFarm, farms } = useFarm();
-  const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
+  const { isAlphaFoundingMember, isFoundingMember, isFreeTier, canUseIncubation } = useSubscription();
+  const { getPageScore } = useNavigationStats();
   const [stats, setStats] = useState<DashboardStats>({
     totalBirds: 0,
     totalFlocks: 0,
@@ -159,50 +161,57 @@ export default function Dashboard() {
   const completedSteps = gettingStartedSteps.filter(s => s.isComplete).length;
 
   const getSmartQuickActions = (): QuickAction[] => {
+    const hasPaidAccess = !isFreeTier || isFoundingMember || isAlphaFoundingMember;
+
     const actions: QuickAction[] = [
       { 
         label: 'Add New Bird', 
         href: '/birds/new', 
         icon: Bird, 
-        priority: stats.totalBreeds > 0 && stats.totalHousing > 0 ? stats.totalBirds + 10 : 0 
+        priority: (getPageScore('/birds/new') * 10) + (stats.totalBreeds > 0 && stats.totalHousing > 0 ? 20 : 0)
       },
       { 
         label: 'Add Breeds', 
         href: '/breeds', 
         icon: Layers, 
-        priority: stats.totalBreeds === 0 ? 100 : stats.totalBreeds 
+        priority: (getPageScore('/breeds') * 10) + (stats.totalBreeds === 0 ? 100 : 0)
       },
       { 
         label: 'Create Flock', 
         href: '/flocks', 
         icon: Users, 
-        priority: stats.totalBirds > 0 ? stats.totalFlocks + 5 : 0 
+        priority: (getPageScore('/flocks') * 10) + (stats.totalBirds > 0 && stats.totalFlocks === 0 ? 30 : 0)
       },
       { 
         label: 'Add Housing', 
         href: '/housing', 
         icon: Building2, 
-        priority: stats.totalBreeds > 0 && stats.totalHousing === 0 ? 90 : stats.totalHousing 
+        priority: (getPageScore('/housing') * 10) + (stats.totalBreeds > 0 && stats.totalHousing === 0 ? 90 : 0)
       },
       { 
         label: 'Collect Eggs', 
         href: '/cartons', 
         icon: Egg, 
-        priority: stats.totalBirds > 0 ? 50 : 0 
+        priority: (getPageScore('/cartons') * 10) + (stats.totalBirds > 0 ? 50 : 0)
       },
-      { 
+    ];
+
+    // Only show incubation if user has access
+    if (hasPaidAccess || canUseIncubation) {
+      actions.push({ 
         label: 'Start Incubation', 
         href: '/incubation-batches', 
         icon: FlameKindling, 
-        priority: stats.totalBirds > 0 ? 45 : 0 
-      },
-      { 
-        label: 'QR Codes & Stations', 
-        href: '/stations', 
-        icon: QrCode, 
-        priority: stats.totalHousing > 0 ? 40 : 30  // Always shows, higher priority with housing
-      },
-    ];
+        priority: (getPageScore('/incubation-batches') * 10) + (stats.totalBirds > 0 ? 25 : 0)
+      });
+    }
+
+    actions.push({ 
+      label: 'QR Codes & Stations', 
+      href: '/stations', 
+      icon: QrCode, 
+      priority: (getPageScore('/stations') * 10) + (stats.totalHousing > 0 ? 15 : 10)
+    });
 
     return actions.sort((a, b) => b.priority - a.priority).slice(0, 4);
   };

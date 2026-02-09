@@ -2,13 +2,15 @@ import { Link, useLocation } from 'react-router-dom';
 import { 
   Building2, Egg, Droplets, Thermometer, FlameKindling, Warehouse, Baby,
   DollarSign, ShoppingBag, Package, Settings, Users, Layers, MessageSquareText,
-  ClipboardList, Calendar, Box, Crown, Star, Shield, Moon, Sun, LogOut, ChevronDown
+  ClipboardList, Calendar, Box, Crown, Star, Shield, Moon, Sun, LogOut, ChevronDown,
+  Sparkles, TrendingUp
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/useAuth';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useSuperAdmin } from '@/hooks/useSuperAdmin';
+import { useNavigationStats } from '@/hooks/useNavigationStats';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +18,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -25,9 +26,16 @@ interface MoreSheetProps {
   onOpenChange: (open: boolean) => void;
 }
 
+interface NavItem {
+  title: string;
+  url: string;
+  icon: React.ElementType;
+}
+
 interface NavGroup {
   title: string;
-  items: { title: string; url: string; icon: React.ElementType }[];
+  items: NavItem[];
+  requiresPaid?: boolean; // If true, hidden for free tier
 }
 
 const navGroups: NavGroup[] = [
@@ -56,6 +64,7 @@ const navGroups: NavGroup[] = [
   },
   {
     title: 'Hatchery Hub',
+    requiresPaid: true,
     items: [
       { title: 'Incubators', url: '/incubators', icon: Thermometer },
       { title: 'Active Batches', url: '/incubation-batches', icon: FlameKindling },
@@ -65,6 +74,7 @@ const navGroups: NavGroup[] = [
   },
   {
     title: 'Commercial',
+    requiresPaid: true,
     items: [
       { title: 'Expenses', url: '/expenses', icon: DollarSign },
       { title: 'Sales', url: '/sales', icon: ShoppingBag },
@@ -81,16 +91,20 @@ const navGroups: NavGroup[] = [
   },
 ];
 
+// Map URL to nav item for the frequently used section
+const allNavItems: NavItem[] = navGroups.flatMap(g => g.items);
+const navItemByUrl = new Map(allNavItems.map(item => [item.url, item]));
+
 export function MoreSheet({ open, onOpenChange }: MoreSheetProps) {
   const location = useLocation();
   const { signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
-  const { isAlphaFoundingMember, isFoundingMember } = useSubscription();
+  const { isAlphaFoundingMember, isFoundingMember, isFreeTier, canUseIncubation, hasFeature } = useSubscription();
   const { isSuperAdmin } = useSuperAdmin();
   const { theme, setTheme } = useTheme();
+  const { getTopMorePages, getPageScore } = useNavigationStats();
 
   const isActive = (path: string) => location.pathname.startsWith(path);
-
   const handleNav = () => onOpenChange(false);
 
   const cycleTheme = () => {
@@ -104,6 +118,26 @@ export function MoreSheet({ open, onOpenChange }: MoreSheetProps) {
     : isFoundingMember 
     ? { label: 'Founding Tester', icon: Star, className: 'bg-primary/20 text-primary border-primary/30' }
     : null;
+
+  // Check if user can access paid groups
+  const hasPaidAccess = !isFreeTier || isFoundingMember || isAlphaFoundingMember;
+
+  // Get frequently used pages (only from More sheet links)
+  const frequentPaths = getTopMorePages(3);
+  const frequentItems = frequentPaths
+    .map(path => navItemByUrl.get(path))
+    .filter((item): item is NavItem => !!item);
+
+  // Sort items within each group by usage score
+  const sortByUsage = (items: NavItem[]): NavItem[] => {
+    return [...items].sort((a, b) => getPageScore(b.url) - getPageScore(a.url));
+  };
+
+  // Filter groups based on subscription
+  const visibleGroups = navGroups.filter(group => {
+    if (!group.requiresPaid) return true;
+    return hasPaidAccess;
+  });
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -152,13 +186,40 @@ export function MoreSheet({ open, onOpenChange }: MoreSheetProps) {
         )}
 
         <div className="overflow-y-auto max-h-[60vh] space-y-5 pr-1">
-          {navGroups.map((group) => (
+          {/* Frequently Used Section */}
+          {frequentItems.length > 0 && (
+            <div>
+              <p className="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2 px-1 flex items-center gap-1.5">
+                <TrendingUp className="h-3 w-3" />
+                Frequently Used
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {frequentItems.map((item) => (
+                  <Link
+                    key={item.url}
+                    to={item.url}
+                    onClick={handleNav}
+                    className={`flex flex-col items-center gap-1.5 p-3 rounded-xl text-center transition-colors ${
+                      isActive(item.url)
+                        ? 'bg-primary/10 text-primary'
+                        : 'bg-primary/5 text-foreground hover:bg-primary/10 border border-primary/10'
+                    }`}
+                  >
+                    <item.icon className="h-5 w-5" />
+                    <span className="text-[11px] font-medium leading-tight">{item.title}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {visibleGroups.map((group) => (
             <div key={group.title}>
               <p className="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2 px-1">
                 {group.title}
               </p>
               <div className="grid grid-cols-3 gap-2">
-                {group.items.map((item) => (
+                {sortByUsage(group.items).map((item) => (
                   <Link
                     key={item.url}
                     to={item.url}
@@ -176,6 +237,21 @@ export function MoreSheet({ open, onOpenChange }: MoreSheetProps) {
               </div>
             </div>
           ))}
+
+          {/* Unlock More Features card for Free tier */}
+          {isFreeTier && !isFoundingMember && !isAlphaFoundingMember && (
+            <Link
+              to="/apply"
+              onClick={handleNav}
+              className="flex items-center gap-3 p-4 rounded-xl bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 hover:from-primary/15 hover:to-accent/15 transition-colors"
+            >
+              <Sparkles className="h-5 w-5 text-primary shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground">Unlock More Features</p>
+                <p className="text-xs text-muted-foreground">Hatchery, Commercial tools & more</p>
+              </div>
+            </Link>
+          )}
 
           {/* Admin link */}
           {isSuperAdmin && (
