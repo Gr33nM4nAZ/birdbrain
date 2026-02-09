@@ -1,151 +1,151 @@
 
 
-# Plan: Mobile-First Bottom Navigation with Quick-Launch Dashboard
+# Plan: Adaptive Navigation Based on User Behavior and Subscription
 
-## Why This Change?
+## What This Does
 
-Right now, BirdBrain uses a desktop sidebar for ALL navigation. When you're in the coop on your phone, this means:
-- The sidebar covers the whole screen when open
-- You need to open the sidebar, find the right section, expand it, then tap the page
-- Egg collection is buried 3-4 taps deep
-- The sidebar has 20+ items across 7 collapsible sections -- overwhelming on a small screen
+The app will learn which features each user actually uses and automatically:
+- Reorder the dashboard Quick Actions based on frequency
+- Reorder the "More" sheet items to put most-used at the top
+- Hide features the user's plan doesn't include (instead of showing lock icons everywhere)
+- Surface contextual nudges (e.g., "You have 12 eggs uncartoned" on the dashboard)
+- Learn common daily duties and ask user, upon logging in or 'waking' the web/app, if their standard duties have been done. It can ask a list with check marks for quick complete of all tasks.
 
-## What Changes
+This feels like machine learning to the user, but it's actually simple frequency tracking -- lightweight, instant, no external APIs needed.
 
-| Current | After |
-|---------|-------|
-| Sidebar always visible on desktop, hamburger on mobile | Sidebar on desktop, bottom tab bar on mobile |
-| 3-4 taps to reach egg collection | 1 tap from bottom bar or dashboard card |
-| All 20+ pages equally weighted in sidebar | 5 most-used actions in bottom bar, rest in "More" |
-| Dashboard quick actions are small text buttons | Large, thumb-friendly tap cards with icons |
-
-## The New Mobile Experience
-
-### Bottom Tab Bar (phone only)
-A fixed bar at the bottom of the screen with 5 tabs:
+## How It Works
 
 ```text
-+----------+----------+----------+----------+----------+
-|   Home   |  Duties  |   Eggs   |  Flock   |   More   |
-|    🏠    |    ✅    |    🥚    |    🐔    |    ☰    |
-+----------+----------+----------+----------+----------+
+User taps "Collect Eggs"
+        |
+        v
+useNavigationStats hook increments counter
+        |
+        v
+{ "/cartons": 47, "/duties": 31, "/birds": 12, "/housing": 3 }
+        |
+        v
+Quick Actions + More Sheet reorder by frequency
+        |
+        v
+"Collect Eggs" moves to position 1
+"Housing" drops lower
 ```
 
-- **Home** = Dashboard
-- **Duties** = My Duties list
-- **Eggs** = Cartons page (where egg collection starts)
-- **Flock** = Birds list
-- **More** = Opens a bottom sheet with all other navigation (Housing, Hatchery, Expenses, Settings, etc.)
+## Implementation Details
 
-Desktop keeps the sidebar exactly as-is -- no changes there.
+### 1. New Hook: useNavigationStats
 
-### Dashboard Quick-Launch Cards (replaces small text buttons)
-The current "Quick Actions" section at the bottom of the dashboard is small text buttons. These become large, colorful tap targets:
+**New file:** `src/hooks/useNavigationStats.tsx`
 
-```text
-+------------------+------------------+
-|   🥚 Collect     |   ✅ Today's     |
-|     Eggs         |     Duties       |
-|  [carton count]  |  [3 pending]     |
-+------------------+------------------+
-|   🐔 Add Bird    |   🔥 Hatchery   |
-|                  |  [2 batches]     |
-+------------------+------------------+
+Tracks page visit frequency using localStorage (instant, no network calls):
+
+```typescript
+interface PageStats {
+  [path: string]: {
+    visits: number;
+    lastVisit: string; // ISO date
+  };
+}
 ```
 
-Each card shows a live count/status so you know at a glance what needs attention.
+- Increments on every route change via `useLocation()`
+- Provides `getTopPages(n)` to return the most-visited pages
+- Uses a decay factor: visits older than 30 days count for less (so if they stop using a feature, it drops)
+- Falls back to sensible defaults for new users
 
-## Technical Implementation
+### 2. Update Dashboard Quick Actions
 
-### 1. Create Bottom Navigation Component
-**New file:** `src/components/BottomNav.tsx`
-
-- Uses `useIsMobile()` hook to only render on phones
-- Fixed at bottom of screen (`fixed bottom-0 inset-x-0`)
-- 5 tabs with icons and labels
-- Active tab highlighted with primary color
-- "More" tab opens a drawer/sheet with grouped navigation links
-- Safe area padding for notched phones (`pb-safe`)
-
-### 2. Update AppLayout for Mobile
-**File:** `src/components/AppLayout.tsx`
-
-- On mobile: hide the sidebar entirely, show bottom nav instead
-- Add bottom padding to content area so it doesn't hide behind the bottom bar
-- Keep the top header bar but replace sidebar trigger with farm name/logo on mobile
-
-```text
-MOBILE LAYOUT:
-+-----------------------------------+
-| [Logo]  Farm Name    [🔔]        |  <- Simplified header
-|-----------------------------------|
-|                                   |
-|         Page Content              |
-|         (with bottom padding)     |
-|                                   |
-+-----------------------------------+
-| Home | Duties | Eggs | Flock | ⋯ |  <- Bottom nav
-+-----------------------------------+
-
-DESKTOP LAYOUT (unchanged):
-+--------+-----------------------------------+
-|        | [≡]              [🔔]            |
-| Side   |-----------------------------------|
-| bar    |                                   |
-|        |         Page Content              |
-|        |                                   |
-+--------+-----------------------------------+
-```
-
-### 3. "More" Bottom Sheet
-**New file:** `src/components/MoreSheet.tsx`
-
-When tapping "More" in the bottom nav, a sheet slides up showing grouped links:
-- Farm Infrastructure (Housing, Nesting Boxes, Feed & Water)
-- Hatchery (Incubators, Batches, Brooders, Nursery)
-- Commercial (Expenses, Sales, Presales)
-- Settings (Account, Team, Manage Farms)
-
-Each group is a simple list with icons -- no collapsibles, just direct links.
-
-### 4. Upgrade Dashboard Quick Actions
 **File:** `src/pages/Dashboard.tsx`
 
-Replace the current text-button quick actions with large card tiles:
-- 2-column grid of colorful cards
-- Each card has: icon, label, live stat (e.g., "3 pending duties")
-- Cards are big enough for wet/gloved thumbs
-- "Collect Eggs" card links directly to `/cartons`
-- "Today's Duties" card links to `/duties` with pending count badge
+Replace the current static priority system with usage-based ordering:
 
-### 5. Add Safe Area CSS
-**File:** `src/index.css`
+Current logic:
+```
+priority = static number based on stats
+```
 
-Add viewport meta tag support for safe areas on notched phones:
-```css
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-.min-h-screen-safe {
-  min-height: calc(100vh - env(safe-area-inset-bottom, 0px));
-}
+New logic:
+```
+priority = (visitFrequency * 10) + contextualBonus + planBonus
+```
+
+Where:
+- `visitFrequency` = how often they visit that page (from useNavigationStats)
+- `contextualBonus` = +50 if there's pending work (uncompleted duties, eggs to collect)
+- `planBonus` = 0 if feature is locked on their plan (hides it entirely)
+
+### 3. Update More Sheet with Smart Ordering
+
+**File:** `src/components/MoreSheet.tsx`
+
+- Add a "Frequently Used" section at the top showing the user's 3 most-visited pages from the More sheet
+- Keep the grouped categories below, but within each group, sort by frequency
+- For Free tier users: hide locked feature groups entirely (no "Hatchery Hub" section if they can't use it)
+
+### 4. Plan-Aware Feature Visibility
+
+**File:** `src/components/MoreSheet.tsx` and `src/pages/Dashboard.tsx`
+
+Instead of showing every feature with a lock icon:
+
+- Free tier: Show only features they can actually use (Flock Management, Farm Infrastructure, basic Duties)
+- Show a single "Unlock More Features" card at the bottom of the More sheet
+- This reduces clutter significantly -- Free users see 10 items instead of 25
+
+### 5. Track Navigation Events
+
+**File:** `src/components/AppLayout.tsx`
+
+Add a `useEffect` that calls the tracking hook on route changes:
+
+```typescript
+const location = useLocation();
+const { trackVisit } = useNavigationStats();
+
+useEffect(() => {
+  trackVisit(location.pathname);
+}, [location.pathname]);
 ```
 
 ## Files to Create/Modify
 
 | File | Action | Purpose |
 |------|--------|---------|
-| `src/components/BottomNav.tsx` | Create | Bottom tab bar component |
-| `src/components/MoreSheet.tsx` | Create | "More" navigation sheet |
-| `src/components/AppLayout.tsx` | Modify | Conditionally show sidebar vs bottom nav |
-| `src/pages/Dashboard.tsx` | Modify | Upgrade quick actions to large tap cards |
-| `src/index.css` | Modify | Safe area utilities |
-| `index.html` | Modify | Add viewport-fit=cover meta tag |
+| `src/hooks/useNavigationStats.tsx` | Create | Track page visit frequency in localStorage |
+| `src/pages/Dashboard.tsx` | Modify | Use frequency data to order Quick Actions |
+| `src/components/MoreSheet.tsx` | Modify | Add "Frequently Used" section, hide locked features |
+| `src/components/AppLayout.tsx` | Modify | Track route changes |
+| `src/components/BottomNav.tsx` | Modify | Minor -- badge for pending items on Duties/Eggs tabs |
 
-## What Stays the Same
+## What Users Experience
 
-- Desktop sidebar -- completely unchanged
-- All existing pages and routes
-- The egg collection UI itself (EggCollectionMode)
-- Voice commands, QR scanning, all duty logic
+### New User (Day 1)
+- Sees default Quick Actions: Add Breeds, Add Housing, Add Bird, Collect Eggs
+- More sheet shows all available features for their plan
+- Getting Started wizard guides them
 
+### Active User (Day 30)
+- Quick Actions auto-reordered: Collect Eggs first (they do it daily), then Duties, then Add Bird
+- More sheet shows "Frequently Used: Cartons, Duty Calendar, Nesting Boxes" at the top
+- Features they never use drop to the bottom of each group
+
+### Free Tier User
+- Only sees features available to them
+- More sheet is clean -- no locked items cluttering the view
+- Single "Unlock More Features" card at the bottom invites upgrade
+- Quick Actions only show actions they can perform
+
+## What This Does NOT Do
+
+- No server-side ML model or external API calls
+- No database table for tracking (localStorage keeps it simple and fast)
+- No changes to desktop sidebar (desktop has room for everything)
+- No changes to the actual feature pages themselves
+
+## Technical Notes
+
+- localStorage key: `birdbrain_nav_stats_{userId}`
+- Data structure is tiny (under 2KB even with 50+ pages tracked)
+- Decay calculation: `effectiveVisits = visits * Math.pow(0.95, daysSinceLastVisit)`
+- Default order preserved as fallback if no stats exist yet
