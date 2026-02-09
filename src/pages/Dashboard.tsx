@@ -436,21 +436,37 @@ export default function Dashboard() {
           ))}
         </div>
 
-        {/* Quick Actions */}
+        {/* Quick Actions - Large tap cards on mobile, buttons on desktop */}
         <Card className="shadow-warm">
           <CardHeader>
             <CardTitle className="font-heading">Quick Actions</CardTitle>
             <CardDescription>Common duties for your farm</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
-            {quickActions.map((action) => (
-              <Button key={action.label} asChild variant="outline" className="w-full justify-start">
-                <Link to={action.href}>
-                  <action.icon className="h-4 w-4 mr-2" />
-                  {action.label}
+          <CardContent>
+            {/* Mobile: Large tap-friendly grid cards */}
+            <div className="grid grid-cols-2 gap-3 md:hidden">
+              {quickActions.map((action) => (
+                <Link
+                  key={action.label}
+                  to={action.href}
+                  className="flex flex-col items-center justify-center gap-2 p-5 rounded-xl border border-border bg-muted/30 hover:bg-muted/60 active:scale-[0.97] transition-all text-center min-h-[100px]"
+                >
+                  <action.icon className="h-7 w-7 text-primary" />
+                  <span className="text-sm font-medium text-foreground leading-tight">{action.label}</span>
                 </Link>
-              </Button>
-            ))}
+              ))}
+            </div>
+            {/* Desktop: Original button list */}
+            <div className="hidden md:flex md:flex-col md:gap-2">
+              {quickActions.map((action) => (
+                <Button key={action.label} asChild variant="outline" className="w-full justify-start">
+                  <Link to={action.href}>
+                    <action.icon className="h-4 w-4 mr-2" />
+                    {action.label}
+                  </Link>
+                </Button>
+              ))}
+            </div>
           </CardContent>
         </Card>
       </div>
