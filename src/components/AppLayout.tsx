@@ -1,9 +1,12 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from './AppSidebar';
 import { NotificationBell } from './NotificationBell';
 import { BottomNav } from './BottomNav';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useFarm } from '@/hooks/useFarm';
+import { useNavigationStats } from '@/hooks/useNavigationStats';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -12,6 +15,12 @@ interface AppLayoutProps {
 export function AppLayout({ children }: AppLayoutProps) {
   const isMobile = useIsMobile();
   const { currentFarm } = useFarm();
+  const location = useLocation();
+  const { trackVisit } = useNavigationStats();
+
+  useEffect(() => {
+    trackVisit(location.pathname);
+  }, [location.pathname, trackVisit]);
 
   if (isMobile) {
     return (
