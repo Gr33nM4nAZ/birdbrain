@@ -495,7 +495,9 @@ export function EggCollectionDialog({
                 <Package className="h-4 w-4 text-muted-foreground" />
                 <span className="font-medium">{activeCarton?.carton_number}</span>
                 <Badge variant="outline" className="text-xs">
-                  <purposeBadge.icon className={cn("h-3 w-3 mr-1", purposeBadge.color)} />
+                  {activeCarton?.destination === 'incubation' && <FlameKindling className="h-3 w-3 mr-1 text-orange-500" />}
+                  {activeCarton?.destination === 'farm_consumption' && <Home className="h-3 w-3 mr-1 text-blue-500" />}
+                  {(!activeCarton?.destination || activeCarton?.destination === 'sale') && <ShoppingCart className="h-3 w-3 mr-1 text-green-500" />}
                   {purposeBadge.label}
                 </Badge>
               </div>
