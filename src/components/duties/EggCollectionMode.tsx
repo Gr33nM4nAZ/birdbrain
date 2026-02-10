@@ -1227,6 +1227,21 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               )}
             </div>
             
+            {/* Voice hint - moved here near voice controls */}
+            {!isListening && (
+              <p className="text-xs text-center text-muted-foreground mt-2">
+                {parseMode === 'ai' 
+                  ? '🧠 Say "got three browns and a blue one, put the blue in the incubator"'
+                  : '⚡ Say "three brown, two white for home" to stage eggs'}
+              </p>
+            )}
+            {isAIParsing && (
+              <div className="flex items-center justify-center gap-2 mt-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>AI is thinking...</span>
+              </div>
+            )}
+
             {/* Credit balance indicator when Smart Mode active */}
             {parseMode === 'ai' && !isFoundingMember && !isAlphaFoundingMember && (
               <div className="mt-2 flex items-center justify-end gap-2">
@@ -1544,20 +1559,6 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </Button>
             </div>
             
-            {/* Voice hint */}
-            {!isListening && (
-              <p className="text-xs text-center text-muted-foreground mt-3">
-                {parseMode === 'ai' 
-                  ? '🧠 Say "got three browns and a blue one, put the blue in the incubator"'
-                  : '⚡ Say "three brown, two white for home" to stage eggs'}
-              </p>
-            )}
-            {isAIParsing && (
-              <div className="flex items-center justify-center gap-2 mt-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <span>AI is thinking...</span>
-              </div>
-            )}
           </CardContent>
         </Card>
 
