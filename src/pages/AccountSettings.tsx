@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { useCallback } from 'react';
 import { useNotifications } from '@/hooks/useNotifications';
 import { supabase } from '@/integrations/supabase/client';
 import { AppLayout } from '@/components/AppLayout';
@@ -22,7 +23,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, User, Lock, Trash2, Shield, Bell, Mail } from 'lucide-react';
+import { Loader2, User, Lock, Trash2, Shield, Bell, Mail, BellOff } from 'lucide-react';
 import { z } from 'zod';
 
 const passwordSchema = z.string().min(6, 'Password must be at least 6 characters');
@@ -229,6 +230,8 @@ export default function AccountSettings() {
                 In-App Notifications
               </h4>
               <div className="space-y-3">
+                {/* Daily Duty Recall Toggle */}
+                <DailyRecallToggle userId={user?.id} />
                 <div className="flex items-center justify-between">
                   <div>
                     <Label htmlFor="duty-reminders">General Reminders</Label>
@@ -441,5 +444,36 @@ export default function AccountSettings() {
         </Card>
       </div>
     </AppLayout>
+  );
+}
+
+function DailyRecallToggle({ userId }: { userId?: string }) {
+  const [enabled, setEnabled] = useState(() => {
+    if (!userId) return true;
+    const val = localStorage.getItem(`birdbrain_duty_recall_enabled_${userId}`);
+    return val === null ? true : val === 'true';
+  });
+
+  const toggle = useCallback((checked: boolean) => {
+    if (!userId) return;
+    localStorage.setItem(`birdbrain_duty_recall_enabled_${userId}`, String(checked));
+    setEnabled(checked);
+  }, [userId]);
+
+  return (
+    <div className="flex items-center justify-between p-3 rounded-lg border-2 border-dashed border-primary/30 bg-primary/5">
+      <div>
+        <Label htmlFor="recall-setting" className="text-sm font-medium flex items-center gap-2">
+          <BellOff className="h-4 w-4" />
+          Daily Duty Recall
+        </Label>
+        <p className="text-xs text-muted-foreground">Show a checklist of today's duties when you open the app</p>
+      </div>
+      <Switch
+        id="recall-setting"
+        checked={enabled}
+        onCheckedChange={toggle}
+      />
+    </div>
   );
 }

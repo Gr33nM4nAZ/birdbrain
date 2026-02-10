@@ -11,6 +11,7 @@ import { Bird, Building2, Users, Layers, Plus, ArrowRight, Check, Egg, FlameKind
 import { AppLayout } from '@/components/AppLayout';
 import { FeedWaterStatusWidget } from '@/components/dashboard/FeedWaterStatusWidget';
 import { TeamDutyOverview } from '@/components/dashboard/TeamDutyOverview';
+import { DailyDutyRecall } from '@/components/dashboard/DailyDutyRecall';
 import { differenceInDays } from 'date-fns';
 
 interface DashboardStats {
@@ -253,6 +254,7 @@ export default function Dashboard() {
 
   return (
     <AppLayout>
+      <DailyDutyRecall />
       <div className="space-y-6 animate-fade-in">
         <div>
           <h1 className="text-3xl font-heading font-bold text-foreground">
