@@ -151,10 +151,6 @@ export function DutyCard({
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Badge variant="outline" className="text-farm-gold border-farm-gold/30 bg-farm-gold/10">
-            <Trophy className="h-3 w-3 mr-1" />
-            {points}
-          </Badge>
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
         </div>
       </Link>
@@ -224,10 +220,6 @@ export function DutyCard({
           </div>
           
           <div className="flex flex-col items-end gap-2 shrink-0">
-            <div className="flex items-center gap-1 text-farm-gold">
-              <Trophy className="h-4 w-4" />
-              <span className="font-bold">{points}</span>
-            </div>
             
             {showActions && duty.status !== 'completed' && (
               <div className="flex gap-2">

@@ -183,7 +183,7 @@ export default function DutyDetail() {
     setTimeout(() => {
       toast({
         title: 'Duty completed!',
-        description: `You earned ${duty.farm_duty.point_value || 1} points.`,
+        description: 'Duty completed successfully!',
       });
       navigate('/duties');
     }, 1500);
@@ -271,12 +271,6 @@ export default function DutyDetail() {
   return (
     <AppLayout>
       <div className="space-y-6 animate-fade-in max-w-2xl mx-auto">
-        {/* Points animation overlay */}
-        <PointsEarned 
-          points={points} 
-          showAnimation={showPointsAnimation}
-          onAnimationComplete={() => setShowPointsAnimation(false)}
-        />
 
         {/* Back button */}
         <Button variant="ghost" asChild className="mb-2">
@@ -297,10 +291,6 @@ export default function DutyDetail() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="bg-farm-gold text-white">
-                  <Trophy className="h-3 w-3 mr-1" />
-                  {points} pts
-                </Badge>
                 {duty.status === 'completed' && (
                   <Badge className="bg-farm-green">
                     <CheckCircle2 className="h-3 w-3 mr-1" />
@@ -395,7 +385,7 @@ export default function DutyDetail() {
             disabled={!allStepsComplete}
           >
             <CheckCircle2 className="h-5 w-5 mr-2" />
-            Complete Duty (+{points} pts)
+            Complete Duty
           </Button>
         )}
       </div>

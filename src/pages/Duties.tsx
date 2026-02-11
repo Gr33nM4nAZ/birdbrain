@@ -14,7 +14,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StreakBadge } from '@/components/duties/StreakBadge';
-import { PointsDisplay } from '@/components/duties/PointsEarned';
 import { DutyCard, DutyInstance } from '@/components/duties/DutyCard';
 import { DutyFilters, DutyStatusFilter, DutyDateFilter } from '@/components/duties/DutyFilters';
 import { useToast } from '@/hooks/use-toast';
@@ -217,7 +216,7 @@ export default function Duties() {
                 )}
               </div>
 
-              <PointsDisplay totalPoints={userStats.totalDutyPoints} />
+              
             </div>
           </CardContent>
         </Card>
