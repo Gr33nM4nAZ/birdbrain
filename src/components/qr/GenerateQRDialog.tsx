@@ -267,7 +267,7 @@ export function GenerateQRDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center gap-6 py-4">
+        <div className="flex flex-col items-center gap-4 py-4 max-h-[70vh] overflow-y-auto px-1">
           {generating || loading ? (
             <div className="flex items-center gap-2 py-12">
               <Loader2 className="h-6 w-6 animate-spin" />
@@ -275,15 +275,16 @@ export function GenerateQRDialog({
             </div>
           ) : qrCode ? (
             <>
-              <div className="bg-white p-6 rounded-lg shadow-sm border">
+              <div className="bg-white p-4 rounded-lg shadow-sm border w-fit mx-auto">
                 <QRCodeSVG
                   id="qr-dialog-svg"
                   value={qrUrl}
-                  size={256}
+                  size={180}
                   level="M"
                   includeMargin={false}
                   bgColor="#FFFFFF"
                   fgColor="#000000"
+                  className="w-full h-auto max-w-[180px]"
                 />
               </div>
               
