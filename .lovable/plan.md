@@ -1,37 +1,66 @@
 
 
-# Hide Remaining Points in Egg Collection Mode
+# Fix: Egg Count Mismatch in Cartons
 
 ## The Problem
 
-Points are still showing in two places within the Egg Collection screen (`EggCollectionMode.tsx`):
+The visual carton grid only renders slots 1 through capacity (e.g., 1-12), but eggs are being assigned slot numbers beyond the capacity (13, 14, 16, etc.). These "phantom" eggs are counted in the fill level but are invisible in the grid.
 
-1. **Header badge**: The gold "2 pts" badge next to the Egg Collection title
-2. **"2 pts" text at top of page**: Same badge rendered prominently
-3. **Points animation overlay**: The `<PointsEarned>` bounce animation on completion
-4. **Completion toast**: Says "earned X points!" in the success message
+**Your carton right now:** CRT-001 has eggs at slots 8, 10, 12, 14, and 16. The grid shows slots 1-12, so slots 14 and 16 are invisible -- hence "5/12" count but only 3 eggs visible.
 
-The trophy icons on the duty card list (first screenshot) should already be gone from the last edit -- that may just need a page refresh.
+## Root Cause
 
-## Changes
+In `EggCollectionMode.tsx`, the slot assignment logic finds the highest existing slot number and increments from there, rather than finding the next empty slot within the carton's capacity:
 
-**File: `src/components/duties/EggCollectionMode.tsx`**
+```text
+highestSlot = max(existing slots)  // e.g. 12
+nextSlot = highestSlot + 1         // 13 -- out of range!
+```
 
-| What | Action |
+This means if slot 12 is occupied but slot 1 is empty, new eggs get assigned to slot 13+ instead of filling the gaps.
+
+## Fix (Two Parts)
+
+### Part 1: Fix the slot assignment logic in EggCollectionMode
+
+**File:** `src/components/duties/EggCollectionMode.tsx` (lines ~839-847)
+
+Replace the "highest slot + 1" approach with the same "find next empty slot within capacity" logic already used correctly in `CartonCollectionDialog.tsx`:
+
+```text
+Before: Get max slot number, add 1 (can exceed capacity)
+After:  Query all used slots, find first gap from 1 to capacity
+```
+
+Specifically:
+- Query all used `carton_slot_number` values for the carton (not just the highest)
+- Build a Set of used slots
+- For each staged egg, iterate from 1 to capacity to find the first unused slot
+- If no empty slot exists, the carton is full -- reject the insert
+
+### Part 2: Clean up existing bad data
+
+Run a one-time data fix for carton `5ad8bd4f` (the user's free account carton) to reassign the out-of-range slot numbers to empty slots:
+
+- Egg at slot 14 -> move to slot 1 (or next available)
+- Egg at slot 16 -> move to slot 2 (or next available)
+
+This will be done via a database migration that finds eggs with `carton_slot_number > capacity` and reassigns them.
+
+### Part 3: Add a database-level safety net
+
+Add a trigger on the `eggs` table that prevents inserting/updating a `carton_slot_number` greater than the carton's `capacity_eggs`. This catches any future edge case regardless of which UI path is used.
+
+## Files to Modify
+
+| File | Change |
 |------|--------|
-| `<PointsEarned>` overlay (lines 1082-1087) | Remove the animated points popup |
-| Gold badge with Trophy + "X pts" (lines 1118-1121) | Remove the badge entirely |
-| Toast message (line 1049) | Change from "earned X points" to just "You collected X eggs" |
-| `showPointsAnimation` state + `points` variable | Keep in code (harmless), or remove display references only |
-
-## What Stays
-
-- `point_value` still tracked in the database
-- `bonusPoints` / `totalPoints` calculation still runs (writes to DB)
-- Confetti celebration on completion stays
-- Streaks stay visible
+| `src/components/duties/EggCollectionMode.tsx` | Replace "highest + 1" slot logic with gap-finding loop |
+| Database migration | Fix existing out-of-range slots and add validation trigger |
 
 ## Result
 
-The Egg Collection screen will show the title, egg count, and voice controls -- but no trophy icons or point values anywhere.
+- All egg collection paths (EggCollectionMode, CartonCollectionDialog, EggCollectionDialog) will assign slots within capacity
+- The visual grid will always match the count
+- The database trigger prevents this from ever happening again
 
