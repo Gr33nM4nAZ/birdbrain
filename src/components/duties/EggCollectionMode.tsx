@@ -1046,7 +1046,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     setTimeout(() => {
       toast({
         title: `Egg Collection Complete!`,
-        description: `You collected ${sessionEggs.length} eggs and earned ${totalPoints} points!`,
+        description: `You collected ${sessionEggs.length} eggs!`,
       });
       navigate('/duties');
     }, 1500);
@@ -1079,12 +1079,6 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   return (
     <AppLayout>
       <div className="min-h-screen-safe space-y-4 animate-fade-in max-w-2xl mx-auto pb-32">
-        {/* Points animation overlay */}
-        <PointsEarned 
-          points={points + Math.min(Math.floor(sessionEggs.length / 5), 5)} 
-          showAnimation={showPointsAnimation}
-          onAnimationComplete={() => setShowPointsAnimation(false)}
-        />
 
         {/* Back button */}
         <Button variant="ghost" asChild className="mb-2">
@@ -1115,10 +1109,6 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   Tap a color to stage • {todayTotal} eggs today
                 </p>
               </div>
-              <Badge className="bg-farm-gold text-white text-lg px-3 py-1">
-                <Trophy className="h-4 w-4 mr-1" />
-                {points} pts
-              </Badge>
             </div>
 
             {/* Session stats + Voice Controls (Mode Toggle + Mic) */}
