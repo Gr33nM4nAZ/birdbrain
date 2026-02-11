@@ -375,10 +375,6 @@ export default function DutyTemplates() {
                       <h4 className="font-medium text-sm">
                         {duty.custom_name || duty.global_duty_template?.template_name}
                       </h4>
-                      <Badge variant="outline" className="text-farm-gold border-farm-gold/30">
-                        <Trophy className="h-3 w-3 mr-1" />
-                        {duty.point_value || 1}
-                      </Badge>
                     </div>
                     {duty.is_recurring && (
                       <Badge variant="secondary" className="text-xs">
@@ -441,10 +437,6 @@ export default function DutyTemplates() {
                                 ~{template.estimated_duration_minutes}m
                               </span>
                             )}
-                            <span className="flex items-center gap-1 text-farm-gold">
-                              <Trophy className="h-3 w-3" />
-                              {template.default_point_value || 1} pts
-                            </span>
                           </div>
                           <Dialog open={scheduleDialogOpen && selectedTemplate?.id === template.id} onOpenChange={(open) => {
                             setScheduleDialogOpen(open);
