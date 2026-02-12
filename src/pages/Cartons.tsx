@@ -15,9 +15,10 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package } from 'lucide-react';
+import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package, ArrowRightLeft } from 'lucide-react';
 import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
 import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
+import { MoveEggsDialog } from '@/components/MoveEggsDialog';
 
 // Generate the next carton number from database to avoid duplicates
 const generateNextCartonNumber = async (farmId: string): Promise<string> => {
@@ -55,6 +56,39 @@ export default function Cartons() {
   // Egg collection dialog state
   const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [selectedCartonForCollection, setSelectedCartonForCollection] = useState<any>(null);
+
+  // Egg selection & move state
+  const [selectedEggs, setSelectedEggs] = useState<Record<string, Set<string>>>({});
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  const [moveSourceCartonId, setMoveSourceCartonId] = useState<string>('');
+
+  const toggleEggSelection = (cartonId: string, eggId: string) => {
+    setSelectedEggs(prev => {
+      const set = new Set(prev[cartonId] || []);
+      if (set.has(eggId)) set.delete(eggId); else set.add(eggId);
+      const next = { ...prev, [cartonId]: set };
+      if (set.size === 0) delete next[cartonId];
+      return next;
+    });
+  };
+
+  const getSelectedEggsForCarton = (cartonId: string) => {
+    const ids = selectedEggs[cartonId];
+    if (!ids || ids.size === 0) return [];
+    const cartonEggs = getCartonEggs(cartonId);
+    return cartonEggs.filter(e => ids.has(e.id));
+  };
+
+  const handleOpenMoveDialog = (cartonId: string) => {
+    setMoveSourceCartonId(cartonId);
+    setMoveDialogOpen(true);
+  };
+
+  const handleMoveSuccess = () => {
+    setSelectedEggs({});
+    fetchCartons();
+    refetchEggs();
+  };
 
   const fetchCartons = async () => {
     if (!currentFarm) return;
@@ -261,11 +295,15 @@ export default function Cartons() {
                         {Array.from({ length: c.capacity_eggs }).map((_, i) => {
                           const slotNumber = i + 1;
                           const egg = cartonEggs.find(e => e.carton_slot_number === slotNumber);
+                          const isSelected = egg && (selectedEggs[c.id]?.has(egg.id) || false);
                           return (
                             <Tooltip key={i}>
                               <TooltipTrigger asChild>
                                 <div 
-                                  className="aspect-square flex items-center justify-center rounded bg-background/50"
+                                  className={`aspect-square flex items-center justify-center rounded bg-background/50 cursor-pointer transition-all ${
+                                    isSelected ? 'ring-2 ring-primary scale-110' : ''
+                                  }`}
+                                  onClick={() => egg && toggleEggSelection(c.id, egg.id)}
                                 >
                                   {egg ? (
                                     <EggIcon 
@@ -283,6 +321,7 @@ export default function Cartons() {
                                 <TooltipContent side="top" className="text-xs">
                                   <p>{egg.shell_color}</p>
                                   <p className="text-muted-foreground">{getEggAgeLabel(egg.laid_date)} old</p>
+                                  <p className="text-muted-foreground">{isSelected ? 'Tap to deselect' : 'Tap to select'}</p>
                                 </TooltipContent>
                               )}
                             </Tooltip>
@@ -329,6 +368,19 @@ export default function Cartons() {
                       {fillPercent >= 100 ? 'Carton Full' : 'Collect Eggs'}
                     </Button>
 
+                    {/* Move selected eggs button */}
+                    {selectedEggs[c.id] && selectedEggs[c.id].size > 0 && (
+                      <Button 
+                        variant="secondary" 
+                        size="sm" 
+                        className="w-full"
+                        onClick={() => handleOpenMoveDialog(c.id)}
+                      >
+                        <ArrowRightLeft className="h-4 w-4 mr-2" />
+                        Move {selectedEggs[c.id].size} Egg{selectedEggs[c.id].size > 1 ? 's' : ''}
+                      </Button>
+                    )}
+
                     {/* Destination control */}
                     <div className="flex items-center justify-between pt-2 border-t">
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -370,6 +422,17 @@ export default function Cartons() {
         carton={selectedCartonForCollection}
         farmId={currentFarm?.id || ''}
         onSuccess={handleCollectionSuccess}
+      />
+
+      {/* Move Eggs Dialog */}
+      <MoveEggsDialog
+        open={moveDialogOpen}
+        onOpenChange={setMoveDialogOpen}
+        selectedEggs={getSelectedEggsForCarton(moveSourceCartonId)}
+        sourceCartonId={moveSourceCartonId}
+        cartons={cartons}
+        getCartonEggs={getCartonEggs}
+        onSuccess={handleMoveSuccess}
       />
     </AppLayout>
   );
