@@ -1,66 +1,51 @@
 
 
-# Fix: Egg Count Mismatch in Cartons
+# Add Egg Selection and Move-to-Carton Feature
 
-## The Problem
+## What You'll Get
 
-The visual carton grid only renders slots 1 through capacity (e.g., 1-12), but eggs are being assigned slot numbers beyond the capacity (13, 14, 16, etc.). These "phantom" eggs are counted in the fill level but are invisible in the grid.
+Tapping individual eggs in the carton grid will select them (highlighted border). A "Move Selected" button appears, opening a dialog where you pick the destination carton. The eggs are reassigned to available slots in the new carton using the gap-finding algorithm already in place.
 
-**Your carton right now:** CRT-001 has eggs at slots 8, 10, 12, 14, and 16. The grid shows slots 1-12, so slots 14 and 16 are invisible -- hence "5/12" count but only 3 eggs visible.
+## How It Works
 
-## Root Cause
+1. **Tap to select** -- Each egg slot becomes tappable. Tapping an egg toggles it as "selected" (shown with a ring/highlight). Tapping again deselects it.
+2. **Selection toolbar** -- When 1+ eggs are selected, a sticky action bar appears at the bottom of the carton card with the count and a "Move to..." button.
+3. **Move dialog** -- A new `MoveEggsDialog` opens showing all other cartons on the farm with their fill level. Only cartons with enough free slots are selectable.
+4. **On confirm** -- The selected eggs are updated in the database: `carton_id` changes to the target, `carton_slot_number` is reassigned via gap-finding (first available slot 1 to capacity), and `is_for_incubation` is updated to match the destination carton's purpose.
 
-In `EggCollectionMode.tsx`, the slot assignment logic finds the highest existing slot number and increments from there, rather than finding the next empty slot within the carton's capacity:
+## Technical Details
 
-```text
-highestSlot = max(existing slots)  // e.g. 12
-nextSlot = highestSlot + 1         // 13 -- out of range!
-```
+### New Component: `src/components/MoveEggsDialog.tsx`
 
-This means if slot 12 is occupied but slot 1 is empty, new eggs get assigned to slot 13+ instead of filling the gaps.
+A dialog that receives:
+- `selectedEggs: Egg[]` -- the eggs to move
+- `sourceCartonId: string` -- where they're coming from
+- `cartons: Carton[]` -- all farm cartons (to show as targets)
+- `getCartonEggs(id)` -- to calculate available space
+- `onSuccess()` -- callback to refetch data
 
-## Fix (Two Parts)
+Logic on confirm:
+1. Query used slots in target carton
+2. Find available slots via gap-finding (1 to capacity)
+3. For each selected egg, update `carton_id`, `carton_slot_number`, and `is_for_incubation` to match target carton's purpose
+4. Toast success, call `onSuccess()`
 
-### Part 1: Fix the slot assignment logic in EggCollectionMode
+### Modified: `src/pages/Cartons.tsx`
 
-**File:** `src/components/duties/EggCollectionMode.tsx` (lines ~839-847)
+- Add `selectedEggs` state: `Record<string, Set<string>>` (cartonId -> set of egg IDs)
+- Make each egg slot clickable with an `onClick` that toggles selection
+- Show a visual ring (`ring-2 ring-primary`) on selected eggs
+- Show a "Move X eggs" button when selections exist
+- Wire up `MoveEggsDialog`
 
-Replace the "highest slot + 1" approach with the same "find next empty slot within capacity" logic already used correctly in `CartonCollectionDialog.tsx`:
+### Database
 
-```text
-Before: Get max slot number, add 1 (can exceed capacity)
-After:  Query all used slots, find first gap from 1 to capacity
-```
+No schema changes needed. The existing `validate_egg_slot_number` trigger already prevents out-of-range assignments. The update just changes `carton_id` and `carton_slot_number` on existing egg rows.
 
-Specifically:
-- Query all used `carton_slot_number` values for the carton (not just the highest)
-- Build a Set of used slots
-- For each staged egg, iterate from 1 to capacity to find the first unused slot
-- If no empty slot exists, the carton is full -- reject the insert
-
-### Part 2: Clean up existing bad data
-
-Run a one-time data fix for carton `5ad8bd4f` (the user's free account carton) to reassign the out-of-range slot numbers to empty slots:
-
-- Egg at slot 14 -> move to slot 1 (or next available)
-- Egg at slot 16 -> move to slot 2 (or next available)
-
-This will be done via a database migration that finds eggs with `carton_slot_number > capacity` and reassigns them.
-
-### Part 3: Add a database-level safety net
-
-Add a trigger on the `eggs` table that prevents inserting/updating a `carton_slot_number` greater than the carton's `capacity_eggs`. This catches any future edge case regardless of which UI path is used.
-
-## Files to Modify
+### Files to Create/Modify
 
 | File | Change |
 |------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Replace "highest + 1" slot logic with gap-finding loop |
-| Database migration | Fix existing out-of-range slots and add validation trigger |
-
-## Result
-
-- All egg collection paths (EggCollectionMode, CartonCollectionDialog, EggCollectionDialog) will assign slots within capacity
-- The visual grid will always match the count
-- The database trigger prevents this from ever happening again
+| `src/components/MoveEggsDialog.tsx` | New -- target carton picker + move logic |
+| `src/pages/Cartons.tsx` | Add egg selection state, clickable egg slots, move button, dialog wiring |
 
