@@ -835,16 +835,27 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     setIsSaving(true);
     const today = new Date().toISOString().split('T')[0];
     
-    // Query database for the highest slot number to avoid duplicates
+    // Query ALL used slot numbers for this carton to find gaps
     const { data: slotData } = await supabase
       .from('eggs')
       .select('carton_slot_number')
       .eq('carton_id', activeCarton.id)
-      .order('carton_slot_number', { ascending: false })
-      .limit(1);
+      .not('carton_slot_number', 'is', null);
     
-    const highestSlot = slotData?.[0]?.carton_slot_number || 0;
-    let currentSlot = highestSlot + 1;
+    const usedSlots = new Set((slotData || []).map(s => s.carton_slot_number));
+    const capacity = activeCarton.capacity_eggs || 12;
+    
+    // Find available slots within capacity (gap-finding)
+    const availableSlots: number[] = [];
+    for (let i = 1; i <= capacity; i++) {
+      if (!usedSlots.has(i)) availableSlots.push(i);
+    }
+    
+    if (availableSlots.length < stagedEggs.length) {
+      toast({ title: 'Carton is full', description: `Only ${availableSlots.length} slots available`, variant: 'destructive' });
+      setIsSaving(false);
+      return;
+    }
 
     // Get destination from active carton (single source of truth)
     const cartonDestination = activeCarton.destination || 'sale';
@@ -863,7 +874,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       is_for_incubation: cartonDestination === 'incubation',
       guessed_farm_breed_id: staged.guessed_farm_breed_id,
       guessed_bird_id: staged.guessed_bird_id,
-      carton_slot_number: currentSlot + idx,
+      carton_slot_number: availableSlots[idx],
       collection_log_id: null, // Will be set when syncing online
     }));
 
@@ -944,9 +955,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         description: `Added to ${activeCarton.carton_number}`,
       });
 
-      // Check if carton is full (highestSlot was the count before insert)
-      const newCartonCount = highestSlot + newEggs.length;
-      if (newCartonCount >= activeCarton.capacity_eggs) {
+      // Check if carton is full after this insert
+      const newCartonCount = usedSlots.size + newEggs.length;
+      if (newCartonCount >= (activeCarton.capacity_eggs || 12)) {
         await supabase
           .from('cartons')
           .update({ status: 'full' })
