@@ -77,6 +77,7 @@ interface Carton {
   capacity_eggs: number;
   destination: 'sale' | 'incubation' | 'farm_consumption';
   is_for_incubation?: boolean;
+  status: string;
 }
 
 interface CollectedEgg {
@@ -694,7 +695,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         .from('cartons')
         .select('*')
         .eq('farm_id', currentFarm.id)
-        .eq('status', 'open')
+        .in('status', ['open', 'full'])
         .order('carton_number'),
       supabase
         .from('eggs')
@@ -719,9 +720,10 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     setEggs(eggsRes.data || []);
     setLayerBirds((birdsRes.data as any) || []);
 
-    // Auto-select first open carton
+    // Auto-select first open carton (skip full ones)
     if (cartonsData.length > 0 && !activeCarton) {
-      setActiveCarton(cartonsData[0]);
+      const firstOpen = cartonsData.find(c => c.status === 'open');
+      if (firstOpen) setActiveCarton(firstOpen);
     }
   }, [currentFarm, activeCarton]);
 
@@ -1519,20 +1521,25 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             {/* Carton selector with purpose icons */}
             {cartons.length > 1 && (
               <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
-                {cartons.map(carton => (
-                  <Button
-                    key={carton.id}
-                    variant={activeCarton?.id === carton.id ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setActiveCarton(carton)}
-                    className="whitespace-nowrap"
-                  >
-                    {carton.carton_number}
-                    {carton.destination === 'sale' && <ShoppingCart className="h-3 w-3 ml-1 text-green-600" />}
-                    {carton.destination === 'incubation' && <FlameKindling className="h-3 w-3 ml-1 text-amber-500" />}
-                    {carton.destination === 'farm_consumption' && <Home className="h-3 w-3 ml-1 text-blue-500" />}
-                  </Button>
-                ))}
+                {cartons.map(carton => {
+                  const isFull = carton.status === 'full' || carton.status === 'closed';
+                  return (
+                    <Button
+                      key={carton.id}
+                      variant={activeCarton?.id === carton.id ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => !isFull && setActiveCarton(carton)}
+                      disabled={isFull}
+                      className={cn("whitespace-nowrap", isFull && "opacity-50")}
+                    >
+                      {carton.carton_number}
+                      {isFull && <span className="ml-1 text-xs">(Full)</span>}
+                      {carton.destination === 'sale' && <ShoppingCart className="h-3 w-3 ml-1 text-green-600" />}
+                      {carton.destination === 'incubation' && <FlameKindling className="h-3 w-3 ml-1 text-amber-500" />}
+                      {carton.destination === 'farm_consumption' && <Home className="h-3 w-3 ml-1 text-blue-500" />}
+                    </Button>
+                  );
+                })}
               </div>
             )}
           </CardContent>
