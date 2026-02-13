@@ -1,13 +1,11 @@
 import { useState, useCallback } from 'react';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-import { useCartonEggs } from '@/hooks/useCartonEggs';
+import { useEggCollection } from '@/hooks/useEggCollection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useToast } from '@/hooks/use-toast';
 import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
@@ -47,8 +45,8 @@ export function CartonCollectionDialog({
   const { user } = useAuth();
   const { toast } = useToast();
   
-  // Single source of truth for all egg data
-  const { getCartonEggs, refetch: refetchEggs } = useCartonEggs(farmId);
+  // Shared hooks - single source of truth
+  const { saveEggImmediate, removeEgg, getCartonEggs, refetchEggs } = useEggCollection(farmId);
   
   // State for bulk collection
   const [sessionEggs, setSessionEggs] = useState<any[]>([]);
@@ -60,10 +58,9 @@ export function CartonCollectionDialog({
   const [lastEgg, setLastEgg] = useState<any>(null);
   const [animatingSlot, setAnimatingSlot] = useState<number | null>(null);
   
-  // Advanced options
+  // Advanced options - destination comes from carton (no manual incubation toggle)
   const [eggSize, setEggSize] = useState('Large');
   const [weightG, setWeightG] = useState('');
-  const [markForIncubation, setMarkForIncubation] = useState(false);
 
   // Get eggs for the carton from shared hook
   const cartonEggs = carton ? getCartonEggs(carton.id) : [];
@@ -81,7 +78,6 @@ export function CartonCollectionDialog({
       setShowAllColors(false);
       setEggSize('Large');
       setWeightG('');
-      setMarkForIncubation(false);
       setLastEgg(null);
       refetchEggs();
     } else if (sessionEggs.length > 0) {
@@ -89,16 +85,6 @@ export function CartonCollectionDialog({
     }
     onOpenChange(isOpen);
   };
-
-  // Find next empty slot
-  const findNextEmptySlot = useCallback((): number | null => {
-    if (!carton) return null;
-    const usedSlots = new Set(cartonEggs.map(e => e.carton_slot_number).filter(Boolean));
-    for (let i = 1; i <= capacity; i++) {
-      if (!usedSlots.has(i)) return i;
-    }
-    return null;
-  }, [carton, cartonEggs, capacity]);
 
   // Trigger confetti for full carton
   const triggerConfetti = () => {
@@ -110,7 +96,7 @@ export function CartonCollectionDialog({
     });
   };
 
-  // Collect egg to specific slot
+  // Collect egg to specific slot - uses shared hook
   const collectEggToSlot = async (color: string, slotNumber?: number) => {
     if (!carton || !user || !farmId) {
       toast({ variant: 'destructive', title: 'Error', description: 'Missing required data' });
@@ -119,102 +105,57 @@ export function CartonCollectionDialog({
 
     setIsLoading(true);
     
-    // Query database for actual used slots to avoid race conditions
-    const { data: existingSlots } = await supabase
-      .from('eggs')
-      .select('carton_slot_number')
-      .eq('carton_id', carton.id)
-      .eq('status', 'in_carton');
+    const cartonDestination = (carton.destination || 'sale') as 'sale' | 'incubation' | 'farm_consumption';
     
-    const usedSlots = new Set((existingSlots || []).map(e => e.carton_slot_number).filter(Boolean));
-    
-    // Find next available slot from database state
-    const findAvailableSlot = (): number | null => {
-      for (let i = 1; i <= capacity; i++) {
-        if (!usedSlots.has(i)) return i;
-      }
-      return null;
-    };
-    
-    const targetSlot = slotNumber ?? selectedSlot ?? findAvailableSlot();
-    if (!targetSlot) {
-      setIsLoading(false);
-      toast({ variant: 'destructive', title: 'Carton full', description: 'No empty slots available' });
-      return;
-    }
+    const result = await saveEggImmediate({
+      farmId,
+      userId: user.id,
+      cartonId: carton.id,
+      cartonCapacity: capacity,
+      cartonDestination,
+      shellColor: color,
+      eggSize,
+      weightG: weightG ? parseFloat(weightG) : null,
+      slotNumber: slotNumber ?? selectedSlot ?? undefined,
+    });
 
-    // Check if slot is already taken (from fresh database query)
-    if (usedSlots.has(targetSlot)) {
-      setIsLoading(false);
-      toast({ variant: 'destructive', title: 'Slot occupied', description: `Slot ${targetSlot} already has an egg` });
-      return;
-    }
-    
-    try {
-      // Insert egg with slot number
-      const { data, error } = await supabase.from('eggs').insert({
-        farm_id: farmId,
-        carton_id: carton.id,
-        shell_color: color,
-        egg_size: eggSize,
-        carton_slot_number: targetSlot,
-        laid_date: new Date().toISOString().split('T')[0],
-        status: 'in_carton',
-        is_for_incubation: markForIncubation,
-        weight_g: weightG ? parseFloat(weightG) : null,
-      }).select().single();
-
-      if (error) throw error;
-
+    if (result.success) {
       // Animate the slot
-      setAnimatingSlot(targetSlot);
-      setTimeout(() => setAnimatingSlot(null), 300);
+      const savedSlot = result.egg?.carton_slot_number;
+      if (savedSlot) {
+        setAnimatingSlot(savedSlot);
+        setTimeout(() => setAnimatingSlot(null), 300);
+      }
 
-      // Update session eggs
-      setSessionEggs(prev => [...prev, data]);
-      setLastEgg(data);
+      setSessionEggs(prev => [...prev, result.egg]);
+      setLastEgg(result.egg);
       setSelectedSlot(null);
-      
-      // Refresh shared egg data
-      await refetchEggs();
-      
-      // Check if carton is now full
-      const newCount = cartonEggs.length + 1;
-      if (newCount >= capacity) {
+
+      if (result.cartonFull) {
         triggerConfetti();
         toast({ title: '🎉 Carton full!', description: 'Great job filling this carton!' });
       }
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } finally {
-      setIsLoading(false);
     }
+
+    setIsLoading(false);
   };
 
-  // Remove egg from carton
-  const removeEgg = async (eggId: string, slotNumber: number) => {
+  // Remove egg from carton - uses shared hook
+  const handleRemoveEgg = async (eggId: string, slotNumber: number) => {
     setIsLoading(true);
-    try {
-      const { error } = await supabase.from('eggs').delete().eq('id', eggId);
-      if (error) throw error;
-
+    const success = await removeEgg(eggId);
+    if (success) {
       setSessionEggs(prev => prev.filter(e => e.id !== eggId));
       if (lastEgg?.id === eggId) setLastEgg(null);
-      
-      await refetchEggs();
-      
       toast({ title: `Egg removed from slot ${slotNumber}` });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   };
 
   // Undo last egg
   const undoLastEgg = async () => {
     if (!lastEgg) return;
-    await removeEgg(lastEgg.id, lastEgg.carton_slot_number);
+    await handleRemoveEgg(lastEgg.id, lastEgg.carton_slot_number);
     setLastEgg(null);
   };
 
@@ -231,7 +172,7 @@ export function CartonCollectionDialog({
   // Handle slot click
   const handleSlotClick = (egg: any, slotNumber: number) => {
     if (egg) {
-      removeEgg(egg.id, slotNumber);
+      handleRemoveEgg(egg.id, slotNumber);
     } else if (selectedColor) {
       collectEggToSlot(selectedColor, slotNumber);
     } else {
@@ -402,7 +343,7 @@ export function CartonCollectionDialog({
             </div>
           </div>
 
-          {/* Advanced options */}
+          {/* Advanced options - NO manual incubation toggle (destination comes from carton) */}
           <Collapsible open={showAdvanced} onOpenChange={setShowAdvanced}>
             <CollapsibleTrigger className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
               {showAdvanced ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -433,10 +374,6 @@ export function CartonCollectionDialog({
                     className="h-8 text-xs"
                   />
                 </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <Label className="text-xs">Mark for Incubation</Label>
-                <Switch checked={markForIncubation} onCheckedChange={setMarkForIncubation} />
               </div>
             </CollapsibleContent>
           </Collapsible>
