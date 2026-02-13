@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.parse-egg-command]
 verify_jwt = false
+
+[functions.elevenlabs-tts]
+verify_jwt = false

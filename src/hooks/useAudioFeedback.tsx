@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 
-export type FeedbackType = 'mic_on' | 'mic_off' | 'save_success' | 'error' | 'egg_staged';
+export type FeedbackType = 'mic_on' | 'mic_off' | 'save_success' | 'error' | 'egg_staged' | 'readback';
 
 /**
  * Hook for playing audio feedback tones using Web Audio API
@@ -81,6 +81,11 @@ export function useAudioFeedback() {
       case 'error':
         // Low buzz tone (A3) - indicates problem
         playTone([220, 196], [0.15, 0.2], 0.25, 'square');
+        break;
+
+      case 'readback':
+        // Short ascending chime (C5 → G5) - "I'm about to speak"
+        playTone([523, 784], [0.08, 0.12], 0.2);
         break;
         
       default:

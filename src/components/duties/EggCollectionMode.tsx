@@ -11,6 +11,7 @@ import { useAIParser, AIEggCommand } from '@/hooks/useAIParser';
 import { useUserCredits } from '@/hooks/useUserCredits';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useAudioFeedback } from '@/hooks/useAudioFeedback';
+import { useVoiceReadback } from '@/hooks/useVoiceReadback';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useNestingBoxPhonetics, findBoxByPhonetic } from '@/hooks/useNestingBoxPhonetics';
 import { AppLayout } from '@/components/AppLayout';
@@ -150,9 +151,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // STAGED EGGS - local collection before confirmation
   const [stagedEggs, setStagedEggs] = useState<StagedEgg[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState(false);
   
   // REF for staged eggs to avoid stale closure in voice handler
   const stagedEggsRef = useRef<StagedEgg[]>([]);
+  const pendingConfirmationRef = useRef(false);
   
   // Advanced mode state
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -195,6 +198,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Audio feedback for hands-free experience
   const { play: playAudio } = useAudioFeedback();
   
+  // TTS voice readback for confirmation
+  const { speakConfirmation, stopSpeaking, isSpeaking } = useVoiceReadback();
+  
   // Offline sync for collecting eggs without internet
   const { 
     isOnline, 
@@ -219,6 +225,53 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const playAudioRef = useRef(playAudio);
   const startListeningRef = useRef<(() => Promise<void>) | null>(null);
   const stopListeningRef = useRef<(() => void) | null>(null);
+  const speakConfirmationRef = useRef(speakConfirmation);
+  const stopSpeakingRef = useRef(stopSpeaking);
+
+  // Keep TTS refs updated
+  useEffect(() => {
+    speakConfirmationRef.current = speakConfirmation;
+    stopSpeakingRef.current = stopSpeaking;
+  }, [speakConfirmation, stopSpeaking]);
+
+  // Build TTS readback text from staged eggs
+  const buildReadbackText = useCallback((): string => {
+    const eggs = stagedEggsRef.current;
+    if (eggs.length === 0) return '';
+
+    // Group by color
+    const colorCounts: Record<string, number> = {};
+    for (const egg of eggs) {
+      colorCounts[egg.shell_color] = (colorCounts[egg.shell_color] || 0) + 1;
+    }
+
+    const colorParts = Object.entries(colorCounts).map(
+      ([color, count]) => `${count} ${color.toLowerCase()}`
+    );
+    const eggSummary = colorParts.length === 1
+      ? `${colorParts[0]} egg${Object.values(colorCounts)[0] > 1 ? 's' : ''}`
+      : colorParts.slice(0, -1).join(', ') + ' and ' + colorParts[colorParts.length - 1] + ' eggs';
+
+    const boxPart = selectedBox ? ` from nesting box ${selectedBox.name_or_number}` : '';
+    const cartonPart = activeCarton ? ` going into ${activeCarton.carton_number}` : '';
+    const destPart = activeCarton
+      ? ` which is set for ${activeCarton.destination === 'incubation' ? 'incubation' : activeCarton.destination === 'farm_consumption' ? 'farm use' : 'sale'}`
+      : '';
+
+    return `We got ${eggSummary}${boxPart}${cartonPart}${destPart}. Would you like me to save?`;
+  }, [selectedBox, activeCarton]);
+
+  // Trigger TTS readback then wait for confirmation
+  const triggerReadbackConfirmation = useCallback(async () => {
+    const text = buildReadbackText();
+    if (!text) return;
+
+    playAudioRef.current('readback');
+    setPendingConfirmation(true);
+
+    // Speak the confirmation - user can interrupt
+    await speakConfirmationRef.current(text);
+  }, [buildReadbackText]);
 
   // Helper to find and select a nesting box by name/number
   const selectBoxByName = useCallback((boxName: string) => {
@@ -319,6 +372,10 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   useEffect(() => {
     stagedEggsRef.current = stagedEggs;
   }, [stagedEggs]);
+
+  useEffect(() => {
+    pendingConfirmationRef.current = pendingConfirmation;
+  }, [pendingConfirmation]);
 
   // Helper to process local commands - now handles ALL command types
   const processLocalCommands = useCallback((commands: Array<{ action: string; count: number; color?: string | null; destination?: EggDestination; nesting_box?: string; carton?: string }>) => {
@@ -444,18 +501,24 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             playAudioRef.current('mic_on');
           }
           
-          // Handle confirm action - USE REF to get current staged eggs count
+          // Handle confirm action with TTS readback
           if (confirmedSave && stagedEggsRef.current.length > 0) {
-            const eggCount = stagedEggsRef.current.length;
-            toast({ title: '💾 Saving eggs...', description: `Confirming ${eggCount} eggs` });
-            // Use setTimeout to allow any pending state updates
-            setTimeout(() => {
-              confirmAndSaveEggsRef.current?.();
-            }, 100);
+            if (pendingConfirmationRef.current) {
+              // Already pending = user said "yes"/"save" again -> immediate save
+              stopSpeakingRef.current();
+              setPendingConfirmation(false);
+              toast({ title: '💾 Saving eggs...', description: `Confirming ${stagedEggsRef.current.length} eggs` });
+              setTimeout(() => { confirmAndSaveEggsRef.current?.(); }, 100);
+            } else {
+              // First confirm -> trigger TTS readback
+              triggerReadbackConfirmationRef.current?.();
+            }
           }
           
           // Handle cancel action
           if (cancelled) {
+            stopSpeakingRef.current();
+            setPendingConfirmation(false);
             clearStagedEggsRef.current?.();
             playAudioRef.current('error');
             toast({ title: '🗑️ Cleared staged eggs' });
@@ -496,17 +559,24 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             playAudioRef.current('mic_on');
           }
           
-          // Handle confirm action - USE REF to avoid stale closure
+          // Handle confirm action with TTS readback
           if (confirmedSave && stagedEggsRef.current.length > 0) {
-            const eggCount = stagedEggsRef.current.length;
-            toast({ title: '💾 Saving eggs...', description: `Confirming ${eggCount} eggs` });
-            setTimeout(() => {
-              confirmAndSaveEggsRef.current?.();
-            }, 100);
+            if (pendingConfirmationRef.current) {
+              // Already pending = user confirmed after readback -> immediate save
+              stopSpeakingRef.current();
+              setPendingConfirmation(false);
+              toast({ title: '💾 Saving eggs...', description: `Confirming ${stagedEggsRef.current.length} eggs` });
+              setTimeout(() => { confirmAndSaveEggsRef.current?.(); }, 100);
+            } else {
+              // First confirm -> trigger TTS readback
+              triggerReadbackConfirmationRef.current?.();
+            }
           }
           
           // Handle cancel action
           if (cancelled) {
+            stopSpeakingRef.current();
+            setPendingConfirmation(false);
             clearStagedEggsRef.current?.();
             playAudioRef.current('error');
             toast({ title: '🗑️ Cleared staged eggs' });
@@ -559,6 +629,12 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const stageEggRef = useRef<((color: string, voiceDestination?: EggDestination) => void) | null>(null);
   const confirmAndSaveEggsRef = useRef<(() => Promise<void>) | null>(null);
   const clearStagedEggsRef = useRef<(() => void) | null>(null);
+  const triggerReadbackConfirmationRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Keep triggerReadbackConfirmation ref updated
+  useEffect(() => {
+    triggerReadbackConfirmationRef.current = triggerReadbackConfirmation;
+  }, [triggerReadbackConfirmation]);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -946,6 +1022,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       setEggs(prev => [...prev, ...newEggs]);
       setSessionEggs(prev => [...prev, ...newEggs]);
       setStagedEggs([]); // Clear staging area
+      setPendingConfirmation(false);
 
       // Play success audio feedback
       playAudio('save_success');
