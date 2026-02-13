@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package, ArrowRightLeft } from 'lucide-react';
+import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package, ArrowRightLeft, RotateCcw } from 'lucide-react';
 import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
 import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
 import { MoveEggsDialog } from '@/components/MoveEggsDialog';
@@ -152,6 +152,20 @@ export default function Cartons() {
     if (error) {
       toast({ variant: 'destructive', title: 'Error', description: error.message });
     } else {
+      fetchCartons();
+    }
+  };
+
+  const handleReopenCarton = async (cartonId: string) => {
+    const { error } = await supabase
+      .from('cartons')
+      .update({ status: 'open' })
+      .eq('id', cartonId);
+    
+    if (error) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } else {
+      toast({ title: 'Carton reopened' });
       fetchCartons();
     }
   };
@@ -356,17 +370,29 @@ export default function Cartons() {
                       </div>
                     )}
 
-                    {/* Collect Eggs Button */}
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="w-full"
-                      onClick={() => handleOpenCollectionDialog(c)}
-                      disabled={fillPercent >= 100}
-                    >
-                      <PlusCircle className="h-4 w-4 mr-2" />
-                      {fillPercent >= 100 ? 'Carton Full' : 'Collect Eggs'}
-                    </Button>
+                    {/* Collect Eggs / Reopen Button */}
+                    {c.status === 'full' || c.status === 'closed' ? (
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="w-full"
+                        onClick={() => handleReopenCarton(c.id)}
+                      >
+                        <RotateCcw className="h-4 w-4 mr-2" />
+                        Reopen Carton
+                      </Button>
+                    ) : (
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="w-full"
+                        onClick={() => handleOpenCollectionDialog(c)}
+                        disabled={fillPercent >= 100}
+                      >
+                        <PlusCircle className="h-4 w-4 mr-2" />
+                        {fillPercent >= 100 ? 'Carton Full' : 'Collect Eggs'}
+                      </Button>
+                    )}
 
                     {/* Move selected eggs button */}
                     {selectedEggs[c.id] && selectedEggs[c.id].size > 0 && (
