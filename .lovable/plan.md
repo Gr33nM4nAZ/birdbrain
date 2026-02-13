@@ -1,51 +1,146 @@
 
 
-# Add Egg Selection and Move-to-Carton Feature
+# Voice Confirmation Readback + Hatching Voice Mode
 
-## What You'll Get
+## Overview
 
-Tapping individual eggs in the carton grid will select them (highlighted border). A "Move Selected" button appears, opening a dialog where you pick the destination carton. The eggs are reassigned to available slots in the new carton using the gap-finding algorithm already in place.
+Two major additions:
+1. **TTS Readback for Egg Collection** -- After eggs are staged, ElevenLabs speaks a summary aloud and asks the user to confirm. The user can interrupt with "save"/"done" to skip the readback.
+2. **Hatching Duty Voice Mode** -- A new `HatchCheckMode` component (similar to `EggCollectionMode`) for "Incubation: Hatch Check" duties, allowing voice-driven chick count staging into brooders.
 
-## How It Works
+---
 
-1. **Tap to select** -- Each egg slot becomes tappable. Tapping an egg toggles it as "selected" (shown with a ring/highlight). Tapping again deselects it.
-2. **Selection toolbar** -- When 1+ eggs are selected, a sticky action bar appears at the bottom of the carton card with the count and a "Move to..." button.
-3. **Move dialog** -- A new `MoveEggsDialog` opens showing all other cartons on the farm with their fill level. Only cartons with enough free slots are selectable.
-4. **On confirm** -- The selected eggs are updated in the database: `carton_id` changes to the target, `carton_slot_number` is reassigned via gap-finding (first available slot 1 to capacity), and `is_for_incubation` is updated to match the destination carton's purpose.
+## Part 1: TTS Readback Before Save
 
-## Technical Details
+### New Edge Function: `elevenlabs-tts`
 
-### New Component: `src/components/MoveEggsDialog.tsx`
+**File:** `supabase/functions/elevenlabs-tts/index.ts`
 
-A dialog that receives:
-- `selectedEggs: Egg[]` -- the eggs to move
-- `sourceCartonId: string` -- where they're coming from
-- `cartons: Carton[]` -- all farm cartons (to show as targets)
-- `getCartonEggs(id)` -- to calculate available space
-- `onSuccess()` -- callback to refetch data
+A simple edge function that calls the ElevenLabs TTS API and returns audio bytes. Uses the existing `ELEVENLABS_API_KEY` secret.
 
-Logic on confirm:
-1. Query used slots in target carton
-2. Find available slots via gap-finding (1 to capacity)
-3. For each selected egg, update `carton_id`, `carton_slot_number`, and `is_for_incubation` to match target carton's purpose
-4. Toast success, call `onSuccess()`
+- Accepts `{ text, voiceId? }` in the POST body
+- Calls `https://api.elevenlabs.io/v1/text-to-speech/{voiceId}` with `eleven_turbo_v2_5` model (low latency)
+- Returns raw audio/mpeg binary
+- Default voice: "Sarah" (`EXAVITQu4vr4xnSDxMaL`) -- clear, friendly female voice suitable for farm confirmations
 
-### Modified: `src/pages/Cartons.tsx`
+### New Hook: `useVoiceReadback`
 
-- Add `selectedEggs` state: `Record<string, Set<string>>` (cartonId -> set of egg IDs)
-- Make each egg slot clickable with an `onClick` that toggles selection
-- Show a visual ring (`ring-2 ring-primary`) on selected eggs
-- Show a "Move X eggs" button when selections exist
-- Wire up `MoveEggsDialog`
+**File:** `src/hooks/useVoiceReadback.tsx`
 
-### Database
+A hook that:
+- Exposes `speakConfirmation(text: string): Promise<void>` -- fetches TTS audio from the edge function and plays it
+- Exposes `stopSpeaking()` -- stops any current playback immediately (for user interruptions)
+- Exposes `isSpeaking: boolean` state
+- Uses `fetch()` with `.blob()` (not `supabase.functions.invoke`) per best practices for binary audio
+- Manages an `Audio` object ref for playback control
 
-No schema changes needed. The existing `validate_egg_slot_number` trigger already prevents out-of-range assignments. The update just changes `carton_id` and `carton_slot_number` on existing egg rows.
+### Changes to `EggCollectionMode.tsx`
 
-### Files to Create/Modify
+When `confirm` voice command is detected (and staged eggs exist):
+
+1. **Before saving**, build a readback string from the staged egg state:
+   - Count eggs by color: "3 blue eggs, 2 brown eggs"
+   - Include nesting box if set: "from nesting box A2"
+   - Include active carton: "going into CRT-001"
+   - Include carton destination: "which is set for sale" / "which is set for incubation"
+   - Full example: *"We got 3 blue eggs and 2 brown eggs from nesting box A2 going into CRT-001 which is set for sale. Would you like me to save?"*
+
+2. **Speak the readback** via `useVoiceReadback`
+
+3. **Wait for second confirmation** -- set a `pendingConfirmation` state flag. The next `confirm` voice command (or "yes") triggers the actual `confirmAndSaveEggs()`. A `cancel` command clears the pending state and keeps eggs staged.
+
+4. **Interrupt support** -- If the user says "save"/"done" while the TTS is still playing, `stopSpeaking()` is called and save proceeds immediately. This is handled by checking `pendingConfirmation` in the voice handler -- if already pending, any confirm triggers immediate save.
+
+### New Audio Feedback Type
+
+Add `'readback'` to the `FeedbackType` union in `useAudioFeedback.tsx` -- a short ascending tone that plays right before TTS speaks, signaling "I'm about to talk."
+
+### Updated Voice Command Flow
+
+```text
+User: "3 blue eggs box A2 carton 3"
+System: [stages 3 blue eggs, sets box A2, sets carton CRT-003]
+         Toast: "3 blue eggs staged"
+
+User: "done" / "save"
+System: [readback chime plays]
+         TTS: "We got 3 blue eggs from nesting box A2 going into CRT-003 
+               which is set for sale. Would you like me to save?"
+         [pendingConfirmation = true]
+
+User: "yes" / "save" / "done"  (can interrupt TTS)
+System: [stops TTS if still playing]
+         [saves eggs to database]
+         [success chime plays]
+```
+
+---
+
+## Part 2: Hatching Voice Mode (Chick Staging into Brooders)
+
+### New Component: `HatchCheckMode`
+
+**File:** `src/components/duties/HatchCheckMode.tsx`
+
+A specialized duty UI (like `EggCollectionMode` but for hatch checks) that:
+
+- Loads the incubation batch linked to the duty (via `related_asset_type: 'incubator'`)
+- Shows batch info: batch name, eggs set, expected hatch date
+- Loads available brooders for the farm
+- Provides a **chick count staging** interface:
+  - Breed selector (from the batch's linked breeds)
+  - Number input or voice count
+  - Active brooder selector
+  - Sex toggle (unknown/male/female) for early sexing
+- **Voice commands** reuse `useElevenLabsVoice` with a new parser:
+  - "5 chicks brooder A" -> stage 5 chicks into Brooder A
+  - "3 female, 2 male" -> stage with sex assignments
+  - "done"/"save" -> triggers TTS readback then saves
+- **TTS Readback**: *"We got 5 chicks going into Brooder Box A with 25 capacity. Would you like me to save?"*
+- On save:
+  - Creates/updates `brooder_batches` record (total_chicks_in)
+  - Creates `brooder_chicks` records for each chick
+  - Updates `incubation_batches.total_hatched`
+  - Updates `brooders.is_occupied = true`
+
+### New Hook: `useChickVoiceCommands`
+
+**File:** `src/hooks/useChickVoiceCommands.tsx`
+
+Similar to `useEggVoiceCommands` but for chick staging:
+- Actions: `stage_chicks`, `set_brooder`, `set_sex`, `confirm`, `cancel`, `mic_on`, `mic_off`
+- Parses: "5 chicks", "brooder A", "3 female 2 male"
+- Reuses existing phonetic patterns for confirm/cancel/mic control
+
+### Changes to `DutyDetail.tsx`
+
+Add detection for "Hatch Check" duties (similar to how egg collection is detected):
+
+```text
+const isHatchCheckDuty = 
+  templateName.includes('hatch') && templateName.includes('check') ||
+  assetType === 'incubator';
+```
+
+Render `<HatchCheckMode>` for these duties instead of the default checklist UI.
+
+---
+
+## Files to Create
+
+| File | Purpose |
+|------|---------|
+| `supabase/functions/elevenlabs-tts/index.ts` | TTS edge function |
+| `src/hooks/useVoiceReadback.tsx` | TTS playback hook |
+| `src/hooks/useChickVoiceCommands.tsx` | Voice parser for chick staging |
+| `src/components/duties/HatchCheckMode.tsx` | Hatching duty voice UI |
+
+## Files to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/MoveEggsDialog.tsx` | New -- target carton picker + move logic |
-| `src/pages/Cartons.tsx` | Add egg selection state, clickable egg slots, move button, dialog wiring |
+| `src/components/duties/EggCollectionMode.tsx` | Add TTS readback before save, pendingConfirmation state |
+| `src/hooks/useAudioFeedback.tsx` | Add 'readback' feedback type |
+| `src/pages/DutyDetail.tsx` | Detect hatch check duties, render HatchCheckMode |
+| `supabase/config.toml` | Add `[functions.elevenlabs-tts]` with `verify_jwt = false` |
 
