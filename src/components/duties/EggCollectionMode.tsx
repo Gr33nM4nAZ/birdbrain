@@ -264,14 +264,24 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Trigger TTS readback then wait for confirmation
   const triggerReadbackConfirmation = useCallback(async () => {
     const text = buildReadbackText();
-    if (!text) return;
+    console.log('[EggCollection] triggerReadbackConfirmation called, text:', text);
+    if (!text) {
+      console.warn('[EggCollection] No readback text - staged eggs may be empty');
+      return;
+    }
 
     playAudioRef.current('readback');
     setPendingConfirmation(true);
 
     // Speak the confirmation - user can interrupt
-    await speakConfirmationRef.current(text);
-  }, [buildReadbackText]);
+    // If TTS fails, fall back to a toast so the user can still confirm
+    try {
+      await speakConfirmationRef.current(text);
+    } catch (err) {
+      console.error('[EggCollection] TTS readback failed:', err);
+      toast({ title: '🔊 Confirm Save', description: text, duration: 8000 });
+    }
+  }, [buildReadbackText, toast]);
 
   // Helper to find and select a nesting box by name/number
   const selectBoxByName = useCallback((boxName: string) => {
@@ -409,11 +419,12 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           
         case 'set_carton':
           if (cmd.carton) {
-            // Find and select matching carton
-            const matchedCarton = cartons.find(c => 
+            // Find matching cartons, prefer 'open' status when duplicates exist
+            const matches = cartons.filter(c => 
               c.carton_number.toLowerCase().includes(cmd.carton!.toLowerCase()) ||
               cmd.carton!.toLowerCase().includes(c.carton_number.toLowerCase())
             );
+            const matchedCarton = matches.find(c => (c as any).status === 'open') || matches[0];
             if (matchedCarton) {
               setActiveCarton(matchedCarton);
               toast({ title: `📦 Selected ${matchedCarton.carton_number}` });
@@ -503,6 +514,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           
           // Handle confirm action with TTS readback
           if (confirmedSave && stagedEggsRef.current.length > 0) {
+            console.log('[EggCollection][AI] Confirm detected. Pending:', pendingConfirmationRef.current, 'Staged:', stagedEggsRef.current.length);
             if (pendingConfirmationRef.current) {
               // Already pending = user said "yes"/"save" again -> immediate save
               stopSpeakingRef.current();
@@ -511,6 +523,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               setTimeout(() => { confirmAndSaveEggsRef.current?.(); }, 100);
             } else {
               // First confirm -> trigger TTS readback
+              console.log('[EggCollection][AI] Triggering readback confirmation...');
               triggerReadbackConfirmationRef.current?.();
             }
           }
@@ -561,6 +574,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           
           // Handle confirm action with TTS readback
           if (confirmedSave && stagedEggsRef.current.length > 0) {
+            console.log('[EggCollection] Confirm detected. Pending:', pendingConfirmationRef.current, 'Staged:', stagedEggsRef.current.length);
             if (pendingConfirmationRef.current) {
               // Already pending = user confirmed after readback -> immediate save
               stopSpeakingRef.current();
@@ -569,6 +583,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               setTimeout(() => { confirmAndSaveEggsRef.current?.(); }, 100);
             } else {
               // First confirm -> trigger TTS readback
+              console.log('[EggCollection] Triggering readback confirmation...');
               triggerReadbackConfirmationRef.current?.();
             }
           }

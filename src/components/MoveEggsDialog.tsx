@@ -62,7 +62,7 @@ export function MoveEggsDialog({
   const [targetCartonId, setTargetCartonId] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
 
-  const targetCartons = cartons.filter(c => c.id !== sourceCartonId && c.status !== 'closed');
+  const targetCartons = cartons.filter(c => c.id !== sourceCartonId && c.status !== 'closed' && c.status !== 'full');
 
   const handleMove = async () => {
     if (!targetCartonId) return;
@@ -151,7 +151,10 @@ export function MoveEggsDialog({
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="font-medium text-sm">{c.carton_number}</span>
+                    <span className="font-medium text-sm">
+                      {c.carton_number}
+                      {c.location_description ? <span className="text-muted-foreground ml-1">({c.location_description})</span> : null}
+                    </span>
                     <div className="flex items-center gap-1.5">
                       {destinationIcon(c.destination || 'sale')}
                       <Badge variant="outline" className="text-xs">

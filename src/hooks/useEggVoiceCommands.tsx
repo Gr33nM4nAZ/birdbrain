@@ -60,7 +60,9 @@ const CONFIRM_PATTERNS = [
   'save', 'say', 'safe', 'saved', 'sake', 'saves', 'sav',
   'confirm', 'confirmed', 'firm', 'affirm',
   'finished', 'complete', 'submit', 'yes', 'okay', 'ok', 'yep', 'yeah',
-  "that's all", 'thats all'
+  "that's all", 'thats all',
+  'next', 'nex', 'necks', 'nets',
+  'copy', 'copies', 'copied', 'coffee', 'capi'
 ];
 
 const CANCEL_PATTERNS = [
