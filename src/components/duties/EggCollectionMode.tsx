@@ -1367,18 +1367,31 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 ))}
               </div>
 
-              {/* Confirm button */}
+              {/* Confirm button - routes through TTS readback on first tap */}
               <Button 
-                onClick={confirmAndSaveEggs}
+                onClick={() => {
+                  if (pendingConfirmation) {
+                    stopSpeaking();
+                    setPendingConfirmation(false);
+                    confirmAndSaveEggs();
+                  } else {
+                    triggerReadbackConfirmation();
+                  }
+                }}
                 disabled={isSaving}
-                className="w-full bg-amber-500 hover:bg-amber-600 text-white"
+                className={cn(
+                  "w-full text-white",
+                  pendingConfirmation 
+                    ? "bg-green-600 hover:bg-green-700 animate-pulse" 
+                    : "bg-amber-500 hover:bg-amber-600"
+                )}
               >
                 {isSaving ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4 mr-2" />
                 )}
-                Confirm & Add to {activeCarton?.carton_number}
+                {pendingConfirmation ? '✅ Save Now' : `Confirm & Add to ${activeCarton?.carton_number}`}
               </Button>
             </CardContent>
           </Card>
