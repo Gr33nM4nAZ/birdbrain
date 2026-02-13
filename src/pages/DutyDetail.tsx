@@ -17,6 +17,7 @@ import { ChecklistProgress, ChecklistStep } from '@/components/duties/ChecklistP
 import { PointsEarned } from '@/components/duties/PointsEarned';
 import { AssignmentDialog } from '@/components/duties/AssignmentDialog';
 import { EggCollectionMode } from '@/components/duties/EggCollectionMode';
+import { HatchCheckMode } from '@/components/duties/HatchCheckMode';
 import { useToast } from '@/hooks/use-toast';
 import confetti from 'canvas-confetti';
 
@@ -243,6 +244,11 @@ export default function DutyDetail() {
     templateName.includes('egg') && templateName.includes('collection') ||
     assetType === 'nesting_box';
 
+  // Detect if this is a Hatch Check duty
+  const isHatchCheckDuty =
+    (templateName.includes('hatch') && templateName.includes('check')) ||
+    assetType === 'incubator';
+
   // Render specialized Egg Collection UI with location context
   if (isEggCollectionDuty && duty.status !== 'completed') {
     return (
@@ -250,6 +256,16 @@ export default function DutyDetail() {
         duty={duty} 
         housingId={(duty as any).related_housing_id}
         flockId={(duty as any).related_flock_id}
+        onComplete={handleComplete} 
+      />
+    );
+  }
+
+  // Render specialized Hatch Check UI
+  if (isHatchCheckDuty && duty.status !== 'completed') {
+    return (
+      <HatchCheckMode 
+        duty={duty as any}
         onComplete={handleComplete} 
       />
     );
