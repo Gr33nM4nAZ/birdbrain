@@ -35,6 +35,18 @@ export function useVoiceReadback() {
       const url = import.meta.env.VITE_SUPABASE_URL;
       const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+      // iOS/mobile audio unlock: create and play a silent Audio element
+      // synchronously within the user gesture context. This "unlocks" audio
+      // playback so the async TTS fetch + play works afterwards.
+      const audio = new Audio();
+      audioRef.current = audio;
+      // Play silent (empty src triggers a very short silence)
+      audio.src = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRwVHAAAAAAD/+1DEAAAH+ANoAAAAACIYA0gAAAATAAAMYAAADMDwyBg+D58uf/BwfB8Hz/5c//Lg+fwfB8+XB8/+D4f/lwfP/g+D/8uD58AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxBgAAADSAAAAAAAAANIAAAAATEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
+      await audio.play().catch(() => {
+        // Silently ignore - this is just the unlock attempt
+        console.log('[VoiceReadback] iOS audio unlock attempt');
+      });
+
       const response = await fetch(`${url}/functions/v1/elevenlabs-tts`, {
         method: 'POST',
         headers: {
@@ -54,8 +66,8 @@ export function useVoiceReadback() {
       const audioUrl = URL.createObjectURL(blob);
       objectUrlRef.current = audioUrl;
 
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
+      // Reuse the already-unlocked Audio element
+      audio.src = audioUrl;
       setIsSpeaking(true);
 
       audio.onended = () => {
