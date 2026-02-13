@@ -1,93 +1,56 @@
 
-# Unify Egg Collection: Eliminate Duplicate Code and Data Inconsistencies
 
-## The Problem
+# Fix: TTS Readback Not Triggering on Button Tap
 
-There are **three separate egg collection interfaces** that each manage carton/egg data independently, causing continuity errors:
+## Root Cause
 
-| Component | Lines | Reads Cartons From | Reads Eggs From | Creates Cartons | Saves Eggs |
-|-----------|-------|-------------------|-----------------|-----------------|------------|
-| `EggCollectionMode.tsx` (Duties) | 1,815 | Own query (local state) | Own query (local state) | Own function | Own insert logic |
-| `EggCollectionDialog.tsx` (Nesting Box quick-add) | 768 | Props from parent | `useCartonEggs` hook | Own function | Own insert logic |
-| `CartonCollectionDialog.tsx` (Cartons page) | 452 | Props from parent | `useCartonEggs` hook | N/A | Own insert logic |
+The "Confirm & Add" button (`onClick={confirmAndSaveEggs}`) saves eggs directly to the database, completely bypassing the TTS readback confirmation flow. The readback is only wired into voice commands (when the user says "done" or "save"). Tapping the button skips the `triggerReadbackConfirmation` step entirely.
 
-### Specific inconsistencies found:
+## The Fix
 
-1. **EggCollectionMode does NOT use `useCartonEggs`** -- it manages its own `eggs` state array, meaning after collecting via a duty, the Cartons page won't reflect changes until a manual refresh
-2. **CartonCollectionDialog has a manual "Mark for Incubation" toggle** that overrides carton-based destination inheritance, contradicting the unified destination model used by the other two components
-3. **Three separate `generateNextCartonNumber` implementations** -- one in `Cartons.tsx`, one in `EggCollectionDialog.tsx`, and one in `EggCollectionMode.tsx`
-4. **Three separate `confirmAndSave` / `collectEggToSlot` functions** that each build the egg insert payload slightly differently (different fields included/excluded)
-5. **Slot-finding logic duplicated** in all three components with slight variations
+Modify the "Confirm & Add" button's `onClick` handler to go through the readback flow instead of saving immediately:
 
-## The Fix: Extract Shared Hooks
+1. First tap of "Confirm & Add" calls `triggerReadbackConfirmation()` instead of `confirmAndSaveEggs()`
+2. This speaks the summary ("We got 11 white eggs from nesting box A2 going into CRT-002...")
+3. Sets `pendingConfirmation = true`
+4. The button text changes to "Save Now" (or similar) while pending
+5. Second tap (or voice "yes"/"save") calls `confirmAndSaveEggs()` to commit
 
-### Step 1: Create `useEggCollection` hook
+This mirrors exactly how the voice flow works, but triggered by a button tap instead of a voice command.
 
-Extract the core egg-saving logic into a single shared hook that all three UIs consume:
+## File to Modify
 
-```
-src/hooks/useEggCollection.ts
-```
+**`src/components/duties/EggCollectionMode.tsx`** -- Single change in one location:
 
-This hook will own:
-- `stageEgg(color, options)` -- stage an egg locally
-- `confirmAndSave(carton, stagedEggs, options)` -- save to DB with slot-finding, collection log creation, and carton status check
-- `removeEgg(eggId)` -- remove an egg
-- `findNextEmptySlot(cartonId, capacity)` -- gap-finding algorithm (single implementation)
+- Update the "Confirm & Add" button's `onClick` to route through `triggerReadbackConfirmation` when not already pending
+- When `pendingConfirmation` is true, the button calls `confirmAndSaveEggs` directly (the "second confirmation")
+- Update button label to indicate state: "Confirm & Add" vs "Save Now"
+- Apply the iOS audio unlock pattern from the stack overflow solution: create the `Audio` element synchronously in the click handler before the async TTS fetch, so mobile browsers allow playback
 
-It will use `useCartonEggs` internally so all data stays in sync.
+## Technical Detail
 
-### Step 2: Create `useCartonManagement` hook
-
-Extract carton operations into a shared hook:
+The button handler becomes:
 
 ```
-src/hooks/useCartonManagement.ts
+onClick -> {
+  if (pendingConfirmation) {
+    // Second tap = save
+    stopSpeaking();
+    setPendingConfirmation(false);
+    confirmAndSaveEggs();
+  } else {
+    // First tap = readback
+    triggerReadbackConfirmation();
+  }
+}
 ```
 
-This hook will own:
-- `generateNextCartonNumber(farmId)` -- single implementation querying DB
-- `createCarton(farmId, options)` -- create with destination inheritance
-- `reopenCarton(cartonId)` -- change status back to open
-- `cartons` state + `fetchCartons()` -- single source of carton data
-
-### Step 3: Refactor the three UIs to use shared hooks
-
-- **EggCollectionMode.tsx**: Replace its 200+ lines of carton/egg management with calls to `useEggCollection` and `useCartonManagement`. Keep all voice/AI/offline logic (that's unique to this component).
-- **EggCollectionDialog.tsx**: Replace its carton creation and egg-saving logic with the shared hooks.
-- **CartonCollectionDialog.tsx**: Replace its egg-saving logic with the shared hook. Remove the manual "Mark for Incubation" toggle (destination comes from carton).
-- **Cartons.tsx**: Replace its `fetchCartons`, `generateNextCartonNumber`, and `handleReopenCarton` with `useCartonManagement`.
-
-### Step 4: Ensure real-time sync
-
-After any egg save from any UI, `useCartonEggs.refetch()` is called, so the Cartons page and duty page always show the same data.
-
-## Files to Create
-
-| File | Purpose |
-|------|---------|
-| `src/hooks/useEggCollection.ts` | Shared egg staging, saving, slot-finding, and removal logic |
-| `src/hooks/useCartonManagement.ts` | Shared carton CRUD, number generation, status management |
+The `useVoiceReadback` hook also needs the iOS audio unlock fix (create `Audio` element and call `.play().catch(() => {})` synchronously before the async fetch), since on mobile the async fetch breaks the user gesture context and prevents audio playback.
 
 ## Files to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Remove ~200 lines of carton/egg management, use shared hooks |
-| `src/components/EggCollectionDialog.tsx` | Remove carton creation and egg-saving logic, use shared hooks |
-| `src/components/CartonCollectionDialog.tsx` | Remove egg-saving logic and incubation toggle, use shared hooks |
-| `src/pages/Cartons.tsx` | Remove carton fetch/create/reopen logic, use `useCartonManagement` |
+| `src/components/duties/EggCollectionMode.tsx` | Wire "Confirm & Add" button through readback flow; update button label based on `pendingConfirmation` state |
+| `src/hooks/useVoiceReadback.tsx` | Apply iOS/mobile audio unlock pattern -- create Audio element synchronously before async TTS fetch |
 
-## What Does NOT Change
-
-- Voice commands, AI parsing, offline sync (unique to EggCollectionMode)
-- The visual UI/UX of each component (they keep their distinct layouts)
-- The `useCartonEggs` hook (stays as-is, it's already good)
-- Database tables and RLS policies (no schema changes needed)
-
-## Expected Outcome
-
-- Collecting eggs via a duty instantly reflects on the Cartons page (and vice versa)
-- One code path for saving eggs means one set of fields, one slot-finding algorithm, one carton-full check
-- Carton number generation can never produce duplicates across UIs
-- Destination/purpose always comes from the carton (no manual override that conflicts)
