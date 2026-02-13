@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { useCartonEggs } from '@/hooks/useCartonEggs';
+import { useCartonManagement } from '@/hooks/useCartonManagement';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,7 +12,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
@@ -19,22 +19,6 @@ import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package, ArrowRightLeft
 import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
 import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
 import { MoveEggsDialog } from '@/components/MoveEggsDialog';
-
-// Generate the next carton number from database to avoid duplicates
-const generateNextCartonNumber = async (farmId: string): Promise<string> => {
-  const { data } = await supabase
-    .from('cartons')
-    .select('carton_number')
-    .eq('farm_id', farmId)
-    .order('carton_number', { ascending: false })
-    .limit(1);
-  
-  if (!data || data.length === 0) return 'CRT-001';
-  
-  const match = data[0].carton_number?.match(/CRT-(\d+)/);
-  const maxNumber = match ? parseInt(match[1], 10) : 0;
-  return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
-};
 
 export default function Cartons() {
   const { currentFarm } = useFarm();
@@ -44,7 +28,16 @@ export default function Cartons() {
   // Single source of truth for eggs
   const { getCartonEggs, refetch: refetchEggs } = useCartonEggs(currentFarm?.id);
   
-  const [cartons, setCartons] = useState<any[]>([]);
+  // Shared carton management hook
+  const { 
+    cartons, 
+    fetchCartons, 
+    createCarton, 
+    reopenCarton, 
+    updateDestination,
+    generateNextCartonNumber,
+  } = useCartonManagement(currentFarm?.id);
+  
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({ 
     carton_number: '', 
@@ -75,8 +68,8 @@ export default function Cartons() {
   const getSelectedEggsForCarton = (cartonId: string) => {
     const ids = selectedEggs[cartonId];
     if (!ids || ids.size === 0) return [];
-    const cartonEggs = getCartonEggs(cartonId);
-    return cartonEggs.filter(e => ids.has(e.id));
+    const cartonEggsData = getCartonEggs(cartonId);
+    return cartonEggsData.filter(e => ids.has(e.id));
   };
 
   const handleOpenMoveDialog = (cartonId: string) => {
@@ -90,24 +83,14 @@ export default function Cartons() {
     refetchEggs();
   };
 
-  const fetchCartons = async () => {
-    if (!currentFarm) return;
-    const { data } = await supabase
-      .from('cartons')
-      .select('*')
-      .eq('farm_id', currentFarm.id)
-      .order('carton_number');
-    setCartons(data || []);
-  };
-
   useEffect(() => { 
     fetchCartons(); 
-  }, [currentFarm]);
+  }, [currentFarm?.id]);
 
   const handleOpenDialog = async (open: boolean) => {
     setIsOpen(open);
     if (open && currentFarm) {
-      const nextNumber = await generateNextCartonNumber(currentFarm.id);
+      const nextNumber = await generateNextCartonNumber();
       setForm({ 
         carton_number: nextNumber, 
         capacity_eggs: '12', 
@@ -120,54 +103,28 @@ export default function Cartons() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentFarm || !user) return;
-    const { error } = await supabase.from('cartons').insert({ 
-      carton_number: form.carton_number,
-      capacity_eggs: parseInt(form.capacity_eggs), 
-      location_description: form.location_description || null,
+    
+    const newCarton = await createCarton({
+      capacity: parseInt(form.capacity_eggs),
       destination: form.destination,
-      is_for_sale: form.destination === 'sale',
-      is_for_incubation: form.destination === 'incubation',
+      location_description: form.location_description || undefined,
       packed_by_user_id: user.id,
-      farm_id: currentFarm.id 
     });
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } else { 
-      toast({ title: 'Carton added' }); 
-      setIsOpen(false); 
-      fetchCartons(); 
+    
+    if (newCarton) {
+      setIsOpen(false);
+      fetchCartons();
     }
   };
 
   const handleDestinationChange = async (cartonId: string, destination: 'sale' | 'incubation' | 'farm_consumption') => {
-    const { error } = await supabase
-      .from('cartons')
-      .update({ 
-        destination,
-        is_for_sale: destination === 'sale',
-        is_for_incubation: destination === 'incubation'
-      })
-      .eq('id', cartonId);
-    
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } else {
-      fetchCartons();
-    }
+    const success = await updateDestination(cartonId, destination);
+    if (success) fetchCartons();
   };
 
   const handleReopenCarton = async (cartonId: string) => {
-    const { error } = await supabase
-      .from('cartons')
-      .update({ status: 'open' })
-      .eq('id', cartonId);
-    
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
-    } else {
-      toast({ title: 'Carton reopened' });
-      fetchCartons();
-    }
+    const success = await reopenCarton(cartonId);
+    if (success) fetchCartons();
   };
 
   const handleOpenCollectionDialog = (carton: any) => {
@@ -181,10 +138,10 @@ export default function Cartons() {
   };
 
   const getStatusVariant = (status: string, fillPercent: number) => {
-    if (status === 'closed') return 'secondary';
-    if (fillPercent >= 100) return 'default';
-    if (fillPercent >= 50) return 'outline';
-    return 'outline';
+    if (status === 'closed') return 'secondary' as const;
+    if (fillPercent >= 100) return 'default' as const;
+    if (fillPercent >= 50) return 'outline' as const;
+    return 'outline' as const;
   };
 
   const getStatusLabel = (status: string, fillPercent: number) => {
@@ -282,8 +239,8 @@ export default function Cartons() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {cartons.map((c) => {
               // Use shared hook for eggs - single source of truth
-              const cartonEggs = getCartonEggs(c.id);
-              const fillPercent = (cartonEggs.length / c.capacity_eggs) * 100;
+              const cartonEggsData = getCartonEggs(c.id);
+              const fillPercent = (cartonEggsData.length / c.capacity_eggs) * 100;
               
               return (
                 <Card key={c.id} className="shadow-warm hover:shadow-warm-lg transition-shadow">
@@ -308,7 +265,7 @@ export default function Cartons() {
                       <div className="grid grid-cols-6 gap-1 mb-2">
                         {Array.from({ length: c.capacity_eggs }).map((_, i) => {
                           const slotNumber = i + 1;
-                          const egg = cartonEggs.find(e => e.carton_slot_number === slotNumber);
+                          const egg = cartonEggsData.find(e => e.carton_slot_number === slotNumber);
                           const isSelected = egg && (selectedEggs[c.id]?.has(egg.id) || false);
                           return (
                             <Tooltip key={i}>
@@ -348,16 +305,16 @@ export default function Cartons() {
                     <div className="space-y-1">
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Fill level</span>
-                        <span className="font-medium">{cartonEggs.length}/{c.capacity_eggs}</span>
+                        <span className="font-medium">{cartonEggsData.length}/{c.capacity_eggs}</span>
                       </div>
                       <Progress value={fillPercent} className="h-2" />
                     </div>
 
                     {/* Egg color summary */}
-                    {cartonEggs.length > 0 && (
+                    {cartonEggsData.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {Object.entries(
-                          cartonEggs.reduce((acc: Record<string, number>, egg) => {
+                          cartonEggsData.reduce((acc: Record<string, number>, egg) => {
                             acc[egg.shell_color] = (acc[egg.shell_color] || 0) + 1;
                             return acc;
                           }, {})
@@ -456,7 +413,7 @@ export default function Cartons() {
         onOpenChange={setMoveDialogOpen}
         selectedEggs={getSelectedEggsForCarton(moveSourceCartonId)}
         sourceCartonId={moveSourceCartonId}
-        cartons={cartons}
+        cartons={cartons as any}
         getCartonEggs={getCartonEggs}
         onSuccess={handleMoveSuccess}
       />

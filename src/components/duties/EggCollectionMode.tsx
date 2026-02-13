@@ -14,6 +14,8 @@ import { useAudioFeedback } from '@/hooks/useAudioFeedback';
 import { useVoiceReadback } from '@/hooks/useVoiceReadback';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useNestingBoxPhonetics, findBoxByPhonetic } from '@/hooks/useNestingBoxPhonetics';
+import { useCartonManagement, Carton } from '@/hooks/useCartonManagement';
+import { useEggCollection, StagedEgg } from '@/hooks/useEggCollection';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -71,14 +73,7 @@ interface NestingBox {
   housing?: { name: string };
 }
 
-interface Carton {
-  id: string;
-  carton_number: string;
-  capacity_eggs: number;
-  destination: 'sale' | 'incubation' | 'farm_consumption';
-  is_for_incubation?: boolean;
-  status: string;
-}
+// Carton type imported from useCartonManagement
 
 interface CollectedEgg {
   id: string;
@@ -106,18 +101,7 @@ interface LayerBird {
   };
 }
 
-// Staged egg (not yet saved to DB) - destination comes from active carton
-interface StagedEgg {
-  id: string;
-  shell_color: string;
-  egg_size: string;
-  weight_g: number | null;
-  nesting_box_id: string | null;
-  nesting_box_name: string | null;
-  bird_id: string | null;
-  guessed_farm_breed_id: string | null;
-  guessed_bird_id: string | null;
-}
+// StagedEgg type imported from useEggCollection
 
 // Fallback colors when no location-specific birds are found
 const FALLBACK_COLORS = ['Brown', 'White', 'Cream', 'Blue', 'Green', 'Olive'];
@@ -136,8 +120,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     flockId || duty.related_flock_id
   );
 
+  // Shared hooks for carton/egg management
+  const { 
+    cartons, setCartons, fetchCartons: fetchCartonsFromHook, 
+    createCarton: createCartonFromHook 
+  } = useCartonManagement(currentFarm?.id);
+  const { confirmAndSave, removeEgg: removeEggShared, refetchEggs } = useEggCollection(currentFarm?.id);
+
   const [nestingBoxes, setNestingBoxes] = useState<NestingBox[]>([]);
-  const [cartons, setCartons] = useState<Carton[]>([]);
   const [eggs, setEggs] = useState<CollectedEgg[]>([]);
   const [sessionEggs, setSessionEggs] = useState<CollectedEgg[]>([]);
   const [selectedBox, setSelectedBox] = useState<NestingBox | null>(null);
@@ -763,87 +753,33 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     startDuty();
   }, [duty.id, duty.status]);
 
-  // Generate next carton number from database to avoid duplicates
-  const generateNextCartonNumber = async (): Promise<string> => {
-    if (!currentFarm) return 'CRT-001';
-    
-    // Query database for the highest carton number to avoid duplicates
-    const { data } = await supabase
-      .from('cartons')
-      .select('carton_number')
-      .eq('farm_id', currentFarm.id)
-      .order('carton_number', { ascending: false })
-      .limit(1);
-    
-    if (!data || data.length === 0) return 'CRT-001';
-    
-    const match = data[0].carton_number?.match(/CRT-(\d+)/);
-    const maxNumber = match ? parseInt(match[1], 10) : 0;
-    return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
-  };
-
-  // Create a new carton - inherits destination from current active carton
+  // Create a new carton - uses shared hook, inherits destination from current active carton
   const createCarton = async () => {
     if (!currentFarm) return;
-    
-    const newNumber = await generateNextCartonNumber();
-    // Inherit destination from current carton, default to 'sale'
     const destination = activeCarton?.destination || 'sale';
-    
-    const { data, error } = await supabase
-      .from('cartons')
-      .insert({
-        farm_id: currentFarm.id,
-        carton_number: newNumber,
-        capacity_eggs: 12,
-        status: 'open',
-        destination: destination,
-        is_for_incubation: destination === 'incubation',
-      })
-      .select()
-      .single();
-
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error creating carton', description: error.message });
-      return;
+    const newCarton = await createCartonFromHook({ destination });
+    if (newCarton) {
+      setActiveCarton(newCarton);
     }
-
-    // Cast to our interface type
-    const newCarton: Carton = {
-      ...data,
-      destination: (data.destination || 'sale') as 'sale' | 'incubation' | 'farm_consumption'
-    };
-
-    setCartons([...cartons, newCarton]);
-    setActiveCarton(newCarton);
-    toast({ title: `Created ${newNumber}` });
   };
 
-  // Remove egg from carton (tap to remove) - for already-saved eggs
+  // Remove egg from carton - uses shared hook
   const removeEgg = async (eggId: string) => {
     const egg = eggs.find(e => e.id === eggId);
     if (!egg) return;
 
-    // Check if egg was collected more than 30 seconds ago
     const eggAge = Date.now() - new Date(egg.collected_at).getTime();
     if (eggAge > 30000) {
       const confirmed = window.confirm('Remove this egg? It was collected over 30 seconds ago.');
       if (!confirmed) return;
     }
 
-    const { error } = await supabase
-      .from('eggs')
-      .delete()
-      .eq('id', eggId);
-
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error removing egg', description: error.message });
-      return;
+    const success = await removeEggShared(eggId);
+    if (success) {
+      setEggs(prev => prev.filter(e => e.id !== eggId));
+      setSessionEggs(prev => prev.filter(e => e.id !== eggId));
+      toast({ title: 'Egg removed', description: 'Tap a color to re-collect' });
     }
-
-    setEggs(prev => prev.filter(e => e.id !== eggId));
-    setSessionEggs(prev => prev.filter(e => e.id !== eggId));
-    toast({ title: 'Egg removed', description: 'Tap a color to re-collect' });
   };
 
   // Get egg color from selected bird's breed
