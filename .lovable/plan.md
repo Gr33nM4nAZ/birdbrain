@@ -1,146 +1,79 @@
 
+# Fix Voice Readback, Wrong Carton, and Missing Carton Issues
 
-# Voice Confirmation Readback + Hatching Voice Mode
+## Issues Found
 
-## Overview
+### 1. TTS Readback Never Fires
+**Root cause**: The `CONFIRM_PATTERNS` in `useEggVoiceCommands.tsx` check happens BEFORE egg color parsing. When the user says "done" (even with staged eggs), it returns `{ action: 'confirm' }` immediately. However, the confirm handler in `EggCollectionMode.tsx` requires `stagedEggsRef.current.length > 0`. The real problem is that "done" is matched by `CONFIRM_PATTERNS` which includes phonetic variants like "john", "don", "dawn" -- these may intercept the word before the user's actual "done" intent reaches the readback path. More critically, the confirm flow checks `pendingConfirmationRef.current` -- if it's `false`, it calls `triggerReadbackConfirmationRef.current?.()`. But **the ref might be stale or null** at the time of the debounced callback (1.5s delay), since the ref is only assigned via `useEffect` which may not have run yet on first trigger.
 
-Two major additions:
-1. **TTS Readback for Egg Collection** -- After eggs are staged, ElevenLabs speaks a summary aloud and asks the user to confirm. The user can interrupt with "save"/"done" to skip the readback.
-2. **Hatching Duty Voice Mode** -- A new `HatchCheckMode` component (similar to `EggCollectionMode`) for "Incubation: Hatch Check" duties, allowing voice-driven chick count staging into brooders.
+Additionally, the `triggerReadbackConfirmation` function is a `useCallback` that depends on `buildReadbackText`, but `buildReadbackText` reads from `stagedEggsRef.current` -- this should work. The likely failure is that the edge function call silently fails or the `triggerReadbackConfirmationRef` is null.
 
----
+**Fix**:
+- Add "next" and "copy" to `CONFIRM_PATTERNS` as additional trigger words
+- Add error logging/toast in `triggerReadbackConfirmation` so failures are visible
+- Add a fallback: if TTS fails (network error, API key issue), still set `pendingConfirmation = true` and show a toast with the readback text instead
+- Add console logging to trace the confirm flow for debugging
 
-## Part 1: TTS Readback Before Save
+### 2. Eggs Going Into Wrong Carton
+**Root cause**: There are TWO cartons named `CRT-001` in the database -- one with status `open` (id: `5ad8bd4f`) and one with status `full` (id: `deab9df0`). The voice command "carton 1" matches against `carton_number` using `.includes()`, and the first match wins. Since the EggCollectionMode query filters `status = 'open'`, it should only see the open one. But the Cartons page shows both, and the MoveEggsDialog filters only `status !== 'closed'` -- so the `full` CRT-001 also appears, and moving to it could fail or cause confusion.
 
-### New Edge Function: `elevenlabs-tts`
+**Fix**:
+- In `MoveEggsDialog`, also filter out `full` cartons (or cartons with no space), which is already handled by the `hasSpace` check but the duplicate name is confusing
+- More importantly: rename the duplicate carton in the database -- the `full` CRT-001 should be left as-is but the voice matching in `processLocalCommands` should match against the filtered `cartons` array (which only has `open` status), so this should already be correct for egg collection
+- Add a uniqueness guard: when matching carton by voice, prefer exact match on the carton number suffix, and if multiple matches exist, prefer the `open` one
 
-**File:** `supabase/functions/elevenlabs-tts/index.ts`
+### 3. Carton 1 Not Showing in Move Dialog
+**Root cause**: The `MoveEggsDialog` receives `cartons` from the Cartons page, which fetches ALL cartons (not just open ones). It then filters `c.id !== sourceCartonId && c.status !== 'closed'`. If the user is moving FROM the open CRT-001 (`5ad8bd4f`), the other CRT-001 (`deab9df0`, status `full`) still appears but with 0 free slots, so it's disabled. The user expected CRT-001 to be available as a target -- but can't because it IS the source carton being filtered out, and the other CRT-001 is full.
 
-A simple edge function that calls the ElevenLabs TTS API and returns audio bytes. Uses the existing `ELEVENLABS_API_KEY` secret.
+**Fix**: 
+- The MoveEggsDialog should also filter out `full` status cartons to reduce confusion
+- Show the carton ID or a distinguishing label when duplicate names exist
 
-- Accepts `{ text, voiceId? }` in the POST body
-- Calls `https://api.elevenlabs.io/v1/text-to-speech/{voiceId}` with `eleven_turbo_v2_5` model (low latency)
-- Returns raw audio/mpeg binary
-- Default voice: "Sarah" (`EXAVITQu4vr4xnSDxMaL`) -- clear, friendly female voice suitable for farm confirmations
+## Changes
 
-### New Hook: `useVoiceReadback`
+### `src/hooks/useEggVoiceCommands.tsx`
+- Add "next", "copy" to `CONFIRM_PATTERNS`
 
-**File:** `src/hooks/useVoiceReadback.tsx`
+### `src/components/duties/EggCollectionMode.tsx`
+- Add error handling and fallback toast in `triggerReadbackConfirmation` -- if TTS fails, show the readback as a toast and still set `pendingConfirmation = true`
+- Add console.log breadcrumbs in the confirm flow for debugging
+- When matching carton by voice command, prefer `open` status cartons if multiple matches exist
 
-A hook that:
-- Exposes `speakConfirmation(text: string): Promise<void>` -- fetches TTS audio from the edge function and plays it
-- Exposes `stopSpeaking()` -- stops any current playback immediately (for user interruptions)
-- Exposes `isSpeaking: boolean` state
-- Uses `fetch()` with `.blob()` (not `supabase.functions.invoke`) per best practices for binary audio
-- Manages an `Audio` object ref for playback control
+### `src/components/MoveEggsDialog.tsx`
+- Filter out cartons with status `full` in the target list (in addition to `closed`)
+- When displaying cartons with duplicate names, append location or status info to distinguish them
 
-### Changes to `EggCollectionMode.tsx`
+### Database
+- No schema changes needed
+- Optionally rename the duplicate CRT-001 to avoid confusion (data fix via SQL)
 
-When `confirm` voice command is detected (and staged eggs exist):
+## Technical Details
 
-1. **Before saving**, build a readback string from the staged egg state:
-   - Count eggs by color: "3 blue eggs, 2 brown eggs"
-   - Include nesting box if set: "from nesting box A2"
-   - Include active carton: "going into CRT-001"
-   - Include carton destination: "which is set for sale" / "which is set for incubation"
-   - Full example: *"We got 3 blue eggs and 2 brown eggs from nesting box A2 going into CRT-001 which is set for sale. Would you like me to save?"*
-
-2. **Speak the readback** via `useVoiceReadback`
-
-3. **Wait for second confirmation** -- set a `pendingConfirmation` state flag. The next `confirm` voice command (or "yes") triggers the actual `confirmAndSaveEggs()`. A `cancel` command clears the pending state and keeps eggs staged.
-
-4. **Interrupt support** -- If the user says "save"/"done" while the TTS is still playing, `stopSpeaking()` is called and save proceeds immediately. This is handled by checking `pendingConfirmation` in the voice handler -- if already pending, any confirm triggers immediate save.
-
-### New Audio Feedback Type
-
-Add `'readback'` to the `FeedbackType` union in `useAudioFeedback.tsx` -- a short ascending tone that plays right before TTS speaks, signaling "I'm about to talk."
-
-### Updated Voice Command Flow
+### Confirm flow trace (with fixes):
 
 ```text
-User: "3 blue eggs box A2 carton 3"
-System: [stages 3 blue eggs, sets box A2, sets carton CRT-003]
-         Toast: "3 blue eggs staged"
-
-User: "done" / "save"
-System: [readback chime plays]
-         TTS: "We got 3 blue eggs from nesting box A2 going into CRT-003 
-               which is set for sale. Would you like me to save?"
-         [pendingConfirmation = true]
-
-User: "yes" / "save" / "done"  (can interrupt TTS)
-System: [stops TTS if still playing]
-         [saves eggs to database]
-         [success chime plays]
+User says "done"
+  -> debounce 1.5s
+  -> parseTranscript("done") returns [{ action: 'confirm' }]
+  -> processLocalCommands returns { confirmedSave: true }
+  -> Check: stagedEggsRef.current.length > 0? YES
+  -> Check: pendingConfirmationRef.current? NO (first time)
+  -> Call triggerReadbackConfirmationRef.current()
+     -> buildReadbackText() -> "We got 3 blue eggs..."
+     -> playAudio('readback') -> chime
+     -> setPendingConfirmation(true)
+     -> speakConfirmation(text) -> fetch edge function -> play audio
+        -> ON FAILURE: toast the readback text, still await second confirm
+User says "yes"/"save"/"done"/"copy"/"next"
+  -> pendingConfirmationRef.current is TRUE
+  -> stopSpeaking() + confirmAndSaveEggs()
 ```
 
----
-
-## Part 2: Hatching Voice Mode (Chick Staging into Brooders)
-
-### New Component: `HatchCheckMode`
-
-**File:** `src/components/duties/HatchCheckMode.tsx`
-
-A specialized duty UI (like `EggCollectionMode` but for hatch checks) that:
-
-- Loads the incubation batch linked to the duty (via `related_asset_type: 'incubator'`)
-- Shows batch info: batch name, eggs set, expected hatch date
-- Loads available brooders for the farm
-- Provides a **chick count staging** interface:
-  - Breed selector (from the batch's linked breeds)
-  - Number input or voice count
-  - Active brooder selector
-  - Sex toggle (unknown/male/female) for early sexing
-- **Voice commands** reuse `useElevenLabsVoice` with a new parser:
-  - "5 chicks brooder A" -> stage 5 chicks into Brooder A
-  - "3 female, 2 male" -> stage with sex assignments
-  - "done"/"save" -> triggers TTS readback then saves
-- **TTS Readback**: *"We got 5 chicks going into Brooder Box A with 25 capacity. Would you like me to save?"*
-- On save:
-  - Creates/updates `brooder_batches` record (total_chicks_in)
-  - Creates `brooder_chicks` records for each chick
-  - Updates `incubation_batches.total_hatched`
-  - Updates `brooders.is_occupied = true`
-
-### New Hook: `useChickVoiceCommands`
-
-**File:** `src/hooks/useChickVoiceCommands.tsx`
-
-Similar to `useEggVoiceCommands` but for chick staging:
-- Actions: `stage_chicks`, `set_brooder`, `set_sex`, `confirm`, `cancel`, `mic_on`, `mic_off`
-- Parses: "5 chicks", "brooder A", "3 female 2 male"
-- Reuses existing phonetic patterns for confirm/cancel/mic control
-
-### Changes to `DutyDetail.tsx`
-
-Add detection for "Hatch Check" duties (similar to how egg collection is detected):
-
-```text
-const isHatchCheckDuty = 
-  templateName.includes('hatch') && templateName.includes('check') ||
-  assetType === 'incubator';
+### Carton voice matching fix:
+```typescript
+// When multiple cartons match, prefer 'open' status
+const matches = cartons.filter(c => 
+  c.carton_number.toLowerCase().includes(cmd.carton!.toLowerCase())
+);
+const matchedCarton = matches.find(c => c.status === 'open') || matches[0];
 ```
-
-Render `<HatchCheckMode>` for these duties instead of the default checklist UI.
-
----
-
-## Files to Create
-
-| File | Purpose |
-|------|---------|
-| `supabase/functions/elevenlabs-tts/index.ts` | TTS edge function |
-| `src/hooks/useVoiceReadback.tsx` | TTS playback hook |
-| `src/hooks/useChickVoiceCommands.tsx` | Voice parser for chick staging |
-| `src/components/duties/HatchCheckMode.tsx` | Hatching duty voice UI |
-
-## Files to Modify
-
-| File | Change |
-|------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Add TTS readback before save, pendingConfirmation state |
-| `src/hooks/useAudioFeedback.tsx` | Add 'readback' feedback type |
-| `src/pages/DutyDetail.tsx` | Detect hatch check duties, render HatchCheckMode |
-| `supabase/config.toml` | Add `[functions.elevenlabs-tts]` with `verify_jwt = false` |
-
