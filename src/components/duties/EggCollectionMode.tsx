@@ -528,15 +528,16 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             toast({ title: '🗑️ Cleared staged eggs' });
           }
           
-          // Show feedback for collected eggs
-          if (totalCollected > 0) {
+          // Auto-trigger TTS readback after staging eggs
+          if (totalCollected > 0 && !confirmedSave) {
             const creditsMsg = (!isFoundingMember && !isAlphaFoundingMember) 
               ? ` (${creditBalance - 1} credits left)` 
               : '';
             toast({
               title: `🧠 Smart: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged${creditsMsg}`,
-              description: 'Say "done" or "save" to confirm',
             });
+            // Auto-trigger TTS readback so user hears summary hands-free
+            setTimeout(() => { triggerReadbackConfirmationRef.current?.(); }, 300);
           }
         }
       } else {
@@ -588,11 +589,13 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
             toast({ title: '🗑️ Cleared staged eggs' });
           }
           
-          if (totalCollected > 0) {
+          // Auto-trigger TTS readback after staging eggs
+          if (totalCollected > 0 && !confirmedSave) {
             toast({
               title: `Voice: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged`,
-              description: 'Say "done" or "save" to confirm',
             });
+            // Auto-trigger TTS readback so user hears summary hands-free
+            setTimeout(() => { triggerReadbackConfirmationRef.current?.(); }, 300);
           }
         }
       }
@@ -1367,31 +1370,24 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 ))}
               </div>
 
-              {/* Confirm button - routes through TTS readback on first tap */}
+              {/* Confirm button - direct save (manual fallback); voice flow handles readback automatically */}
               <Button 
                 onClick={() => {
                   if (pendingConfirmation) {
                     stopSpeaking();
                     setPendingConfirmation(false);
-                    confirmAndSaveEggs();
-                  } else {
-                    triggerReadbackConfirmation();
                   }
+                  confirmAndSaveEggs();
                 }}
                 disabled={isSaving}
-                className={cn(
-                  "w-full text-white",
-                  pendingConfirmation 
-                    ? "bg-green-600 hover:bg-green-700 animate-pulse" 
-                    : "bg-amber-500 hover:bg-amber-600"
-                )}
+                className="w-full bg-amber-500 hover:bg-amber-600 text-white"
               >
                 {isSaving ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4 mr-2" />
                 )}
-                {pendingConfirmation ? '✅ Save Now' : `Confirm & Add to ${activeCarton?.carton_number}`}
+                {`Confirm & Add to ${activeCarton?.carton_number}`}
               </Button>
             </CardContent>
           </Card>
