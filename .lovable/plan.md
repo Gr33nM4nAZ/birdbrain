@@ -1,56 +1,74 @@
 
 
-# Fix: TTS Readback Not Triggering on Button Tap
+# Fix: Auto-Trigger TTS Readback After Voice Staging
 
-## Root Cause
+## The Real User Flow
 
-The "Confirm & Add" button (`onClick={confirmAndSaveEggs}`) saves eggs directly to the database, completely bypassing the TTS readback confirmation flow. The readback is only wired into voice commands (when the user says "done" or "save"). Tapping the button skips the `triggerReadbackConfirmation` step entirely.
+1. User taps mic button to start voice input
+2. User speaks: "3 white eggs from box A2"
+3. Eggs get staged in the UI
+4. **TTS immediately reads back**: "We got 3 white eggs from nesting box A2 going to CRT-002. Would you like me to save?"
+5. User says "save" (commits) or "start over" (clears)
+
+## What's Wrong Now
+
+The TTS readback only triggers when the user says "done" or "save" -- it requires a **separate voice command** after staging. The user has to:
+1. Speak egg info (stages eggs)
+2. Then say "done" (triggers readback)
+3. Then say "save" again (commits)
+
+That's 3 steps instead of 2, and defeats the hands-free purpose.
 
 ## The Fix
 
-Modify the "Confirm & Add" button's `onClick` handler to go through the readback flow instead of saving immediately:
+After voice input stages eggs (`totalCollected > 0`), automatically call `triggerReadbackConfirmation()`. This happens in two places (Smart Mode and Quick Mode voice handlers).
 
-1. First tap of "Confirm & Add" calls `triggerReadbackConfirmation()` instead of `confirmAndSaveEggs()`
-2. This speaks the summary ("We got 11 white eggs from nesting box A2 going into CRT-002...")
-3. Sets `pendingConfirmation = true`
-4. The button text changes to "Save Now" (or similar) while pending
-5. Second tap (or voice "yes"/"save") calls `confirmAndSaveEggs()` to commit
+### Changes in `EggCollectionMode.tsx`
 
-This mirrors exactly how the voice flow works, but triggered by a button tap instead of a voice command.
-
-## File to Modify
-
-**`src/components/duties/EggCollectionMode.tsx`** -- Single change in one location:
-
-- Update the "Confirm & Add" button's `onClick` to route through `triggerReadbackConfirmation` when not already pending
-- When `pendingConfirmation` is true, the button calls `confirmAndSaveEggs` directly (the "second confirmation")
-- Update button label to indicate state: "Confirm & Add" vs "Save Now"
-- Apply the iOS audio unlock pattern from the stack overflow solution: create the `Audio` element synchronously in the click handler before the async TTS fetch, so mobile browsers allow playback
-
-## Technical Detail
-
-The button handler becomes:
+**Smart Mode handler (around line 532):** Replace the toast-only feedback with an auto-readback trigger:
 
 ```
-onClick -> {
-  if (pendingConfirmation) {
-    // Second tap = save
-    stopSpeaking();
-    setPendingConfirmation(false);
-    confirmAndSaveEggs();
-  } else {
-    // First tap = readback
-    triggerReadbackConfirmation();
-  }
+// BEFORE:
+if (totalCollected > 0) {
+  toast({ title: `Smart: ${totalCollected} eggs staged` });
+}
+
+// AFTER:
+if (totalCollected > 0 && !confirmedSave) {
+  // Auto-trigger TTS readback after staging
+  triggerReadbackConfirmationRef.current?.();
 }
 ```
 
-The `useVoiceReadback` hook also needs the iOS audio unlock fix (create `Audio` element and call `.play().catch(() => {})` synchronously before the async fetch), since on mobile the async fetch breaks the user gesture context and prevents audio playback.
+**Quick Mode handler (around line 591):** Same change:
+
+```
+// BEFORE:
+if (totalCollected > 0) {
+  toast({ title: `Voice: ${totalCollected} eggs staged` });
+}
+
+// AFTER:
+if (totalCollected > 0 && !confirmedSave) {
+  triggerReadbackConfirmationRef.current?.();
+}
+```
+
+The `!confirmedSave` guard prevents double-triggering if the user says "3 white eggs, save" in a single utterance (in that case, the confirm flow already handles it).
+
+### Revert the button change
+
+The "Confirm & Add" button should go back to saving directly (`confirmAndSaveEggs`), since the two-tap flow is not the intended UX. The hands-free readback is voice-driven, and the button is a manual fallback for when voice isn't being used.
 
 ## Files to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Wire "Confirm & Add" button through readback flow; update button label based on `pendingConfirmation` state |
-| `src/hooks/useVoiceReadback.tsx` | Apply iOS/mobile audio unlock pattern -- create Audio element synchronously before async TTS fetch |
+| `src/components/duties/EggCollectionMode.tsx` | Auto-trigger readback after `totalCollected > 0` in both Smart and Quick mode handlers; revert button to direct save |
 
+## What Stays the Same
+
+- The `triggerReadbackConfirmation` function (already works correctly)
+- The voice "save"/"done" confirmation flow (still needed as the second step)
+- The iOS audio unlock in `useVoiceReadback.tsx` (still needed for mobile playback)
+- The "start over" / cancel voice command (already clears staged eggs)
