@@ -16,6 +16,7 @@ import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useNestingBoxPhonetics, findBoxByPhonetic } from '@/hooks/useNestingBoxPhonetics';
 import { useCartonManagement, Carton } from '@/hooks/useCartonManagement';
 import { useEggCollection, StagedEgg } from '@/hooks/useEggCollection';
+import { useCartonEggs } from '@/hooks/useCartonEggs';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -126,6 +127,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     createCarton: createCartonFromHook 
   } = useCartonManagement(currentFarm?.id);
   const { confirmAndSave, removeEgg: removeEggShared, refetchEggs } = useEggCollection(currentFarm?.id);
+  const { getCartonEggs, getCartonCount, refetch: refetchCartonEggs } = useCartonEggs(currentFarm?.id);
 
   const [nestingBoxes, setNestingBoxes] = useState<NestingBox[]>([]);
   const [eggs, setEggs] = useState<CollectedEgg[]>([]);
@@ -768,7 +770,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
 
   // Remove egg from carton - uses shared hook
   const removeEgg = async (eggId: string) => {
-    const egg = eggs.find(e => e.id === eggId);
+    // Look in both today's eggs and all carton eggs (which includes older eggs)
+    const allCartonEggs = activeCarton ? getCartonEggs(activeCarton.id) : [];
+    const egg = eggs.find(e => e.id === eggId) || allCartonEggs.find(e => e.id === eggId);
     if (!egg) return;
 
     const eggAge = Date.now() - new Date(egg.collected_at).getTime();
@@ -781,6 +785,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     if (success) {
       setEggs(prev => prev.filter(e => e.id !== eggId));
       setSessionEggs(prev => prev.filter(e => e.id !== eggId));
+      refetchCartonEggs();
       toast({ title: 'Egg removed', description: 'Tap a color to re-collect' });
     }
   };
@@ -979,6 +984,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       setSessionEggs(prev => [...prev, ...newEggs]);
       setStagedEggs([]); // Clear staging area
       setPendingConfirmation(false);
+      
+      // Refetch carton eggs so slot grid shows all eggs (not just today's)
+      refetchCartonEggs();
 
       // Play success audio feedback
       playAudio('save_success');
@@ -1096,11 +1104,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     }, 1500);
   };
 
-  // Get eggs in active carton
-  const cartonEggs = eggs.filter(e => e.carton_id === activeCarton?.id);
+  // Get eggs in active carton - use shared hook (shows ALL eggs, not just today's)
+  const cartonEggs = activeCarton ? getCartonEggs(activeCarton.id) : [];
   const cartonSlots = activeCarton ? Array(activeCarton.capacity_eggs).fill(null) : [];
 
-  // Get today's total
+  // Get today's total (local eggs state is today-only, which is correct for this counter)
   const todayTotal = eggs.length;
 
   // Get bird display name
