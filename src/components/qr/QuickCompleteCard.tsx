@@ -194,7 +194,7 @@ export function QuickCompleteCard({
             <p className="text-sm text-destructive">{voiceError}</p>
           )}
           {!isListening && !voiceError && (
-            <ElevenLabsBadge className="mt-1" />
+            <p className="text-xs text-muted-foreground mt-1">Voice transcription powered by ElevenLabs</p>
           )}
         </div>
 
