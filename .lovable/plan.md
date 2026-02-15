@@ -1,87 +1,60 @@
 
 
-# Refactor EggCollectionDialog to Use Shared Hooks
+# Fix: Duty UI Not Showing Existing Carton Eggs
 
-## The Problem
+## Root Cause
 
-`EggCollectionDialog.tsx` was never migrated to the shared hooks. It still contains:
+The egg query in `EggCollectionMode.tsx` (line 694-697) filters by **today's date only**:
 
-- Its own `generateNextCartonNumber()` function (line 51) -- duplicates `useCartonManagement`
-- Its own `findNextEmptySlot()` function (line 224) -- duplicates `useEggCollection`
-- Its own `handleCreateCarton()` with direct `supabase.from('cartons').insert()` (line 237) -- duplicates `useCartonManagement.createCarton`
-- Its own `confirmAndSaveEggs()` with direct `supabase.from('eggs').insert()` (line 314) -- duplicates `useEggCollection.confirmAndSave`
-- Its own `removeEgg()` with direct `supabase.from('eggs').delete()` (line 387) -- duplicates `useEggCollection.removeEgg`
+```sql
+SELECT * FROM eggs WHERE farm_id = ? AND laid_date = today
+```
 
-Meanwhile, `CartonCollectionDialog` and `Cartons.tsx` were already migrated. This means eggs saved from the nesting box dialog use completely different code paths than the other two UIs.
+This means any eggs in CRT-003 that were collected on previous days are invisible in the Duty UI. The Cartons page uses `useCartonEggs`, which queries `status = 'in_carton'` with **no date filter**, so it correctly shows all 10 eggs.
+
+The slot grid at line 1100 (`eggs.filter(e => e.carton_id === activeCarton?.id)`) renders empty because the `eggs` array simply doesn't contain those older eggs.
 
 ## The Fix
 
-Replace all duplicate logic in `EggCollectionDialog.tsx` with calls to `useEggCollection` and `useCartonManagement`.
+Replace the local `eggs` state and its today-only query with the shared `useCartonEggs` hook for carton slot rendering. Keep the today-only query solely for the "today's total" counter.
 
-### Specific changes in `EggCollectionDialog.tsx`:
+### Changes in `EggCollectionMode.tsx`:
 
-1. **Remove** the local `generateNextCartonNumber` function (lines 50-61)
-2. **Remove** the local `Carton` and `StagedEgg` interfaces (lines 29-45) -- import from shared hooks instead
-3. **Replace** `useCartonEggs` import with `useEggCollection` and `useCartonManagement`
-4. **Replace** `handleCreateCarton` (lines 237-264) with `useCartonManagement.createCarton()`
-5. **Replace** `findNextEmptySlot` (lines 223-234) -- use the shared hook's slot-finding or keep a lightweight local version that accounts for staged eggs
-6. **Replace** `confirmAndSaveEggs` (lines 314-384) with `useEggCollection.confirmAndSave()`
-7. **Replace** `removeEgg` (lines 387-404) with `useEggCollection.removeEgg()`
-8. **Remove** direct `supabase` import since all DB operations go through hooks
+1. **Import `useCartonEggs`** and call it with the farm ID
+2. **Use `getCartonEggs(activeCarton.id)`** for the slot grid instead of `eggs.filter()`
+3. **Keep the today-only eggs query** only for the `todayTotal` stat counter
+4. **Remove the local `eggs` state** for carton rendering -- it's now redundant with the shared hook
 
-### What stays the same:
-- Voice input handling (unique to this dialog)
-- The visual UI layout and slot grid
-- Local staging logic (stage eggs in memory before confirming)
+### Specific code changes:
 
-## Technical Details
-
-The `confirmAndSaveEggs` replacement maps staged eggs to the `StagedEgg` type from `useEggCollection`, then calls `confirmAndSave()`:
-
+**Line 128** -- Add `useCartonEggs` import:
 ```
-// Before: 150+ lines of manual supabase insert logic
-// After:
-const result = await confirmAndSave(
-  stagedEggs.map(s => ({
-    id: s.id,
-    shell_color: s.shell_color,
-    egg_size: s.egg_size,
-    weight_g: s.weight_g,
-    nesting_box_id: selectedBox.id,
-    nesting_box_name: selectedBox.name_or_number,
-    slot_number: s.slot_number,
-  })),
-  {
-    farmId,
-    userId: user.id,
-    cartonId: activeCarton.id,
-    cartonCapacity: activeCarton.capacity_eggs,
-    cartonDestination: activeCarton.destination || 'sale',
-    housingId: selectedBox.housing_id,
-    nestingBoxId: selectedBox.id,
-  }
-);
+const { getCartonEggs, refetch: refetchCartonEggs } = useCartonEggs(currentFarm?.id);
 ```
 
-The `handleCreateCarton` replacement:
+**Line 694-697** -- Change the eggs query to only be used for today's count:
+```
+// Keep for today's total count only
+const todayEggsQuery = supabase
+  .from('eggs')
+  .select('id')
+  .eq('farm_id', currentFarm.id)
+  .eq('laid_date', today);
+```
 
+**Line 1100** -- Replace local filter with shared hook:
 ```
-// Before: direct supabase insert
-// After:
-const newCarton = await createCarton({
-  capacity: 12,
-  destination: activeCarton?.destination || 'sale',
-});
-if (newCarton) setActiveCartonId(newCarton.id);
+const cartonEggs = activeCarton ? getCartonEggs(activeCarton.id) : [];
 ```
+
+**After saves** -- Also call `refetchCartonEggs()` alongside `refetchEggs()` so the slot grid updates immediately.
 
 ## File to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/EggCollectionDialog.tsx` | Remove all duplicate DB logic; import and use `useEggCollection` + `useCartonManagement` shared hooks |
+| `src/components/duties/EggCollectionMode.tsx` | Use `useCartonEggs` for carton slot display; keep today-only query for daily total stat only |
 
-## Expected Outcome
+## Expected Result
 
-All three egg collection UIs (EggCollectionMode, EggCollectionDialog, CartonCollectionDialog) use the exact same code paths for saving eggs, creating cartons, and finding slots. A save from any UI triggers `useCartonEggs.refetch()`, keeping everything in sync.
-
+Both the Cartons page and the Duty UI will show the same eggs in CRT-003 because they both use `useCartonEggs` as the single source of truth.
