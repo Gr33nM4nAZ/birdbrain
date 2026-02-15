@@ -1,53 +1,90 @@
 
 
-# Fix: Duplicate Mic Button / Overflow in Egg Collection Header
+# Hybrid TTS: Free Browser Voice + Premium ElevenLabs
 
-## Problem
+## Overview
 
-The voice controls row (line 1167) uses `flex justify-between` with **three children**:
-1. Session stats ("0 saved")
-2. Voice mode toggle + mic button (Quick / Smart / Voice)
-3. ElevenLabs attribution badge
+Replace the always-on ElevenLabs TTS with a **two-tier voice system**:
+- **Default (all users)**: Free `window.speechSynthesis` browser API -- zero cost, unlimited, works offline
+- **Premium ("HD Voice")**: ElevenLabs TTS -- gated behind paid/Founding Member subscription tiers
 
-With three items in a `justify-between` row on a narrow mobile screen, the middle group (Quick/Smart/Voice) gets squeezed, and the Voice mic button overflows outside the card's right edge -- appearing as a second floating mic button.
+## How It Works
 
-## Fix
+The `useVoiceReadback` hook becomes tier-aware. It checks the user's subscription and picks the right engine automatically. Premium users get a toggle to switch between "Standard" and "HD" voice.
 
-Move the ElevenLabs badge **outside** the flex row so the `justify-between` only has two children (stats on left, voice controls on right). This gives the voice controls enough room to fit within the card width.
+## Changes
 
-### Changes in `EggCollectionMode.tsx`
+### 1. Rewrite `src/hooks/useVoiceReadback.tsx`
 
-**Lines 1166-1270** -- Restructure:
+- Add a `mode` parameter: `'browser'` (default) or `'elevenlabs'`
+- **Browser mode**: Uses `window.speechSynthesis.speak()` with a `SpeechSynthesisUtterance`. Selects a natural-sounding English voice from `speechSynthesis.getVoices()`. Same `isSpeaking` / `stopSpeaking` / `speakConfirmation` API surface -- zero breaking changes for consumers.
+- **ElevenLabs mode**: Keeps the existing fetch-to-edge-function logic, unchanged.
+- Export a new `setVoiceMode` function so the UI can toggle it.
+- Internally read subscription tier from `useSubscription` to determine which modes are available.
 
+### 2. Update `src/components/duties/EggCollectionMode.tsx`
+
+- Import `useSubscription` (already imported) to check `isFreeTier`
+- Show an "HD Voice" toggle button (small sparkle icon) next to the voice controls **only for paid/Founding users**
+- When toggled ON, call `setVoiceMode('elevenlabs')`; OFF reverts to `'browser'`
+- Free tier users see no toggle -- they always get browser TTS
+- Update the ElevenLabs badge: only show it when HD mode is active
+
+### 3. Update `src/components/duties/HatchCheckMode.tsx`
+
+- Same pattern: default to browser TTS, show HD toggle for premium users only
+- Update ElevenLabs badge visibility
+
+### 4. Update `src/components/qr/QuickCompleteCard.tsx`
+
+- Same pattern for consistency
+
+### 5. Update `src/components/ElevenLabsBadge.tsx`
+
+- No code changes needed, but it will only render when HD mode is active (controlled by parent visibility)
+
+## Technical Details
+
+**Browser SpeechSynthesis implementation:**
+```typescript
+const speakBrowser = (text: string) => {
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 1.05;
+  utterance.pitch = 1.0;
+  // Pick a good English voice
+  const voices = speechSynthesis.getVoices();
+  const preferred = voices.find(v => v.name.includes('Samantha'))
+    || voices.find(v => v.lang.startsWith('en') && v.localService);
+  if (preferred) utterance.voice = preferred;
+  utterance.onend = () => setIsSpeaking(false);
+  speechSynthesis.speak(utterance);
+  setIsSpeaking(true);
+};
 ```
-{/* Session stats + Voice Controls */}
-<div className="mt-4 flex items-center justify-between gap-2">
-  {/* Stats (left) */}
-  <div className="flex items-center gap-3 flex-wrap">
-    ...stats...
-  </div>
-  
-  {/* Voice Controls (right) */}
-  <div className="flex items-center gap-2">
-    ...toggle + mic button...
-  </div>
-</div>
 
-{/* ElevenLabs Attribution - OUTSIDE the flex row, own line */}
-{isOnline && (
-  <div className="mt-3 pt-3 border-t border-border/30">
-    <ElevenLabsBadge variant="banner" />
-  </div>
-)}
+**Tier gating logic:**
+```typescript
+const canUseHDVoice = !isFreeTier; // Paid, Founding, Alpha Founding
 ```
 
-The only actual change is moving the ElevenLabs badge div (lines 1264-1269) from **inside** the `justify-between` flex container to **after** it (after the closing `</div>` on line 1270).
+**HD Voice toggle UI** (compact, next to existing voice controls):
+```
+[Quick | Smart | Voice] [mic] [sparkle HD]
+```
+The sparkle button is only visible for premium users.
 
-Also add `flex-shrink-0` to the voice controls wrapper to prevent the toggle group from compressing on narrow screens, and reduce `min-w-[90px]` on the mic button to `min-w-[80px]` for tighter fit.
+## Cost Impact
 
-## File to Modify
+- Free tier: $0 ElevenLabs spend (browser API is free and unlimited)
+- Premium tier: ElevenLabs costs only when HD is toggled ON -- optional per-session
+- Estimated 90%+ reduction in API calls since most users will be on free tier or leave HD off
+
+## Files to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Move ElevenLabs badge outside the flex row; add flex-shrink-0 to voice controls wrapper |
+| `src/hooks/useVoiceReadback.tsx` | Add browser speechSynthesis engine, mode switching, tier awareness |
+| `src/components/duties/EggCollectionMode.tsx` | Add HD Voice toggle for premium users, conditional ElevenLabs badge |
+| `src/components/duties/HatchCheckMode.tsx` | Same HD toggle pattern |
+| `src/components/qr/QuickCompleteCard.tsx` | Same HD toggle pattern |
 
