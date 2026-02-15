@@ -4367,6 +4367,7 @@ export type Database = {
           id: string
         }[]
       }
+      get_farm_id_from_asset_path: { Args: { path: string }; Returns: string }
       get_farm_referral_stats: { Args: { _farm_id: string }; Returns: Json }
       get_invitation_by_token: {
         Args: { _token: string }
