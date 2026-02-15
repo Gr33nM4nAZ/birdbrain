@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCartonEggs } from '@/hooks/useCartonEggs';
+import { useEggCollection, StagedEgg } from '@/hooks/useEggCollection';
+import { useCartonManagement, Carton } from '@/hooks/useCartonManagement';
 import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
 import { useEggVoiceCommands } from '@/hooks/useEggVoiceCommands';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -26,17 +27,8 @@ interface EggCollectionDialogProps {
   onSuccess: () => void;
 }
 
-// Carton interface with destination
-interface Carton {
-  id: string;
-  carton_number: string;
-  capacity_eggs: number;
-  destination?: 'sale' | 'incubation' | 'farm_consumption';
-  is_for_incubation?: boolean;
-}
-
-// Staged egg (not yet saved to DB) - destination inherited from carton
-interface StagedEgg {
+// Local staged egg (before save) - lighter than the shared StagedEgg
+interface LocalStagedEgg {
   id: string;
   shell_color: string;
   egg_size: string;
@@ -47,21 +39,8 @@ interface StagedEgg {
 const SHELL_COLORS = ['White', 'Cream', 'Brown', 'Light Brown', 'Dark Brown', 'Blue', 'Blue-Green', 'Green', 'Olive', 'Pink-Tinted', 'Speckled'];
 const EGG_SIZES = ['Small', 'Medium', 'Large', 'Extra Large', 'Jumbo'];
 
-// Generate the next carton number
-const generateNextCartonNumber = (existingCartons: any[]) => {
-  if (existingCartons.length === 0) return 'CRT-001';
-  const numbers = existingCartons
-    .map(c => {
-      const match = c.carton_number?.match(/CRT-(\d+)/);
-      return match ? parseInt(match[1], 10) : 0;
-    })
-    .filter(n => !isNaN(n));
-  const maxNumber = numbers.length > 0 ? Math.max(...numbers) : 0;
-  return `CRT-${String(maxNumber + 1).padStart(3, '0')}`;
-};
-
 // Get color stats from staged eggs
-const getColorStats = (eggs: StagedEgg[]) => {
+const getColorStats = (eggs: LocalStagedEgg[]) => {
   const stats: Record<string, number> = {};
   eggs.forEach(egg => {
     stats[egg.shell_color] = (stats[egg.shell_color] || 0) + 1;
@@ -94,13 +73,15 @@ export function EggCollectionDialog({
   const { user } = useAuth();
   const { toast } = useToast();
   
-  // Single source of truth for all egg data
+  // Shared hooks - single source of truth
   const { getCartonEggs, getCartonCount, refetch: refetchEggs } = useCartonEggs(farmId);
+  const { confirmAndSave, removeEgg: removeEggShared } = useEggCollection(farmId);
+  const { createCarton } = useCartonManagement(farmId);
   
   // State for staged eggs (local before confirmation)
-  const [stagedEggs, setStagedEggs] = useState<StagedEgg[]>([]);
+  const [stagedEggs, setStagedEggs] = useState<LocalStagedEgg[]>([]);
   const [savedEggsCount, setSavedEggsCount] = useState(0);
-  const [selectedColor, setSelectedColor] = useState<string | null>(null); // Sticky color mode
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [activeCartonId, setActiveCartonId] = useState<string>('');
   const [activeCarton, setActiveCarton] = useState<Carton | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -138,7 +119,6 @@ export function EggCollectionDialog({
       if (commands.length > 0) {
         let totalStaged = 0;
         for (const cmd of commands) {
-          // Handle set_carton command
           if (cmd.action === 'set_carton' && cmd.carton) {
             const matchedCarton = cartons.find(c => 
               c.carton_number.toLowerCase().includes(cmd.carton!.toLowerCase()) ||
@@ -149,7 +129,6 @@ export function EggCollectionDialog({
               toast({ title: `Switched to ${matchedCarton.carton_number}` });
             }
           }
-          // Handle egg collection
           if (cmd.action === 'collect' && cmd.color) {
             for (let i = 0; i < cmd.count; i++) {
               stageEggRef.current?.(cmd.color);
@@ -178,10 +157,8 @@ export function EggCollectionDialog({
     onError: (error) => toast({ variant: 'destructive', title: 'Voice Error', description: error }),
   });
 
-  // Ref for voice handler
   const stageEggRef = useRef<((color: string) => void) | null>(null);
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (processTimeoutRef.current) {
@@ -200,9 +177,7 @@ export function EggCollectionDialog({
       setShowAllColors(false);
       setEggSize('Large');
       setWeightG('');
-      // Refresh eggs data
       refetchEggs();
-      // Auto-select first available carton
       if (cartons.length > 0 && !activeCartonId) {
         setActiveCartonId(cartons[0].id);
         setActiveCarton(cartons[0] as Carton);
@@ -233,34 +208,17 @@ export function EggCollectionDialog({
     return null;
   }, [activeCarton, cartonEggs, stagedEggs]);
 
-  // Create new carton - inherit destination from current carton
+  // Create new carton via shared hook
   const handleCreateCarton = async () => {
-    if (!farmId) return;
-    
-    const nextNumber = generateNextCartonNumber(cartons);
     const destination = activeCarton?.destination || 'sale';
-    
-    const { data: newCarton, error } = await supabase
-      .from('cartons')
-      .insert({
-        farm_id: farmId,
-        carton_number: nextNumber,
-        capacity_eggs: 12,
-        status: 'open',
-        destination: destination,
-        is_for_incubation: destination === 'incubation',
-      })
-      .select()
-      .single();
-    
-    if (error) {
-      toast({ variant: 'destructive', title: 'Error creating carton', description: error.message });
-      return;
+    const newCarton = await createCarton({
+      capacity: 12,
+      destination,
+    });
+    if (newCarton) {
+      setActiveCartonId(newCarton.id);
+      onSuccess(); // Refresh cartons list in parent
     }
-    
-    toast({ title: `Created ${nextNumber}` });
-    onSuccess(); // Refresh cartons list
-    setActiveCartonId(newCarton.id);
   };
 
   // Trigger confetti for full carton
@@ -273,7 +231,7 @@ export function EggCollectionDialog({
     });
   };
 
-  // Stage egg locally (NOT saved to DB yet) - destination comes from carton
+  // Stage egg locally (NOT saved to DB yet)
   const stageEgg = (color: string) => {
     if (!activeCarton) {
       toast({ variant: 'destructive', title: 'Error', description: 'Please select a carton first' });
@@ -286,7 +244,7 @@ export function EggCollectionDialog({
       return;
     }
 
-    const stagedEgg: StagedEgg = {
+    const stagedEgg: LocalStagedEgg = {
       id: crypto.randomUUID(),
       shell_color: color,
       egg_size: eggSize,
@@ -297,20 +255,17 @@ export function EggCollectionDialog({
     setStagedEggs(prev => [...prev, stagedEgg]);
   };
 
-  // Assign ref for voice handler
   stageEggRef.current = stageEgg;
 
-  // Remove staged egg
   const removeStagedEgg = (stagedId: string) => {
     setStagedEggs(prev => prev.filter(e => e.id !== stagedId));
   };
 
-  // Clear all staged eggs
   const clearStagedEggs = () => {
     setStagedEggs([]);
   };
 
-  // Confirm and save staged eggs to database - destination from carton
+  // Confirm and save staged eggs via shared hook
   const confirmAndSaveEggs = async () => {
     if (!activeCarton || !selectedBox || !user || !farmId || stagedEggs.length === 0) {
       toast({ variant: 'destructive', title: 'Error', description: 'Missing required data' });
@@ -319,62 +274,41 @@ export function EggCollectionDialog({
 
     setIsSaving(true);
 
-    // Get destination from active carton (single source of truth)
-    const cartonDestination = activeCarton.destination || 'sale';
-
     try {
-      // Create collection log
-      const { data: collectionLog } = await supabase
-        .from('egg_collection_logs')
-        .insert({
-          farm_id: farmId,
-          collected_by_user_id: user.id,
-          total_eggs_collected: stagedEggs.length,
-          related_housing_id: selectedBox.housing_id,
-          related_nesting_box_id: selectedBox.id
-        })
-        .select()
-        .single();
+      const result = await confirmAndSave(
+        stagedEggs.map(s => ({
+          id: s.id,
+          shell_color: s.shell_color,
+          egg_size: s.egg_size,
+          weight_g: s.weight_g,
+          nesting_box_id: selectedBox.id,
+          nesting_box_name: selectedBox.name_or_number,
+          slot_number: s.slot_number,
+        })),
+        {
+          farmId,
+          userId: user.id,
+          cartonId: activeCarton.id,
+          cartonCapacity: activeCarton.capacity_eggs,
+          cartonDestination: activeCarton.destination || 'sale',
+          housingId: selectedBox.housing_id,
+          nestingBoxId: selectedBox.id,
+        }
+      );
 
-      // Prepare eggs for bulk insert - inherit destination from carton
-      const eggsToInsert = stagedEggs.map(staged => ({
-        farm_id: farmId,
-        nesting_box_id: selectedBox.id,
-        carton_id: activeCarton.id,
-        shell_color: staged.shell_color,
-        egg_size: staged.egg_size,
-        carton_slot_number: staged.slot_number,
-        laid_date: new Date().toISOString().split('T')[0],
-        status: cartonDestination === 'farm_consumption' ? 'farm_consumption' : 'in_carton',
-        is_for_incubation: cartonDestination === 'incubation',
-        weight_g: staged.weight_g,
-        collection_log_id: collectionLog?.id || null
-      }));
+      if (result.success) {
+        setSavedEggsCount(prev => prev + result.savedEggs.length);
+        setStagedEggs([]);
+        
+        toast({
+          title: `${result.savedEggs.length} eggs saved!`,
+          description: `Added to ${activeCarton.carton_number}`,
+        });
 
-      const { data: newEggs, error } = await supabase
-        .from('eggs')
-        .insert(eggsToInsert)
-        .select();
-
-      if (error) throw error;
-
-      // Update counts
-      setSavedEggsCount(prev => prev + newEggs.length);
-      setStagedEggs([]);
-      
-      // Refresh shared egg data
-      await refetchEggs();
-      
-      toast({
-        title: `${newEggs.length} eggs saved!`,
-        description: `Added to ${activeCarton.carton_number}`,
-      });
-      
-      // Check if carton is now full
-      const newCount = cartonEggs.length + newEggs.length;
-      if (newCount >= activeCarton.capacity_eggs) {
-        triggerConfetti();
-        toast({ title: '🎉 Carton full!', description: 'Great job filling this carton!' });
+        if (result.cartonFull) {
+          triggerConfetti();
+          toast({ title: '🎉 Carton full!', description: 'Great job filling this carton!' });
+        }
       }
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Error', description: error.message });
@@ -383,21 +317,15 @@ export function EggCollectionDialog({
     }
   };
 
-  // Remove saved egg from carton
+  // Remove saved egg via shared hook
   const removeEgg = async (eggId: string, slotNumber: number) => {
     setIsLoading(true);
     try {
-      const { error } = await supabase.from('eggs').delete().eq('id', eggId);
-      if (error) throw error;
-
-      setSavedEggsCount(prev => Math.max(0, prev - 1));
-      
-      // Refresh shared egg data
-      await refetchEggs();
-      
-      toast({ title: `Egg removed from slot ${slotNumber}` });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
+      const success = await removeEggShared(eggId);
+      if (success) {
+        setSavedEggsCount(prev => Math.max(0, prev - 1));
+        toast({ title: `Egg removed from slot ${slotNumber}` });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -406,22 +334,19 @@ export function EggCollectionDialog({
   // Handle color button click (toggle sticky mode)
   const handleColorClick = (color: string) => {
     if (selectedColor === color) {
-      setSelectedColor(null); // Deselect
+      setSelectedColor(null);
     } else {
-      setSelectedColor(color); // Select this color
+      setSelectedColor(color);
     }
   };
 
   // Handle slot click
-  const handleSlotClick = (egg: any, slotNumber: number, isStaged: boolean, stagedEgg?: StagedEgg) => {
+  const handleSlotClick = (egg: any, slotNumber: number, isStaged: boolean, stagedEgg?: LocalStagedEgg) => {
     if (egg) {
-      // Remove saved egg
       removeEgg(egg.id, slotNumber);
     } else if (isStaged && stagedEgg) {
-      // Remove staged egg
       removeStagedEgg(stagedEgg.id);
     } else if (selectedColor) {
-      // Sticky mode: stage egg of selected color
       stageEgg(selectedColor);
     }
   };
@@ -433,12 +358,11 @@ export function EggCollectionDialog({
       if (!confirmed) return;
     }
     if (savedEggsCount > 0) {
-      onSuccess(); // Refresh data
+      onSuccess();
     }
     onOpenChange(false);
   };
 
-  // Calculate grid columns based on carton capacity
   const getGridCols = () => {
     if (!activeCarton) return 6;
     if (activeCarton.capacity_eggs <= 6) return 3;
@@ -721,7 +645,7 @@ export function EggCollectionDialog({
             )}
           </div>
 
-          {/* Advanced options - removed Egg Destination selector */}
+          {/* Advanced options */}
           <Collapsible open={showAdvanced} onOpenChange={setShowAdvanced}>
             <CollapsibleTrigger asChild>
               <Button variant="ghost" size="sm" className="w-full justify-between text-xs text-muted-foreground">
