@@ -1,74 +1,87 @@
 
 
-# Fix: Auto-Trigger TTS Readback After Voice Staging
+# Refactor EggCollectionDialog to Use Shared Hooks
 
-## The Real User Flow
+## The Problem
 
-1. User taps mic button to start voice input
-2. User speaks: "3 white eggs from box A2"
-3. Eggs get staged in the UI
-4. **TTS immediately reads back**: "We got 3 white eggs from nesting box A2 going to CRT-002. Would you like me to save?"
-5. User says "save" (commits) or "start over" (clears)
+`EggCollectionDialog.tsx` was never migrated to the shared hooks. It still contains:
 
-## What's Wrong Now
+- Its own `generateNextCartonNumber()` function (line 51) -- duplicates `useCartonManagement`
+- Its own `findNextEmptySlot()` function (line 224) -- duplicates `useEggCollection`
+- Its own `handleCreateCarton()` with direct `supabase.from('cartons').insert()` (line 237) -- duplicates `useCartonManagement.createCarton`
+- Its own `confirmAndSaveEggs()` with direct `supabase.from('eggs').insert()` (line 314) -- duplicates `useEggCollection.confirmAndSave`
+- Its own `removeEgg()` with direct `supabase.from('eggs').delete()` (line 387) -- duplicates `useEggCollection.removeEgg`
 
-The TTS readback only triggers when the user says "done" or "save" -- it requires a **separate voice command** after staging. The user has to:
-1. Speak egg info (stages eggs)
-2. Then say "done" (triggers readback)
-3. Then say "save" again (commits)
-
-That's 3 steps instead of 2, and defeats the hands-free purpose.
+Meanwhile, `CartonCollectionDialog` and `Cartons.tsx` were already migrated. This means eggs saved from the nesting box dialog use completely different code paths than the other two UIs.
 
 ## The Fix
 
-After voice input stages eggs (`totalCollected > 0`), automatically call `triggerReadbackConfirmation()`. This happens in two places (Smart Mode and Quick Mode voice handlers).
+Replace all duplicate logic in `EggCollectionDialog.tsx` with calls to `useEggCollection` and `useCartonManagement`.
 
-### Changes in `EggCollectionMode.tsx`
+### Specific changes in `EggCollectionDialog.tsx`:
 
-**Smart Mode handler (around line 532):** Replace the toast-only feedback with an auto-readback trigger:
+1. **Remove** the local `generateNextCartonNumber` function (lines 50-61)
+2. **Remove** the local `Carton` and `StagedEgg` interfaces (lines 29-45) -- import from shared hooks instead
+3. **Replace** `useCartonEggs` import with `useEggCollection` and `useCartonManagement`
+4. **Replace** `handleCreateCarton` (lines 237-264) with `useCartonManagement.createCarton()`
+5. **Replace** `findNextEmptySlot` (lines 223-234) -- use the shared hook's slot-finding or keep a lightweight local version that accounts for staged eggs
+6. **Replace** `confirmAndSaveEggs` (lines 314-384) with `useEggCollection.confirmAndSave()`
+7. **Replace** `removeEgg` (lines 387-404) with `useEggCollection.removeEgg()`
+8. **Remove** direct `supabase` import since all DB operations go through hooks
+
+### What stays the same:
+- Voice input handling (unique to this dialog)
+- The visual UI layout and slot grid
+- Local staging logic (stage eggs in memory before confirming)
+
+## Technical Details
+
+The `confirmAndSaveEggs` replacement maps staged eggs to the `StagedEgg` type from `useEggCollection`, then calls `confirmAndSave()`:
 
 ```
-// BEFORE:
-if (totalCollected > 0) {
-  toast({ title: `Smart: ${totalCollected} eggs staged` });
-}
-
-// AFTER:
-if (totalCollected > 0 && !confirmedSave) {
-  // Auto-trigger TTS readback after staging
-  triggerReadbackConfirmationRef.current?.();
-}
+// Before: 150+ lines of manual supabase insert logic
+// After:
+const result = await confirmAndSave(
+  stagedEggs.map(s => ({
+    id: s.id,
+    shell_color: s.shell_color,
+    egg_size: s.egg_size,
+    weight_g: s.weight_g,
+    nesting_box_id: selectedBox.id,
+    nesting_box_name: selectedBox.name_or_number,
+    slot_number: s.slot_number,
+  })),
+  {
+    farmId,
+    userId: user.id,
+    cartonId: activeCarton.id,
+    cartonCapacity: activeCarton.capacity_eggs,
+    cartonDestination: activeCarton.destination || 'sale',
+    housingId: selectedBox.housing_id,
+    nestingBoxId: selectedBox.id,
+  }
+);
 ```
 
-**Quick Mode handler (around line 591):** Same change:
+The `handleCreateCarton` replacement:
 
 ```
-// BEFORE:
-if (totalCollected > 0) {
-  toast({ title: `Voice: ${totalCollected} eggs staged` });
-}
-
-// AFTER:
-if (totalCollected > 0 && !confirmedSave) {
-  triggerReadbackConfirmationRef.current?.();
-}
+// Before: direct supabase insert
+// After:
+const newCarton = await createCarton({
+  capacity: 12,
+  destination: activeCarton?.destination || 'sale',
+});
+if (newCarton) setActiveCartonId(newCarton.id);
 ```
 
-The `!confirmedSave` guard prevents double-triggering if the user says "3 white eggs, save" in a single utterance (in that case, the confirm flow already handles it).
-
-### Revert the button change
-
-The "Confirm & Add" button should go back to saving directly (`confirmAndSaveEggs`), since the two-tap flow is not the intended UX. The hands-free readback is voice-driven, and the button is a manual fallback for when voice isn't being used.
-
-## Files to Modify
+## File to Modify
 
 | File | Change |
 |------|--------|
-| `src/components/duties/EggCollectionMode.tsx` | Auto-trigger readback after `totalCollected > 0` in both Smart and Quick mode handlers; revert button to direct save |
+| `src/components/EggCollectionDialog.tsx` | Remove all duplicate DB logic; import and use `useEggCollection` + `useCartonManagement` shared hooks |
 
-## What Stays the Same
+## Expected Outcome
 
-- The `triggerReadbackConfirmation` function (already works correctly)
-- The voice "save"/"done" confirmation flow (still needed as the second step)
-- The iOS audio unlock in `useVoiceReadback.tsx` (still needed for mobile playback)
-- The "start over" / cancel voice command (already clears staged eggs)
+All three egg collection UIs (EggCollectionMode, EggCollectionDialog, CartonCollectionDialog) use the exact same code paths for saving eggs, creating cartons, and finding slots. A save from any UI triggers `useCartonEggs.refetch()`, keeping everything in sync.
+
