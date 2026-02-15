@@ -1,90 +1,107 @@
 
 
-# Hybrid TTS: Free Browser Voice + Premium ElevenLabs
+# Stripe Paywall for AI Voice Assistance + Credits Stay Hidden
 
 ## Overview
 
-Replace the always-on ElevenLabs TTS with a **two-tier voice system**:
-- **Default (all users)**: Free `window.speechSynthesis` browser API -- zero cost, unlimited, works offline
-- **Premium ("HD Voice")**: ElevenLabs TTS -- gated behind paid/Founding Member subscription tiers
+Set up Stripe integration for payments, add "AI Voice Assistant" as a $20/mo subscription product, and gate the HD Voice (ElevenLabs) + Smart Mode (AI parsing) behind a Stripe-powered paywall. Credits remain hidden throughout -- no changes needed there since they're already commented out.
 
-## How It Works
+## Step 1: Enable Stripe
 
-The `useVoiceReadback` hook becomes tier-aware. It checks the user's subscription and picks the right engine automatically. Premium users get a toggle to switch between "Standard" and "HD" voice.
+- Use the Stripe integration tool to collect your Stripe secret key
+- This unlocks Stripe product/price creation and checkout session tools
 
-## Changes
+## Step 2: Create Stripe Product
 
-### 1. Rewrite `src/hooks/useVoiceReadback.tsx`
+- Create a "AI Voice Assistant" product in Stripe at **$20/mo** recurring
+- This covers HD Voice (ElevenLabs TTS) and Smart Mode (AI parsing via Lovable AI)
 
-- Add a `mode` parameter: `'browser'` (default) or `'elevenlabs'`
-- **Browser mode**: Uses `window.speechSynthesis.speak()` with a `SpeechSynthesisUtterance`. Selects a natural-sounding English voice from `speechSynthesis.getVoices()`. Same `isSpeaking` / `stopSpeaking` / `speakConfirmation` API surface -- zero breaking changes for consumers.
-- **ElevenLabs mode**: Keeps the existing fetch-to-edge-function logic, unchanged.
-- Export a new `setVoiceMode` function so the UI can toggle it.
-- Internally read subscription tier from `useSubscription` to determine which modes are available.
+## Step 3: Add Database Support
 
-### 2. Update `src/components/duties/EggCollectionMode.tsx`
+Add a new table to track voice subscriptions and link them to Stripe:
 
-- Import `useSubscription` (already imported) to check `isFreeTier`
-- Show an "HD Voice" toggle button (small sparkle icon) next to the voice controls **only for paid/Founding users**
-- When toggled ON, call `setVoiceMode('elevenlabs')`; OFF reverts to `'browser'`
-- Free tier users see no toggle -- they always get browser TTS
-- Update the ElevenLabs badge: only show it when HD mode is active
+```text
+voice_subscriptions
+  - id (UUID, PK)
+  - user_id (UUID, references profiles)
+  - farm_id (UUID, references farms)
+  - stripe_subscription_id (TEXT, unique)
+  - stripe_customer_id (TEXT)
+  - status (TEXT: 'active', 'canceled', 'past_due', 'trialing')
+  - current_period_end (TIMESTAMPTZ)
+  - created_at / updated_at
+```
 
-### 3. Update `src/components/duties/HatchCheckMode.tsx`
+Also add an `upgrade_pricing` row for `ai_voice` at $20/mo and a `feature_modules` row for `ai_voice`.
 
-- Same pattern: default to browser TTS, show HD toggle for premium users only
-- Update ElevenLabs badge visibility
+RLS policies: users can only read their own farm's voice subscription records.
 
-### 4. Update `src/components/qr/QuickCompleteCard.tsx`
+## Step 4: Create Stripe Checkout Edge Function
 
+- Build `create-voice-checkout` edge function
+- Creates a Stripe Checkout Session for the $20/mo AI Voice plan
+- Uses Stripe Customer portal for managing/canceling
+- Returns checkout URL to redirect user
+
+## Step 5: Create Stripe Webhook Edge Function
+
+- Build `stripe-webhook` edge function
+- Listens for `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`
+- Updates `voice_subscriptions` table status accordingly
+
+## Step 6: Create `useVoiceSubscription` Hook
+
+- Queries `voice_subscriptions` for the current user/farm
+- Exposes `hasVoiceAccess` boolean (true if active subscription OR Founding/Alpha Founding member)
+- Exposes `startCheckout()` to redirect to Stripe
+- Exposes `manageSubscription()` for the Stripe Customer Portal
+
+## Step 7: Update UI Gating
+
+### EggCollectionMode.tsx
+- Replace the current `!isFreeTier` check on the HD Voice toggle with `hasVoiceAccess`
+- When a non-subscriber taps the HD button, show the upgrade dialog with a "$20/mo" CTA that calls `startCheckout()`
+- Also gate Smart Mode (AI parsing) behind `hasVoiceAccess` -- free users only get Quick Mode + Standard Voice
+
+### HatchCheckMode.tsx
+- Same gating pattern: HD Voice toggle requires `hasVoiceAccess`
+
+### QuickCompleteCard.tsx
 - Same pattern for consistency
 
-### 5. Update `src/components/ElevenLabsBadge.tsx`
+## Step 8: Credits Remain Hidden
 
-- No code changes needed, but it will only render when HD mode is active (controlled by parent visibility)
+No changes needed -- credits are already commented out in:
+- `UpgradeWithCreditsDialog.tsx` (credit balance + unlock UI commented out)
+- `App.tsx` (credits route commented out)
+- Backend credit tracking continues silently for future use
 
-## Technical Details
+## What's Gated Behind $20/mo
 
-**Browser SpeechSynthesis implementation:**
-```typescript
-const speakBrowser = (text: string) => {
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.rate = 1.05;
-  utterance.pitch = 1.0;
-  // Pick a good English voice
-  const voices = speechSynthesis.getVoices();
-  const preferred = voices.find(v => v.name.includes('Samantha'))
-    || voices.find(v => v.lang.startsWith('en') && v.localService);
-  if (preferred) utterance.voice = preferred;
-  utterance.onend = () => setIsSpeaking(false);
-  speechSynthesis.speak(utterance);
-  setIsSpeaking(true);
-};
-```
+| Feature | Free Users | $20/mo Subscribers |
+|---------|-----------|-------------------|
+| Standard Voice (browser TTS) | Yes | Yes |
+| HD Voice (ElevenLabs) | No | Yes |
+| Quick Mode (regex parsing) | Yes | Yes |
+| Smart Mode (AI parsing) | No | Yes |
+| Voice input (microphone) | Yes | Yes |
 
-**Tier gating logic:**
-```typescript
-const canUseHDVoice = !isFreeTier; // Paid, Founding, Alpha Founding
-```
-
-**HD Voice toggle UI** (compact, next to existing voice controls):
-```
-[Quick | Smart | Voice] [mic] [sparkle HD]
-```
-The sparkle button is only visible for premium users.
-
-## Cost Impact
-
-- Free tier: $0 ElevenLabs spend (browser API is free and unlimited)
-- Premium tier: ElevenLabs costs only when HD is toggled ON -- optional per-session
-- Estimated 90%+ reduction in API calls since most users will be on free tier or leave HD off
+## Files to Create
+| File | Purpose |
+|------|---------|
+| `supabase/functions/create-voice-checkout/index.ts` | Stripe checkout session creation |
+| `supabase/functions/stripe-webhook/index.ts` | Stripe webhook handler |
+| `src/hooks/useVoiceSubscription.tsx` | Voice subscription state + checkout trigger |
 
 ## Files to Modify
-
 | File | Change |
 |------|--------|
-| `src/hooks/useVoiceReadback.tsx` | Add browser speechSynthesis engine, mode switching, tier awareness |
-| `src/components/duties/EggCollectionMode.tsx` | Add HD Voice toggle for premium users, conditional ElevenLabs badge |
-| `src/components/duties/HatchCheckMode.tsx` | Same HD toggle pattern |
-| `src/components/qr/QuickCompleteCard.tsx` | Same HD toggle pattern |
+| `src/components/duties/EggCollectionMode.tsx` | Gate HD Voice + Smart Mode behind `hasVoiceAccess` |
+| `src/components/duties/HatchCheckMode.tsx` | Gate HD Voice behind `hasVoiceAccess` |
+| `src/components/qr/QuickCompleteCard.tsx` | Gate HD Voice behind `hasVoiceAccess` |
+
+## Database Migration
+- Create `voice_subscriptions` table with RLS
+- Insert `ai_voice` row into `upgrade_pricing` ($20/mo, $200/yr)
+- Insert `ai_voice` row into `feature_modules`
 
