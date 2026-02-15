@@ -1179,7 +1179,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </div>
               
               {/* Voice Controls - Mode Toggle + Mic Button together */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-shrink-0">
                 {/* Voice Mode Toggle */}
                 <ToggleGroup 
                   type="single" 
@@ -1234,7 +1234,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                           variant={isListening ? "destructive" : "default"}
                           size="sm"
                           className={cn(
-                            "gap-2 transition-all min-w-[90px]",
+                            "gap-2 transition-all min-w-[80px]",
                             isListening && "animate-pulse",
                             !isOnline && "opacity-50"
                           )}
@@ -1260,14 +1260,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   </Tooltip>
                 </TooltipProvider>
               </div>
-              
-              {/* ElevenLabs Attribution - Prominent, own line, hidden when offline */}
-              {isOnline && (
-                <div className="mt-3 pt-3 border-t border-border/30">
-                  <ElevenLabsBadge variant="banner" />
-                </div>
-              )}
             </div>
+            
+            {/* ElevenLabs Attribution - Own line, hidden when offline */}
+            {isOnline && (
+              <div className="mt-3 pt-3 border-t border-border/30">
+                <ElevenLabsBadge variant="banner" />
+              </div>
+            )}
             
             {/* Voice hint - moved here near voice controls */}
             {!isListening && (
