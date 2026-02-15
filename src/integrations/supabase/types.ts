@@ -4107,6 +4107,92 @@ export type Database = {
           },
         ]
       }
+      voice_training_logs: {
+        Row: {
+          available_boxes: string[] | null
+          available_cartons: string[] | null
+          available_colors: string[] | null
+          confidence_score: number | null
+          correction_type: string | null
+          created_at: string
+          duration_ms: number | null
+          farm_id: string
+          final_commands: Json | null
+          id: string
+          parse_mode: string
+          parsed_commands: Json | null
+          raw_transcript: string
+          session_id: string | null
+          user_id: string
+          was_corrected: boolean | null
+        }
+        Insert: {
+          available_boxes?: string[] | null
+          available_cartons?: string[] | null
+          available_colors?: string[] | null
+          confidence_score?: number | null
+          correction_type?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          farm_id: string
+          final_commands?: Json | null
+          id?: string
+          parse_mode?: string
+          parsed_commands?: Json | null
+          raw_transcript: string
+          session_id?: string | null
+          user_id: string
+          was_corrected?: boolean | null
+        }
+        Update: {
+          available_boxes?: string[] | null
+          available_cartons?: string[] | null
+          available_colors?: string[] | null
+          confidence_score?: number | null
+          correction_type?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          farm_id?: string
+          final_commands?: Json | null
+          id?: string
+          parse_mode?: string
+          parsed_commands?: Json | null
+          raw_transcript?: string
+          session_id?: string | null
+          user_id?: string
+          was_corrected?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voice_training_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voice_training_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voice_training_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voice_training_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       egg_freshness_analytics: {

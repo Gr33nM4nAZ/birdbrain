@@ -16,6 +16,7 @@ import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useNestingBoxPhonetics, findBoxByPhonetic } from '@/hooks/useNestingBoxPhonetics';
 import { useCartonManagement, Carton } from '@/hooks/useCartonManagement';
 import { useEggCollection, StagedEgg } from '@/hooks/useEggCollection';
+import { useVoiceTrainingLogger } from '@/hooks/useVoiceTrainingLogger';
 import { useCartonEggs } from '@/hooks/useCartonEggs';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
@@ -205,6 +206,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   
   // Voice parsing mode: 'local' (Quick Mode) or 'ai' (Smart Mode)
   const [parseMode, setParseMode] = useState<'local' | 'ai'>('local');
+  
+  // Voice training logger for ML data collection
+  const { logParsedCommand, logConfirmation, logCancellation, resetSession } = useVoiceTrainingLogger();
   
   // Can use AI parsing? Founding members always, paid users if they have credits
   const canUseAI = isFoundingMember || isAlphaFoundingMember || !isFreeTier;
@@ -482,8 +486,20 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         }
         
         // Use AI parser with full context (colors + nesting boxes)
+        const parseStartTime = Date.now();
         const aiCommands = await parseWithAI(fullTranscript, quickColors, boxNames);
+        const parseDurationMs = Date.now() - parseStartTime;
         if (aiCommands.length > 0) {
+          // Log to voice training pipeline
+          const cartonNames = cartons.map(c => c.carton_number);
+          logParsedCommand(fullTranscript, aiCommands, 'smart', {
+            availableColors: quickColors,
+            availableBoxes: boxNames,
+            availableCartons: cartonNames,
+            confidenceScore: 0.85,
+            durationMs: parseDurationMs,
+          });
+          
           const { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh } = processAICommands(aiCommands);
           
           // Handle mic control via voice
@@ -544,8 +560,20 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         }
       } else {
         // Use local (quick) parser - now handles all command types!
+        const parseStartTimeLocal = Date.now();
         const commands = parseTranscript(fullTranscript);
+        const parseDurationMsLocal = Date.now() - parseStartTimeLocal;
         if (commands.length > 0) {
+          // Log to voice training pipeline
+          const cartonNames = cartons.map(c => c.carton_number);
+          logParsedCommand(fullTranscript, commands, 'quick', {
+            availableColors: quickColors,
+            availableBoxes: boxNames,
+            availableCartons: cartonNames,
+            confidenceScore: 1.0,
+            durationMs: parseDurationMsLocal,
+          });
+          
           const { totalCollected, confirmedSave, cancelled, micOn, micOff, micRefresh } = processLocalCommands(commands);
           
           // Handle mic control via voice
@@ -859,6 +887,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
 
   // Clear all staged eggs
   const clearStagedEggs = () => {
+    logCancellation();
     setStagedEggs([]);
   };
 
@@ -870,6 +899,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     if (!currentFarm || !user || !activeCarton || stagedEggs.length === 0) return;
 
     setIsSaving(true);
+    
+    // Log confirmation to voice training pipeline
+    const finalEggCommands = stagedEggs.map(e => ({ color: e.shell_color, count: 1 }));
+    logConfirmation(finalEggCommands);
+    
     const today = new Date().toISOString().split('T')[0];
     
     // Query ALL used slot numbers for this carton to find gaps
