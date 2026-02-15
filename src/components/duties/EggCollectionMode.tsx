@@ -191,8 +191,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Audio feedback for hands-free experience
   const { play: playAudio } = useAudioFeedback();
   
-  // TTS voice readback for confirmation
-  const { speakConfirmation, stopSpeaking, isSpeaking } = useVoiceReadback();
+  // TTS voice readback for confirmation (hybrid: browser default, ElevenLabs premium)
+  const { speakConfirmation, stopSpeaking, isSpeaking, voiceMode, setVoiceMode } = useVoiceReadback();
   
   // Offline sync for collecting eggs without internet
   const { 
@@ -1260,10 +1260,35 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                   </Tooltip>
                 </TooltipProvider>
               </div>
+
+              {/* HD Voice toggle for premium users */}
+              {!isFreeTier && (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant={voiceMode === 'elevenlabs' ? 'default' : 'outline'}
+                        size="sm"
+                        className={cn(
+                          "h-8 px-2 text-xs gap-1",
+                          voiceMode === 'elevenlabs' && "bg-amber-500 hover:bg-amber-600 text-white"
+                        )}
+                        onClick={() => setVoiceMode(voiceMode === 'elevenlabs' ? 'browser' : 'elevenlabs')}
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        HD
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p className="text-xs">{voiceMode === 'elevenlabs' ? 'Using premium HD voice (ElevenLabs)' : 'Switch to premium HD voice'}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
             </div>
             
-            {/* ElevenLabs Attribution - Own line, hidden when offline */}
-            {isOnline && (
+            {/* ElevenLabs Attribution - Only show when HD mode is active */}
+            {isOnline && voiceMode === 'elevenlabs' && (
               <div className="mt-3 pt-3 border-t border-border/30">
                 <ElevenLabsBadge variant="banner" />
               </div>
