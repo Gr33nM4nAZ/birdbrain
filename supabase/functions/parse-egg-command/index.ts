@@ -219,6 +219,7 @@ ${availableColors ? `\nAvailable egg colors on this farm: ${availableColors.join
 ${availableBoxes && availableBoxes.length > 0 ? `\nAvailable nesting boxes (with common mishearings):\n${formatBoxesWithPhonetics(availableBoxes)}` : ""}
 ${availableCartons && availableCartons.length > 0 ? `\nAvailable cartons:\n${formatCartonsWithPhonetics(availableCartons)}` : ""}`;
 
+    const startTime = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -278,9 +279,22 @@ ${availableCartons && availableCartons.length > 0 ? `\nAvailable cartons:\n${for
       parsed = { commands: [], isQuery: false };
     }
 
-    console.log("[parse-egg-command] Parsed result:", parsed);
+    const durationMs = Date.now() - startTime;
 
-    return new Response(JSON.stringify(parsed), {
+    // Add timing and confidence metadata
+    const confidenceScore = parsed.commands?.length > 0 ? 0.85 : 0.0;
+    const enrichedResponse = {
+      ...parsed,
+      metadata: {
+        duration_ms: durationMs,
+        confidence_score: confidenceScore,
+        model: "google/gemini-3-flash-preview",
+      },
+    };
+
+    console.log("[parse-egg-command] Parsed result:", enrichedResponse);
+
+    return new Response(JSON.stringify(enrichedResponse), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
