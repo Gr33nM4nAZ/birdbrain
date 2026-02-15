@@ -99,7 +99,15 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const { data: subData, error: subError } = await supabase
         .from('user_subscriptions')
         .select(`
-          *,
+          id,
+          user_id,
+          plan_id,
+          status,
+          start_date,
+          end_date,
+          trial_ends_at,
+          payment_status,
+          created_at,
           plan:subscription_plans(*)
         `)
         .eq('user_id', user.id)
