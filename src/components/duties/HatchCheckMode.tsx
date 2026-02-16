@@ -392,30 +392,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
           >
             {isConnecting ? <Loader2 className="h-6 w-6 animate-spin" /> : isListening ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
           </Button>
-          {/* HD Voice toggle for premium users */}
-          {!isFreeTier && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant={voiceMode === 'elevenlabs' ? 'default' : 'outline'}
-                    size="sm"
-                    className={cn(
-                      "rounded-full h-10 w-10 p-0",
-                      voiceMode === 'elevenlabs' && "bg-amber-500 hover:bg-amber-600 text-white"
-                    )}
-                    onClick={() => setVoiceMode(voiceMode === 'elevenlabs' ? 'browser' : 'elevenlabs')}
-                  >
-                    <Sparkles className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p className="text-xs">{voiceMode === 'elevenlabs' ? 'HD Voice ON (ElevenLabs)' : 'Switch to HD Voice'}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
-          {voiceMode === 'elevenlabs' && <ElevenLabsBadge />}
+          {/* HD Voice toggle - currently disabled while we optimize costs */}
         </div>
       </div>
     </AppLayout>

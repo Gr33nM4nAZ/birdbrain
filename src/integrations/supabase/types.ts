@@ -3666,6 +3666,51 @@ export type Database = {
           },
         ]
       }
+      smart_mode_usage: {
+        Row: {
+          created_at: string
+          farm_id: string
+          id: string
+          month_key: string
+          updated_at: string
+          usage_count: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          farm_id: string
+          id?: string
+          month_key: string
+          updated_at?: string
+          usage_count?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          farm_id?: string
+          id?: string
+          month_key?: string
+          updated_at?: string
+          usage_count?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "smart_mode_usage_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "smart_mode_usage_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       social_share_fragments: {
         Row: {
           created_at: string | null
@@ -4385,6 +4430,10 @@ export type Database = {
       get_user_farm_role: {
         Args: { _farm_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
+      }
+      increment_smart_mode_usage: {
+        Args: { _farm_id: string }
+        Returns: number
       }
       is_super_admin: { Args: { _user_id?: string }; Returns: boolean }
       process_referral: {
