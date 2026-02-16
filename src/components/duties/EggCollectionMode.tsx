@@ -8,7 +8,7 @@ import { useLocationBreedColors, getGuessedSource } from '@/hooks/useLocationBre
 import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
 import { useEggVoiceCommands, EggDestination, VoiceAction } from '@/hooks/useEggVoiceCommands';
 import { useAIParser, AIEggCommand } from '@/hooks/useAIParser';
-import { useUserCredits } from '@/hooks/useUserCredits';
+import { useSmartModeAccess } from '@/hooks/useSmartModeAccess';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useAudioFeedback } from '@/hooks/useAudioFeedback';
 import { useVoiceReadback } from '@/hooks/useVoiceReadback';
@@ -186,8 +186,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   const { parseWithAI, isLoading: isAIParsing } = useAIParser({
     onError: (error) => toast({ variant: 'destructive', title: 'AI Parse Error', description: error }),
   });
-  const { balance: creditBalance, spendCredits, refetch: refetchCredits } = useUserCredits();
   const { isFoundingMember, isAlphaFoundingMember, isFreeTier } = useSubscription();
+  const { canUseSmartMode, hasRemainingCommands, usedThisMonth, monthlyLimit, remaining, consumeCommand } = useSmartModeAccess();
   
   // Audio feedback for hands-free experience
   const { play: playAudio } = useAudioFeedback();
@@ -210,9 +210,9 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   // Voice training logger for ML data collection
   const { logParsedCommand, logConfirmation, logCancellation, resetSession } = useVoiceTrainingLogger();
   
-  // Can use AI parsing? Founding members always, paid users if they have credits
-  const canUseAI = isFoundingMember || isAlphaFoundingMember || !isFreeTier;
-  const hasCreditsForAI = isFoundingMember || isAlphaFoundingMember || creditBalance >= 1;
+  // Can use AI parsing? Everyone gets 10 free/month, Founding = unlimited
+  const canUseAI = canUseSmartMode;
+  const hasCreditsForAI = hasRemainingCommands;
 
   // Voice transcript buffer for debounced processing
   const transcriptBufferRef = useRef<string[]>([]);
@@ -471,18 +471,16 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
       
       // Use AI parsing if Smart Mode is enabled and user can use it
       if (parseMode === 'ai' && canUseAI) {
-        // Spend credit if not a founding member
-        if (!isFoundingMember && !isAlphaFoundingMember) {
-          const spent = await spendCredits(1, 'Smart Voice Command');
-          if (!spent) {
-            toast({ 
-              variant: 'destructive', 
-              title: 'Not enough credits', 
-              description: 'Switch to Quick Mode or earn more credits via referrals' 
-            });
-            return;
-          }
-          refetchCredits();
+        // Consume a Smart Mode command
+        const allowed = await consumeCommand();
+        if (!allowed) {
+          toast({ 
+            variant: 'destructive', 
+            title: 'Monthly limit reached', 
+            description: `You've used all ${monthlyLimit} Smart Mode commands this month. Switch to Quick Mode or upgrade for unlimited.` 
+          });
+          setParseMode('local');
+          return;
         }
         
         // Use AI parser with full context (colors + nesting boxes)
@@ -548,11 +546,11 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
           
           // Auto-trigger TTS readback after staging eggs
           if (totalCollected > 0 && !confirmedSave) {
-            const creditsMsg = (!isFoundingMember && !isAlphaFoundingMember) 
-              ? ` (${creditBalance - 1} credits left)` 
+            const usageMsg = (remaining !== null) 
+              ? ` (${remaining - 1} left this month)` 
               : '';
             toast({
-              title: `🧠 Smart: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged${creditsMsg}`,
+              title: `🧠 Smart: ${totalCollected} egg${totalCollected > 1 ? 's' : ''} staged${usageMsg}`,
             });
             // Auto-trigger TTS readback so user hears summary hands-free
             setTimeout(() => { triggerReadbackConfirmationRef.current?.(); }, 300);
@@ -630,7 +628,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
         }
       }
     }, 1500);
-  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, spendCredits, refetchCredits, creditBalance, quickColors, boxNames, processAICommands, processLocalCommands, toast]);
+  }, [parseTranscript, parseWithAI, parseMode, canUseAI, isFoundingMember, isAlphaFoundingMember, consumeCommand, remaining, monthlyLimit, quickColors, boxNames, processAICommands, processLocalCommands, toast]);
 
   const {
     isListening,
@@ -1234,25 +1232,25 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                         <span>
                           <ToggleGroupItem 
                             value="ai" 
-                            disabled={!canUseAI || (!hasCreditsForAI && !isFoundingMember && !isAlphaFoundingMember)}
+                            disabled={!canUseAI || !hasCreditsForAI}
                             className={cn(
                               "text-xs px-2 py-1 h-8 data-[state=on]:bg-amber-500 data-[state=on]:text-white",
-                              !canUseAI && "opacity-50"
+                              !hasCreditsForAI && "opacity-50"
                             )}
                           >
                             <Sparkles className="h-3 w-3 mr-1" />
                             Smart
-                            {canUseAI && !isFoundingMember && !isAlphaFoundingMember && (
+                            {remaining !== null && (
                               <Badge variant="outline" className="ml-1 text-[10px] px-1 py-0 border-current">
-                                1cr
+                                {remaining}
                               </Badge>
                             )}
                           </ToggleGroupItem>
                         </span>
                       </TooltipTrigger>
-                      {!canUseAI && (
+                      {!hasCreditsForAI && (
                         <TooltipContent>
-                          <p className="text-xs">Upgrade for AI-powered voice commands</p>
+                          <p className="text-xs">Monthly Smart Mode limit reached. Upgrade for unlimited.</p>
                         </TooltipContent>
                       )}
                     </Tooltip>
@@ -1295,38 +1293,8 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 </TooltipProvider>
               </div>
 
-              {/* HD Voice toggle for premium users */}
-              {!isFreeTier && (
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant={voiceMode === 'elevenlabs' ? 'default' : 'outline'}
-                        size="sm"
-                        className={cn(
-                          "h-8 px-2 text-xs gap-1",
-                          voiceMode === 'elevenlabs' && "bg-amber-500 hover:bg-amber-600 text-white"
-                        )}
-                        onClick={() => setVoiceMode(voiceMode === 'elevenlabs' ? 'browser' : 'elevenlabs')}
-                      >
-                        <Sparkles className="h-3 w-3" />
-                        HD
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p className="text-xs">{voiceMode === 'elevenlabs' ? 'Using premium HD voice (ElevenLabs)' : 'Switch to premium HD voice'}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              )}
+              {/* HD Voice toggle - currently disabled while we optimize costs */}
             </div>
-            
-            {/* ElevenLabs Attribution - Only show when HD mode is active */}
-            {isOnline && voiceMode === 'elevenlabs' && (
-              <div className="mt-3 pt-3 border-t border-border/30">
-                <ElevenLabsBadge variant="banner" />
-              </div>
-            )}
             
             {/* Voice hint - moved here near voice controls */}
             {!isListening && (
@@ -1343,14 +1311,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
               </div>
             )}
 
-            {/* Credit balance indicator when Smart Mode active */}
-            {parseMode === 'ai' && !isFoundingMember && !isAlphaFoundingMember && (
+            {/* Smart Mode usage indicator */}
+            {parseMode === 'ai' && remaining !== null && (
               <div className="mt-2 flex items-center justify-end gap-2">
                 <Badge variant="outline" className="text-xs">
-                  {creditBalance} credits
+                  {remaining}/{monthlyLimit} left this month
                 </Badge>
-                {!hasCreditsForAI && (
-                  <span className="text-xs text-destructive">Not enough credits</span>
+                {!hasRemainingCommands && (
+                  <span className="text-xs text-destructive">Limit reached</span>
                 )}
               </div>
             )}
