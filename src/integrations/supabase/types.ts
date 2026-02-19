@@ -789,6 +789,7 @@ export type Database = {
           related_flock_id: string | null
           related_housing_id: string | null
           related_incubator_id: string | null
+          related_nesting_box_id: string | null
           related_station_id: string | null
           scheduled_for_date: string
           scheduled_time: string | null
@@ -813,6 +814,7 @@ export type Database = {
           related_flock_id?: string | null
           related_housing_id?: string | null
           related_incubator_id?: string | null
+          related_nesting_box_id?: string | null
           related_station_id?: string | null
           scheduled_for_date: string
           scheduled_time?: string | null
@@ -837,6 +839,7 @@ export type Database = {
           related_flock_id?: string | null
           related_housing_id?: string | null
           related_incubator_id?: string | null
+          related_nesting_box_id?: string | null
           related_station_id?: string | null
           scheduled_for_date?: string
           scheduled_time?: string | null
@@ -906,6 +909,13 @@ export type Database = {
             columns: ["related_incubator_id"]
             isOneToOne: false
             referencedRelation: "incubators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "duty_instances_related_nesting_box_id_fkey"
+            columns: ["related_nesting_box_id"]
+            isOneToOne: false
+            referencedRelation: "nesting_boxes"
             referencedColumns: ["id"]
           },
           {
@@ -2815,6 +2825,58 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nesting_box_duty_assignments: {
+        Row: {
+          assigned_user_id: string | null
+          created_at: string | null
+          farm_id: string
+          id: string
+          is_active: boolean
+          nesting_box_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          assigned_user_id?: string | null
+          created_at?: string | null
+          farm_id: string
+          id?: string
+          is_active?: boolean
+          nesting_box_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          assigned_user_id?: string | null
+          created_at?: string | null
+          farm_id?: string
+          id?: string
+          is_active?: boolean
+          nesting_box_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nesting_box_duty_assignments_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nesting_box_duty_assignments_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nesting_box_duty_assignments_nesting_box_id_fkey"
+            columns: ["nesting_box_id"]
+            isOneToOne: true
+            referencedRelation: "nesting_boxes"
             referencedColumns: ["id"]
           },
         ]

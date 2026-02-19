@@ -65,6 +65,7 @@ interface EggCollectionModeProps {
   duty: DutyDetail;
   housingId?: string | null;
   flockId?: string | null;
+  nestingBoxId?: string | null;
   onComplete: () => void;
 }
 
@@ -109,7 +110,7 @@ interface LayerBird {
 const FALLBACK_COLORS = ['Brown', 'White', 'Cream', 'Blue', 'Green', 'Olive'];
 const ALL_COLORS = ['White', 'Cream', 'Brown', 'Light Brown', 'Dark Brown', 'Blue', 'Blue-Green', 'Green', 'Olive', 'Pink-Tinted', 'Speckled'];
 
-export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggCollectionModeProps) {
+export function EggCollectionMode({ duty, housingId, flockId, nestingBoxId, onComplete }: EggCollectionModeProps) {
   const navigate = useNavigate();
   const { currentFarm } = useFarm();
   const { user } = useAuth();
@@ -751,6 +752,14 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Pre-select nesting box if nestingBoxId is provided (from nesting box page or daily duty)
+  useEffect(() => {
+    if (nestingBoxId && nestingBoxes.length > 0 && !selectedBox) {
+      const box = nestingBoxes.find(b => b.id === nestingBoxId);
+      if (box) setSelectedBox(box);
+    }
+  }, [nestingBoxId, nestingBoxes, selectedBox]);
 
   // Fetch housing name for QR labels
   useEffect(() => {
