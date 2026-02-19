@@ -51,6 +51,17 @@ interface SelectedEgg {
   } | null;
 }
 
+interface FarmBird {
+  id: string;
+  display_name: string | null;
+  leg_band_id: string | null;
+  sex: string;
+  farm_breed_id: string;
+  farm_breed?: {
+    local_name: string | null;
+  } | null;
+}
+
 const statusLabels: Record<string, string> = {
   set: 'Set',
   incubating: 'Incubating',
@@ -68,6 +79,14 @@ const getMilestones = (totalDays: number) => [
   { day: totalDays, label: 'Hatch!' },
 ];
 
+const UNKNOWN = '__unknown__';
+
+function getBirdLabel(bird: FarmBird): string {
+  const name = bird.display_name || bird.leg_band_id || 'Unnamed';
+  const breed = bird.farm_breed?.local_name;
+  return breed ? `${name} (${breed})` : name;
+}
+
 export default function IncubationBatches() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
@@ -76,11 +95,18 @@ export default function IncubationBatches() {
   const [batches, setBatches] = useState<IncubationBatch[]>([]);
   const [incubators, setIncubators] = useState<Tables<'incubators'>[]>([]);
   const [farmBreeds, setFarmBreeds] = useState<Tables<'farm_breeds'>[]>([]);
+  const [farmBirds, setFarmBirds] = useState<FarmBird[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creationMode, setCreationMode] = useState<'manual' | 'select'>('manual');
   const [selectedEggs, setSelectedEggs] = useState<SelectedEgg[]>([]);
-  const [fallbackBreedId, setFallbackBreedId] = useState<string>('');
+
+  // Parent bird state
+  const [sireBirdId, setSireBirdId] = useState<string>(UNKNOWN);
+  const [damBirdId, setDamBirdId] = useState<string>(UNKNOWN);
+  const [sireBreedId, setSireBreedId] = useState<string>('');
+  const [damBreedId, setDamBreedId] = useState<string>('');
+
   const [formData, setFormData] = useState({
     batch_name: '',
     incubator_id: '',
@@ -91,23 +117,16 @@ export default function IncubationBatches() {
     notes: '',
   });
 
-  // Show locked page for Free tier users
-  if (isFreeTier && !canUseIncubation) {
-    return (
-      <AppLayout>
-        <LockedFeaturePage
-          featureName="Incubation Batches"
-          featureDescription="Track eggs from set to hatch with detailed milestone tracking and hatch rate analytics. This feature is available on paid plans."
-          icon={<FlameKindling className="h-8 w-8 text-muted-foreground" />}
-        />
-      </AppLayout>
-    );
-  }
+  const maleBirds = farmBirds.filter(b => b.sex === 'male');
+  const femaleBirds = farmBirds.filter(b => b.sex === 'female');
+
+  // In carton mode, check if any selected eggs lack a hen
+  const needsDamBreedFallback = creationMode === 'select' && selectedEggs.some(e => !e.bird_id);
 
   const fetchData = async () => {
     if (!currentFarm) return;
 
-    const [batchesRes, incubatorsRes, breedsRes] = await Promise.all([
+    const [batchesRes, incubatorsRes, breedsRes, birdsRes] = await Promise.all([
       supabase
         .from('incubation_batches')
         .select('*, incubator:incubators(name)')
@@ -122,6 +141,12 @@ export default function IncubationBatches() {
         .from('farm_breeds')
         .select('*')
         .eq('farm_id', currentFarm.id),
+      supabase
+        .from('farm_birds')
+        .select('id, display_name, leg_band_id, sex, farm_breed_id, farm_breed:farm_breeds(local_name)')
+        .eq('farm_id', currentFarm.id)
+        .eq('current_status', 'active')
+        .in('sex', ['male', 'female']),
     ]);
 
     if (batchesRes.error) {
@@ -132,6 +157,7 @@ export default function IncubationBatches() {
 
     setIncubators(incubatorsRes.data || []);
     setFarmBreeds(breedsRes.data || []);
+    setFarmBirds((birdsRes.data as any as FarmBird[]) || []);
     setLoading(false);
   };
 
@@ -139,12 +165,48 @@ export default function IncubationBatches() {
     fetchData();
   }, [currentFarm]);
 
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseIncubation) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Incubation Batches"
+          featureDescription="Track eggs from set to hatch with detailed milestone tracking and hatch rate analytics. This feature is available on paid plans."
+          icon={<FlameKindling className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
+
+  const resetForm = () => {
+    setCreationMode('manual');
+    setSelectedEggs([]);
+    setSireBirdId(UNKNOWN);
+    setDamBirdId(UNKNOWN);
+    setSireBreedId('');
+    setDamBreedId('');
+    setFormData({
+      batch_name: '',
+      incubator_id: '',
+      species_group: 'chicken',
+      total_eggs_set: '',
+      incubation_period_days: '21',
+      start_date: format(new Date(), 'yyyy-MM-dd'),
+      notes: '',
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentFarm || !user) return;
 
     const startDate = new Date(formData.start_date);
     const expectedHatchDate = addDays(startDate, parseInt(formData.incubation_period_days));
+
+    const resolvedSireBirdId = sireBirdId !== UNKNOWN ? sireBirdId : null;
+    const resolvedDamBirdId = damBirdId !== UNKNOWN ? damBirdId : null;
+    const resolvedSireBreedId = !resolvedSireBirdId && sireBreedId ? sireBreedId : null;
+    const resolvedDamBreedId = !resolvedDamBirdId && damBreedId ? damBreedId : null;
 
     // Create the batch
     const { data: batch, error } = await supabase.from('incubation_batches').insert({
@@ -165,17 +227,26 @@ export default function IncubationBatches() {
       return;
     }
 
-    // If using egg selection mode, create incubation_batch_eggs records and update eggs
     if (creationMode === 'select' && selectedEggs.length > 0) {
-      // Create batch egg records
-      const batchEggs = selectedEggs.map(egg => ({
-        batch_id: batch.id,
-        farm_id: currentFarm.id,
-        farm_breed_id: egg.bird?.farm_breed_id || fallbackBreedId,
-        egg_id: egg.id,
-        parent_bird_id: egg.bird_id,
-        candling_status: 'set',
-      }));
+      const batchEggs = selectedEggs.map(egg => {
+        const eggDamBirdId = egg.bird_id || resolvedDamBirdId;
+        const eggDamBreedId = !eggDamBirdId ? (resolvedDamBreedId || null) : null;
+        // For backward compat
+        const backcompatBreedId = egg.bird?.farm_breed_id || eggDamBreedId || resolvedSireBreedId;
+
+        return {
+          batch_id: batch.id,
+          farm_id: currentFarm.id,
+          farm_breed_id: backcompatBreedId,
+          egg_id: egg.id,
+          parent_bird_id: eggDamBirdId,
+          dam_bird_id: eggDamBirdId,
+          sire_bird_id: resolvedSireBirdId,
+          dam_breed_id: eggDamBreedId,
+          sire_breed_id: resolvedSireBreedId,
+          candling_status: 'set',
+        };
+      });
 
       const { error: batchEggsError } = await supabase
         .from('incubation_batch_eggs')
@@ -185,36 +256,152 @@ export default function IncubationBatches() {
         console.error('Error creating batch eggs:', batchEggsError);
       }
 
-      // Update eggs status to in_incubator
       const eggIds = selectedEggs.map(e => e.id);
       await supabase
         .from('eggs')
         .update({ status: 'in_incubator', is_for_incubation: true })
         .in('id', eggIds);
+    } else if (creationMode === 'manual') {
+      // For manual entry, create a single batch-level record if we have parentage info
+      const eggCount = parseInt(formData.total_eggs_set);
+      if (eggCount > 0) {
+        const backcompatBreedId = resolvedDamBreedId || resolvedSireBreedId;
+        const manualEggs = Array.from({ length: eggCount }, () => ({
+          batch_id: batch.id,
+          farm_id: currentFarm.id,
+          farm_breed_id: backcompatBreedId,
+          parent_bird_id: resolvedDamBirdId,
+          dam_bird_id: resolvedDamBirdId,
+          sire_bird_id: resolvedSireBirdId,
+          dam_breed_id: resolvedDamBreedId,
+          sire_breed_id: resolvedSireBreedId,
+          candling_status: 'set',
+        }));
+
+        const { error: batchEggsError } = await supabase
+          .from('incubation_batch_eggs')
+          .insert(manualEggs);
+
+        if (batchEggsError) {
+          console.error('Error creating manual batch eggs:', batchEggsError);
+        }
+      }
     }
 
     toast({ title: '🥚 Batch started!', description: 'Good luck with your hatch!' });
     setDialogOpen(false);
-    setCreationMode('manual');
-    setSelectedEggs([]);
-    setFormData({
-      batch_name: '',
-      incubator_id: '',
-      species_group: 'chicken',
-      total_eggs_set: '',
-      incubation_period_days: '21',
-      start_date: format(new Date(), 'yyyy-MM-dd'),
-      notes: '',
-    });
+    resetForm();
     fetchData();
   };
 
   const activeBatches = batches.filter(b => !['completed', 'failed'].includes(b.status));
   const completedBatches = batches.filter(b => ['completed', 'failed'].includes(b.status));
 
-  // Check if any selected eggs need a fallback breed
-  const needsFallbackBreed = selectedEggs.some(e => !e.bird?.farm_breed_id);
+  // --- Parent Selection UI ---
+  const ParentSelectors = () => {
+    const showSireBreed = sireBirdId === UNKNOWN;
+    const showDamBreed = creationMode === 'manual'
+      ? damBirdId === UNKNOWN
+      : needsDamBreedFallback; // carton mode: only if some eggs lack a hen
 
+    return (
+      <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
+        <p className="text-sm font-medium text-foreground">Parentage</p>
+
+        {/* Sire (Rooster) */}
+        <div className="space-y-2">
+          <Label>Sire (Male Parent)</Label>
+          <Select value={sireBirdId} onValueChange={(v) => { setSireBirdId(v); if (v !== UNKNOWN) setSireBreedId(''); }}>
+            <SelectTrigger>
+              <SelectValue placeholder="Select sire..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNKNOWN}>Unknown Sire</SelectItem>
+              {maleBirds.map(b => (
+                <SelectItem key={b.id} value={b.id}>{getBirdLabel(b)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {showSireBreed && (
+            <div className="pl-4 space-y-1">
+              <Label className="text-xs text-muted-foreground">Sire Breed (optional)</Label>
+              <Select value={sireBreedId} onValueChange={setSireBreedId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select breed..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {farmBreeds.map(breed => (
+                    <SelectItem key={breed.id} value={breed.id}>
+                      {breed.local_name || 'Unknown Breed'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+
+        {/* Dam (Hen) — only in manual mode */}
+        {creationMode === 'manual' && (
+          <div className="space-y-2">
+            <Label>Dam (Female Parent)</Label>
+            <Select value={damBirdId} onValueChange={(v) => { setDamBirdId(v); if (v !== UNKNOWN) setDamBreedId(''); }}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select dam..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={UNKNOWN}>Unknown Dam</SelectItem>
+                {femaleBirds.map(b => (
+                  <SelectItem key={b.id} value={b.id}>{getBirdLabel(b)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {showDamBreed && (
+              <div className="pl-4 space-y-1">
+                <Label className="text-xs text-muted-foreground">Dam Breed (optional)</Label>
+                <Select value={damBreedId} onValueChange={setDamBreedId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select breed..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {farmBreeds.map(breed => (
+                      <SelectItem key={breed.id} value={breed.id}>
+                        {breed.local_name || 'Unknown Breed'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Dam breed fallback in carton mode — for eggs without a hen */}
+        {creationMode === 'select' && showDamBreed && selectedEggs.length > 0 && (
+          <div className="space-y-2">
+            <Label>Dam Breed for Unassigned Eggs</Label>
+            <p className="text-xs text-muted-foreground">
+              Some eggs don't have a hen assigned. Select a breed for those eggs.
+            </p>
+            <Select value={damBreedId} onValueChange={setDamBreedId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select breed..." />
+              </SelectTrigger>
+              <SelectContent>
+                {farmBreeds.map(breed => (
+                  <SelectItem key={breed.id} value={breed.id}>
+                    {breed.local_name || 'Unknown Breed'}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // --- Batch Card (unchanged) ---
   const BatchCard = ({ batch }: { batch: IncubationBatch }) => {
     const startDate = new Date(batch.start_date);
     const hatchDate = new Date(batch.expected_hatch_date);
@@ -261,7 +448,6 @@ export default function IncubationBatches() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Timeline Progress */}
           {isActive && (
             <ProgressTimeline
               currentDay={currentDay}
@@ -270,7 +456,6 @@ export default function IncubationBatches() {
             />
           )}
 
-          {/* Stats Grid */}
           <div className="grid grid-cols-3 gap-3 text-center">
             <div className="bg-muted/50 rounded-lg p-2">
               <p className="text-2xl font-bold font-heading">{batch.total_eggs_set}</p>
@@ -296,14 +481,12 @@ export default function IncubationBatches() {
             </div>
           </div>
 
-          {/* Countdown for active batches */}
           {isActive && daysUntilHatch <= 5 && daysUntilHatch > 0 && (
             <div className="bg-farm-gold/10 rounded-lg p-3 flex items-center justify-center">
               <CountdownTimer targetDate={hatchDate} />
             </div>
           )}
 
-          {/* Actions */}
           <div className="flex gap-2 pt-2">
             {isActive ? (
               <>
@@ -341,7 +524,7 @@ export default function IncubationBatches() {
               Track eggs from set to hatch
             </p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
             <DialogTrigger asChild>
               <Button className="gap-2" disabled={incubators.length === 0}>
                 <Plus className="h-4 w-4" />
@@ -439,32 +622,6 @@ export default function IncubationBatches() {
                       selectedEggs={selectedEggs}
                       onSelectionChange={setSelectedEggs}
                     />
-                    
-                    {/* Fallback breed selector for eggs without bird_id */}
-                    {needsFallbackBreed && selectedEggs.length > 0 && (
-                      <div className="space-y-2 p-4 bg-muted/50 rounded-lg">
-                        <Label>Default Breed for Unassigned Eggs *</Label>
-                        <p className="text-xs text-muted-foreground">
-                          Some eggs don't have a bird assigned. Select a breed for lineage tracking.
-                        </p>
-                        <Select
-                          value={fallbackBreedId}
-                          onValueChange={setFallbackBreedId}
-                          required={needsFallbackBreed}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select breed..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {farmBreeds.map(breed => (
-                              <SelectItem key={breed.id} value={breed.id}>
-                                {breed.local_name || 'Unknown Breed'}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-4">
@@ -503,6 +660,9 @@ export default function IncubationBatches() {
                   </div>
                 )}
 
+                {/* Parent Bird Selectors */}
+                <ParentSelectors />
+
                 <div className="space-y-2">
                   <Label htmlFor="notes">Notes</Label>
                   <Textarea
@@ -516,8 +676,7 @@ export default function IncubationBatches() {
                   type="submit" 
                   className="w-full"
                   disabled={
-                    (creationMode === 'select' && selectedEggs.length === 0) ||
-                    (creationMode === 'select' && needsFallbackBreed && !fallbackBreedId)
+                    (creationMode === 'select' && selectedEggs.length === 0)
                   }
                 >
                   <Egg className="h-4 w-4 mr-2" />
