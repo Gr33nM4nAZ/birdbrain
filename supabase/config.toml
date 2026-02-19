@@ -20,3 +20,12 @@ verify_jwt = false
 
 [functions.elevenlabs-tts]
 verify_jwt = false
+
+[functions.create-smart-mode-checkout]
+verify_jwt = false
+
+[functions.check-smart-mode-subscription]
+verify_jwt = false
+
+[functions.create-customer-portal]
+verify_jwt = false
