@@ -1,83 +1,82 @@
 
 
-# Nesting Box Duty Integration and Daily Auto-Generation
+# Parent Bird Selection for Incubation Batches
 
-## Overview
+## Current State
 
-Two changes are needed:
+- The incubation batch creation form has two modes: "Manual Entry" and "Select from Cartons"
+- In "Select from Cartons" mode, each egg already has a `parent_bird_id` (the hen that laid it) via the egg record
+- The `incubation_batch_eggs` table stores `parent_bird_id` and `farm_breed_id`
+- There is only a single "fallback breed" selector that appears when eggs have no bird assigned
+- No sire (rooster/drake) selection exists at all
+- The `farm_birds` table has a `sex` column that can identify males vs females
 
-1. **Nesting Box "Collect" button creates a duty** instead of opening a standalone egg collection dialog directly.
-2. **Daily auto-creation of nesting box egg collection duties**, assigned to configured users.
+## What Changes
 
----
+### 1. Database: Add sire/dam columns to `incubation_batch_eggs`
 
-## Part 1: Nesting Box "Collect" Creates a Duty
+Add two new nullable columns:
+- `sire_bird_id` (UUID, FK to farm_birds) -- the male parent
+- `dam_bird_id` (UUID, FK to farm_birds) -- the female parent (replaces the role of `parent_bird_id`)
+- `sire_breed_id` (UUID, FK to farm_breeds) -- breed of sire when sire bird is unknown
+- `dam_breed_id` (UUID, FK to farm_breeds) -- breed of dam when dam bird is unknown
 
-Currently, the "Collect" button on each nesting box card opens `EggCollectionDialog` directly -- a standalone UI that bypasses the duty system entirely. Instead, it should:
+The existing `parent_bird_id` and `farm_breed_id` columns are kept for backward compatibility.
 
-1. Find or create an **egg collection `farm_duty`** for the farm (reusing the pattern from `ScanHandler.tsx`).
-2. Create a new **`duty_instance`** for today, linked to the nesting box's housing via `related_housing_id`.
-3. Navigate to `/duties/{new_duty_id}`, which already renders the full `EggCollectionMode` UI for egg collection duties.
+### 2. UI: Redesign parent selection in the batch creation dialog
 
-### Technical Changes
+**For "Select from Cartons" mode:**
+- Each egg already knows its hen (dam) via `egg.bird_id` -- this auto-populates the dam
+- Add a **Sire (Rooster) selector** at the batch level: a dropdown listing all male birds on the farm (filtered by `sex = 'male'`)
+- If a sire is selected, it applies to all eggs in the batch
+- If the sire is unknown, show a **breed selector** for the sire's breed instead
 
-- **Add `related_nesting_box_id`** column to `duty_instances` (UUID, nullable, FK to `nesting_boxes.id`) so we can track which specific nesting box the duty is for.
-- **Update `NestingBoxes.tsx`**:
-  - Remove `EggCollectionDialog` import and usage.
-  - Replace `openCollectDialog(b)` with a function that creates a `duty_instance` and navigates to it.
-  - Extract the `getOrCreateEggCollectionDuty` helper from `ScanHandler.tsx` into a shared utility.
-- **Update `EggCollectionMode.tsx`** to accept and use `related_nesting_box_id` so the egg collection UI can pre-select the correct nesting box.
+**For "Manual Entry" mode:**
+- Add **Dam bird selector** (optional) -- dropdown of female birds
+- Add **Sire bird selector** (optional) -- dropdown of male birds
+- When either parent is not selected (unknown), show a breed dropdown for that parent's breed
+- The existing single "breed" field is removed in favor of the per-parent breed fields
 
----
+### 3. Logic: Updated batch creation
 
-## Part 2: Daily Auto-Generated Nesting Box Duties
+When saving `incubation_batch_eggs`:
+- `dam_bird_id` = the egg's bird_id (hen), or the manually selected dam
+- `sire_bird_id` = the selected rooster
+- `dam_breed_id` = if dam is unknown, the selected breed for the dam
+- `sire_breed_id` = if sire is unknown, the selected breed for the sire
+- `parent_bird_id` = kept as `dam_bird_id` for backward compat
+- `farm_breed_id` = kept as `dam_breed_id || sire_breed_id` for backward compat
 
-### Concept: Nesting Box Duty Assignments
+## Technical Details
 
-A new table `nesting_box_duty_assignments` (similar to the existing `station_duty_assignments` pattern) will let farm owners assign a user to each nesting box. The `generate-daily-duties` edge function will then auto-create egg collection duty instances each day for every nesting box that has an assignment.
-
-### Schema
+### Database Migration
 
 ```text
-nesting_box_duty_assignments
-  - id (UUID, PK)
-  - nesting_box_id (UUID, FK -> nesting_boxes.id)
-  - farm_id (UUID, FK -> farms.id)
-  - assigned_user_id (UUID, nullable)
-  - is_active (BOOLEAN, default TRUE)
-  - created_at, updated_at (timestamps)
-  - UNIQUE(nesting_box_id)
+ALTER TABLE incubation_batch_eggs
+  ADD COLUMN sire_bird_id UUID REFERENCES farm_birds(id) ON DELETE SET NULL,
+  ADD COLUMN dam_bird_id UUID REFERENCES farm_birds(id) ON DELETE SET NULL,
+  ADD COLUMN sire_breed_id UUID REFERENCES farm_breeds(id) ON DELETE SET NULL,
+  ADD COLUMN dam_breed_id UUID REFERENCES farm_breeds(id) ON DELETE SET NULL;
 ```
 
-### Edge Function Update
-
-Update `generate-daily-duties` to:
-
-1. Query `nesting_box_duty_assignments` alongside `feed_water_stations`.
-2. For each nesting box assignment, check if a duty instance already exists for today with that `related_nesting_box_id`.
-3. If not, create a new `duty_instance` with:
-   - `duty_category = 'egg_collection'`
-   - `related_housing_id` from the nesting box
-   - `related_nesting_box_id` set to the nesting box ID
-   - `assigned_to_user_id` from the assignment
-
-### UI for Managing Assignments
-
-- Add an "Assignments" section to the Nesting Boxes page (or a small dialog per box).
-- Each nesting box shows a dropdown to pick which farm team member is assigned.
-- Uses a new `useNestingBoxAssignments` hook (mirrors `useStationAssignments`).
-
----
-
-## Summary of Files Changed
+### Files Modified
 
 | File | Change |
 |------|--------|
-| Database migration | Add `related_nesting_box_id` to `duty_instances`, create `nesting_box_duty_assignments` table |
-| `src/pages/NestingBoxes.tsx` | Replace `EggCollectionDialog` with duty creation + navigation |
-| `src/lib/dutyHelpers.ts` (new) | Shared `getOrCreateEggCollectionDuty` utility |
-| `src/hooks/useNestingBoxAssignments.tsx` (new) | Hook for managing nesting box user assignments |
-| `src/components/duties/EggCollectionMode.tsx` | Accept `nestingBoxId` prop to pre-filter |
-| `supabase/functions/generate-daily-duties/index.ts` | Add nesting box duty auto-generation |
-| `src/pages/DutyDetail.tsx` | Pass `nestingBoxId` to `EggCollectionMode` |
+| Database migration | Add 4 columns to `incubation_batch_eggs` |
+| `src/pages/IncubationBatches.tsx` | Replace single breed fallback with sire/dam bird selectors + per-parent breed fallbacks; fetch male/female birds; update submit logic |
+
+### UI Flow
+
+1. User opens "Start New Batch" dialog
+2. In **Select from Cartons** mode:
+   - Eggs are selected (each already has its dam/hen from collection)
+   - A "Sire (Rooster)" dropdown appears showing all male birds
+   - If user selects "Unknown Sire", a breed dropdown appears for the sire's breed
+   - If any eggs lack a hen, a "Dam Breed" dropdown appears for those eggs
+3. In **Manual Entry** mode:
+   - "Sire Bird" dropdown (male birds + "Unknown" option)
+   - "Dam Bird" dropdown (female birds + "Unknown" option)  
+   - Breed selectors appear only for whichever parent is marked unknown
+4. On submit, all parentage data is saved to `incubation_batch_eggs`
 
