@@ -187,7 +187,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
     onError: (error) => toast({ variant: 'destructive', title: 'AI Parse Error', description: error }),
   });
   const { isFoundingMember, isAlphaFoundingMember, isFreeTier } = useSubscription();
-  const { canUseSmartMode, hasRemainingCommands, usedThisMonth, monthlyLimit, remaining, consumeCommand } = useSmartModeAccess();
+  const { canUseSmartMode, hasRemainingCommands, usedThisMonth, monthlyLimit, remaining, consumeCommand, hasSmartModeSubscription, startCheckout, openCustomerPortal, actionLoading } = useSmartModeAccess();
   
   // Audio feedback for hands-free experience
   const { play: playAudio } = useAudioFeedback();
@@ -1250,7 +1250,7 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                       </TooltipTrigger>
                       {!hasCreditsForAI && (
                         <TooltipContent>
-                          <p className="text-xs">Monthly Smart Mode limit reached. Upgrade for unlimited.</p>
+                          <p className="text-xs">Monthly Smart Mode limit reached. Tap "Upgrade" below for unlimited.</p>
                         </TooltipContent>
                       )}
                     </Tooltip>
@@ -1320,6 +1320,52 @@ export function EggCollectionMode({ duty, housingId, flockId, onComplete }: EggC
                 {!hasRemainingCommands && (
                   <span className="text-xs text-destructive">Limit reached</span>
                 )}
+              </div>
+            )}
+
+            {/* Smart Mode Upgrade Banner */}
+            {!hasSmartModeSubscription && !isFoundingMember && !isAlphaFoundingMember && (
+              <div className="mt-3 p-3 rounded-lg border border-dashed border-muted-foreground/30 bg-muted/50 flex items-center gap-3">
+                <Sparkles className="h-5 w-5 text-accent flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground">
+                    {hasRemainingCommands
+                      ? `${remaining} Smart Mode commands left`
+                      : 'Smart Mode limit reached'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Upgrade for unlimited AI voice commands — $3/mo
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="flex-shrink-0"
+                  disabled={actionLoading}
+                  onClick={async () => {
+                    try { await startCheckout(); } catch {}
+                  }}
+                >
+                  {actionLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3 mr-1" />}
+                  Upgrade
+                </Button>
+              </div>
+            )}
+
+            {/* Manage Subscription link for paying users */}
+            {hasSmartModeSubscription && (
+              <div className="mt-2 flex justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs text-muted-foreground"
+                  disabled={actionLoading}
+                  onClick={async () => {
+                    try { await openCustomerPortal(); } catch {}
+                  }}
+                >
+                  Manage subscription
+                </Button>
               </div>
             )}
             
