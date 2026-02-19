@@ -53,6 +53,7 @@ const navGroups: NavGroup[] = [
       { title: 'Housing', url: '/housing', icon: Building2 },
       { title: 'Nesting Boxes', url: '/nesting-boxes', icon: Egg },
       { title: 'Feed & Water', url: '/stations', icon: Droplets },
+      { title: 'Cartons', url: '/cartons', icon: Box },
     ],
   },
   {

@@ -162,7 +162,7 @@ export function EggSelector({ onSelectionChange, selectedEggs }: EggSelectorProp
             <Check className="h-4 w-4 text-primary" />
             <span className="font-medium">{selectedEggs.length} eggs selected</span>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => onSelectionChange([])}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onSelectionChange([])}>
             Clear
           </Button>
         </div>
@@ -192,6 +192,7 @@ export function EggSelector({ onSelectionChange, selectedEggs }: EggSelectorProp
                       )}
                     </CardTitle>
                     <Button
+                      type="button"
                       variant={cartonSelected ? "default" : "outline"}
                       size="sm"
                       onClick={() => toggleCarton(carton)}

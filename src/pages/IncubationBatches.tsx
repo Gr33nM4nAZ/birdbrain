@@ -10,6 +10,16 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,7 +31,7 @@ import { UrgencyBadge, getUrgencyLevel } from '@/components/hatchery/UrgencyBadg
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
 import { EggSelector } from '@/components/hatchery/EggSelector';
 import { LockedFeaturePage } from '@/components/UpgradeDialog';
-import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package } from 'lucide-react';
+import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle } from 'lucide-react';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -59,7 +69,21 @@ interface FarmBird {
   farm_breed_id: string;
   farm_breed?: {
     local_name: string | null;
+    global_breed?: {
+      common_name: string;
+    } | null;
   } | null;
+}
+
+interface FarmBreedWithGlobal {
+  id: string;
+  local_name: string | null;
+  global_breed_id: string | null;
+  species_group: string | null;
+  global_breed?: {
+    common_name: string;
+  } | null;
+  [key: string]: any;
 }
 
 const statusLabels: Record<string, string> = {
@@ -81,9 +105,13 @@ const getMilestones = (totalDays: number) => [
 
 const UNKNOWN = '__unknown__';
 
+function getBreedDisplayName(breed: FarmBreedWithGlobal): string {
+  return breed.local_name || breed.global_breed?.common_name || 'Unknown Breed';
+}
+
 function getBirdLabel(bird: FarmBird): string {
   const name = bird.display_name || bird.leg_band_id || 'Unnamed';
-  const breed = bird.farm_breed?.local_name;
+  const breed = bird.farm_breed?.local_name || bird.farm_breed?.global_breed?.common_name;
   return breed ? `${name} (${breed})` : name;
 }
 
@@ -94,12 +122,24 @@ export default function IncubationBatches() {
   const { canUseIncubation, isFreeTier } = useSubscription();
   const [batches, setBatches] = useState<IncubationBatch[]>([]);
   const [incubators, setIncubators] = useState<Tables<'incubators'>[]>([]);
-  const [farmBreeds, setFarmBreeds] = useState<Tables<'farm_breeds'>[]>([]);
+  const [farmBreeds, setFarmBreeds] = useState<FarmBreedWithGlobal[]>([]);
   const [farmBirds, setFarmBirds] = useState<FarmBird[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creationMode, setCreationMode] = useState<'manual' | 'select'>('manual');
   const [selectedEggs, setSelectedEggs] = useState<SelectedEgg[]>([]);
+
+  // Confirmation dialog state
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // Batch detail dialog state
+  const [detailBatch, setDetailBatch] = useState<IncubationBatch | null>(null);
+  const [detailEggs, setDetailEggs] = useState<any[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  // Cancel batch dialog state
+  const [cancelBatch, setCancelBatch] = useState<IncubationBatch | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   // Parent bird state
   const [sireBirdId, setSireBirdId] = useState<string>(UNKNOWN);
@@ -139,11 +179,11 @@ export default function IncubationBatches() {
         .eq('is_active', true),
       supabase
         .from('farm_breeds')
-        .select('*')
+        .select('*, global_breed:global_breeds(common_name)')
         .eq('farm_id', currentFarm.id),
       supabase
         .from('farm_birds')
-        .select('id, display_name, leg_band_id, sex, farm_breed_id, farm_breed:farm_breeds(local_name)')
+        .select('id, display_name, leg_band_id, sex, farm_breed_id, farm_breed:farm_breeds(local_name, global_breed:global_breeds(common_name))')
         .eq('farm_id', currentFarm.id)
         .eq('current_status', 'active')
         .in('sex', ['male', 'female']),
@@ -156,7 +196,7 @@ export default function IncubationBatches() {
     }
 
     setIncubators(incubatorsRes.data || []);
-    setFarmBreeds(breedsRes.data || []);
+    setFarmBreeds((breedsRes.data as any as FarmBreedWithGlobal[]) || []);
     setFarmBirds((birdsRes.data as any as FarmBird[]) || []);
     setLoading(false);
   };
@@ -196,8 +236,13 @@ export default function IncubationBatches() {
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Open confirmation dialog instead of submitting directly
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmedSubmit = async () => {
     if (!currentFarm || !user) return;
 
     const startDate = new Date(formData.start_date);
@@ -231,7 +276,6 @@ export default function IncubationBatches() {
       const batchEggs = selectedEggs.map(egg => {
         const eggDamBirdId = egg.bird_id || resolvedDamBirdId;
         const eggDamBreedId = !eggDamBirdId ? (resolvedDamBreedId || null) : null;
-        // For backward compat
         const backcompatBreedId = egg.bird?.farm_breed_id || eggDamBreedId || resolvedSireBreedId;
 
         return {
@@ -262,7 +306,6 @@ export default function IncubationBatches() {
         .update({ status: 'in_incubator', is_for_incubation: true })
         .in('id', eggIds);
     } else if (creationMode === 'manual') {
-      // For manual entry, create a single batch-level record if we have parentage info
       const eggCount = parseInt(formData.total_eggs_set);
       if (eggCount > 0) {
         const backcompatBreedId = resolvedDamBreedId || resolvedSireBreedId;
@@ -290,19 +333,71 @@ export default function IncubationBatches() {
 
     toast({ title: '🥚 Batch started!', description: 'Good luck with your hatch!' });
     setDialogOpen(false);
+    setConfirmOpen(false);
     resetForm();
+    fetchData();
+  };
+
+  // --- View Details ---
+  const openBatchDetails = async (batch: IncubationBatch) => {
+    setDetailBatch(batch);
+    setDetailLoading(true);
+    const { data } = await supabase
+      .from('incubation_batch_eggs')
+      .select('*, egg:eggs(shell_color, laid_date), parent_bird:farm_birds!incubation_batch_eggs_parent_bird_id_fkey(display_name, leg_band_id), sire:farm_birds!incubation_batch_eggs_sire_bird_id_fkey(display_name, leg_band_id), dam:farm_birds!incubation_batch_eggs_dam_bird_id_fkey(display_name, leg_band_id)')
+      .eq('batch_id', batch.id);
+    setDetailEggs(data || []);
+    setDetailLoading(false);
+  };
+
+  // --- Cancel Batch ---
+  const handleCancelBatch = async () => {
+    if (!cancelBatch) return;
+    setCancelling(true);
+
+    // 1. Get all batch eggs with linked egg_ids
+    const { data: batchEggs } = await supabase
+      .from('incubation_batch_eggs')
+      .select('egg_id')
+      .eq('batch_id', cancelBatch.id)
+      .not('egg_id', 'is', null);
+
+    // 2. Return eggs to cartons
+    if (batchEggs && batchEggs.length > 0) {
+      const eggIds = batchEggs.map(be => be.egg_id).filter(Boolean) as string[];
+      if (eggIds.length > 0) {
+        await supabase
+          .from('eggs')
+          .update({ status: 'in_carton', is_for_incubation: false })
+          .in('id', eggIds);
+      }
+    }
+
+    // 3. Mark batch as failed with cancelled_at
+    await supabase
+      .from('incubation_batches')
+      .update({ status: 'failed', cancelled_at: new Date().toISOString() })
+      .eq('id', cancelBatch.id);
+
+    toast({ title: 'Batch cancelled', description: 'All eggs have been returned to their cartons.' });
+    setCancelBatch(null);
+    setCancelling(false);
+    setDetailBatch(null);
     fetchData();
   };
 
   const activeBatches = batches.filter(b => !['completed', 'failed'].includes(b.status));
   const completedBatches = batches.filter(b => ['completed', 'failed'].includes(b.status));
 
+  const getEggCount = () => creationMode === 'select' ? selectedEggs.length : parseInt(formData.total_eggs_set) || 0;
+  const getIncubatorName = () => incubators.find(i => i.id === formData.incubator_id)?.name || 'Unknown';
+
   // --- Parent Selection UI ---
   const ParentSelectors = () => {
     const showSireBreed = sireBirdId === UNKNOWN;
     const showDamBreed = creationMode === 'manual'
       ? damBirdId === UNKNOWN
-      : needsDamBreedFallback; // carton mode: only if some eggs lack a hen
+      : needsDamBreedFallback;
 
     return (
       <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
@@ -332,7 +427,7 @@ export default function IncubationBatches() {
                 <SelectContent>
                   {farmBreeds.map(breed => (
                     <SelectItem key={breed.id} value={breed.id}>
-                      {breed.local_name || 'Unknown Breed'}
+                      {getBreedDisplayName(breed)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -366,7 +461,7 @@ export default function IncubationBatches() {
                   <SelectContent>
                     {farmBreeds.map(breed => (
                       <SelectItem key={breed.id} value={breed.id}>
-                        {breed.local_name || 'Unknown Breed'}
+                        {getBreedDisplayName(breed)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -390,7 +485,7 @@ export default function IncubationBatches() {
               <SelectContent>
                 {farmBreeds.map(breed => (
                   <SelectItem key={breed.id} value={breed.id}>
-                    {breed.local_name || 'Unknown Breed'}
+                    {getBreedDisplayName(breed)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -401,7 +496,7 @@ export default function IncubationBatches() {
     );
   };
 
-  // --- Batch Card (unchanged) ---
+  // --- Batch Card ---
   const BatchCard = ({ batch }: { batch: IncubationBatch }) => {
     const startDate = new Date(batch.start_date);
     const hatchDate = new Date(batch.expected_hatch_date);
@@ -409,6 +504,7 @@ export default function IncubationBatches() {
     const currentDay = differenceInDays(today, startDate) + 1;
     const daysUntilHatch = differenceInDays(hatchDate, today);
     const isActive = !['completed', 'failed'].includes(batch.status);
+    const isCancelled = !!(batch as any).cancelled_at;
 
     const milestones = getMilestones(batch.incubation_period_days).map(m => ({
       ...m,
@@ -442,9 +538,14 @@ export default function IncubationBatches() {
                 {batch.incubator?.name || 'Unknown Incubator'}
               </CardDescription>
             </div>
-            <Badge variant={batch.status === 'completed' ? 'default' : 'secondary'}>
-              {statusLabels[batch.status] || batch.status}
-            </Badge>
+            <div className="flex gap-1">
+              {isCancelled && (
+                <Badge variant="destructive">Cancelled</Badge>
+              )}
+              <Badge variant={batch.status === 'completed' ? 'default' : 'secondary'}>
+                {statusLabels[batch.status] || batch.status}
+              </Badge>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -493,13 +594,13 @@ export default function IncubationBatches() {
                 <Button variant="outline" size="sm" className="flex-1">
                   Log Candling
                 </Button>
-                <Button size="sm" className="flex-1 gap-1">
+                <Button size="sm" className="flex-1 gap-1" onClick={() => openBatchDetails(batch)}>
                   View Details
                   <ArrowRight className="h-3 w-3" />
                 </Button>
               </>
             ) : (
-              <Button variant="outline" size="sm" className="flex-1">
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => openBatchDetails(batch)}>
                 <CheckCircle2 className="h-4 w-4 mr-2" />
                 View Summary
               </Button>
@@ -560,7 +661,7 @@ export default function IncubationBatches() {
                 </Button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleFormSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="batch_name">Batch Name *</Label>
                   <Input
@@ -691,6 +792,99 @@ export default function IncubationBatches() {
             </DialogContent>
           </Dialog>
         </div>
+
+        {/* Confirmation AlertDialog */}
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Start Incubation?</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="space-y-2">
+                  <p>Please confirm the following batch details:</p>
+                  <ul className="list-disc pl-5 space-y-1 text-sm">
+                    <li><strong>Batch:</strong> {formData.batch_name}</li>
+                    <li><strong>Incubator:</strong> {getIncubatorName()}</li>
+                    <li><strong>Eggs:</strong> {getEggCount()}</li>
+                    <li><strong>Start Date:</strong> {formData.start_date}</li>
+                    <li><strong>Duration:</strong> {formData.incubation_period_days} days</li>
+                  </ul>
+                  <p className="text-xs text-muted-foreground pt-1">This action cannot be easily undone. Selected eggs will be moved to the incubator.</p>
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Go Back</AlertDialogCancel>
+              <AlertDialogAction onClick={handleConfirmedSubmit}>Confirm & Start</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Batch Detail Dialog */}
+        <Dialog open={!!detailBatch} onOpenChange={(open) => { if (!open) setDetailBatch(null); }}>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{detailBatch?.batch_name} — Details</DialogTitle>
+            </DialogHeader>
+            {detailLoading ? (
+              <div className="py-8 text-center animate-pulse">Loading eggs...</div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div><span className="text-muted-foreground">Status:</span> {statusLabels[detailBatch?.status || ''] || detailBatch?.status}</div>
+                  <div><span className="text-muted-foreground">Eggs:</span> {detailBatch?.total_eggs_set}</div>
+                  <div><span className="text-muted-foreground">Start:</span> {detailBatch?.start_date}</div>
+                  <div><span className="text-muted-foreground">Hatch:</span> {detailBatch?.expected_hatch_date}</div>
+                </div>
+
+                {detailEggs.length > 0 && (
+                  <div>
+                    <p className="text-sm font-medium mb-2">Eggs in Batch ({detailEggs.length})</p>
+                    <div className="space-y-1 max-h-48 overflow-y-auto">
+                      {detailEggs.map((be: any) => (
+                        <div key={be.id} className="flex items-center gap-2 text-xs p-2 bg-muted/50 rounded">
+                          <span className="font-medium">{be.egg?.shell_color || 'Unknown'}</span>
+                          {be.dam?.display_name && <span className="text-muted-foreground">Dam: {be.dam.display_name || be.dam.leg_band_id}</span>}
+                          {be.sire?.display_name && <span className="text-muted-foreground">Sire: {be.sire.display_name || be.sire.leg_band_id}</span>}
+                          <Badge variant="outline" className="ml-auto text-[10px]">{be.candling_status}</Badge>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Cancel Batch button — only for active batches */}
+                {detailBatch && !['completed', 'failed'].includes(detailBatch.status) && (
+                  <Button
+                    variant="destructive"
+                    className="w-full gap-2"
+                    onClick={() => setCancelBatch(detailBatch)}
+                  >
+                    <XCircle className="h-4 w-4" />
+                    Cancel Batch
+                  </Button>
+                )}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Cancel Batch Confirmation */}
+        <AlertDialog open={!!cancelBatch} onOpenChange={(open) => { if (!open) setCancelBatch(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancel this batch?</AlertDialogTitle>
+              <AlertDialogDescription>
+                All {cancelBatch?.total_eggs_set} eggs will be returned to their cartons and this batch will be marked as cancelled. This cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={cancelling}>Keep Batch</AlertDialogCancel>
+              <AlertDialogAction onClick={handleCancelBatch} disabled={cancelling} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                {cancelling ? 'Cancelling...' : 'Cancel Batch & Return Eggs'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* No incubators warning */}
         {incubators.length === 0 && !loading && (
