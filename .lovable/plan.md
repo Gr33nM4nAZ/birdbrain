@@ -1,82 +1,65 @@
 
 
-# Parent Bird Selection for Incubation Batches
+# Fix Incubation Batch Creation + Add Confirmation and Cancel
 
-## Current State
+## Problem Identified
 
-- The incubation batch creation form has two modes: "Manual Entry" and "Select from Cartons"
-- In "Select from Cartons" mode, each egg already has a `parent_bird_id` (the hen that laid it) via the egg record
-- The `incubation_batch_eggs` table stores `parent_bird_id` and `farm_breed_id`
-- There is only a single "fallback breed" selector that appears when eggs have no bird assigned
-- No sire (rooster/drake) selection exists at all
-- The `farm_birds` table has a `sex` column that can identify males vs females
+The "Select All" button inside `EggSelector` is rendered inside the `<form>` element in `IncubationBatches.tsx`. HTML buttons default to `type="submit"` when inside a form, so clicking "Select All" or "Clear" triggers `handleSubmit`, immediately creating the batch before the user finishes configuring it.
 
 ## What Changes
 
-### 1. Database: Add sire/dam columns to `incubation_batch_eggs`
+### Fix 1: Stop egg selection from submitting the form
 
-Add two new nullable columns:
-- `sire_bird_id` (UUID, FK to farm_birds) -- the male parent
-- `dam_bird_id` (UUID, FK to farm_birds) -- the female parent (replaces the role of `parent_bird_id`)
-- `sire_breed_id` (UUID, FK to farm_breeds) -- breed of sire when sire bird is unknown
-- `dam_breed_id` (UUID, FK to farm_breeds) -- breed of dam when dam bird is unknown
+In `EggSelector.tsx`, add `type="button"` to all `<Button>` elements (the "Select All"/"Deselect All" button per carton, and the "Clear" button in the selection summary). This prevents them from triggering the parent form's submit event.
 
-The existing `parent_bird_id` and `farm_breed_id` columns are kept for backward compatibility.
+### Fix 2: Add confirmation dialog before starting incubation
 
-### 2. UI: Redesign parent selection in the batch creation dialog
+Replace the direct `<form onSubmit={handleSubmit}>` flow with a two-step process:
 
-**For "Select from Cartons" mode:**
-- Each egg already knows its hen (dam) via `egg.bird_id` -- this auto-populates the dam
-- Add a **Sire (Rooster) selector** at the batch level: a dropdown listing all male birds on the farm (filtered by `sex = 'male'`)
-- If a sire is selected, it applies to all eggs in the batch
-- If the sire is unknown, show a **breed selector** for the sire's breed instead
+1. The "Start Incubation" button opens an `AlertDialog` showing a summary (batch name, egg count, incubator, parentage).
+2. Only when the user clicks "Confirm" in the alert dialog does `handleSubmit` actually execute.
 
-**For "Manual Entry" mode:**
-- Add **Dam bird selector** (optional) -- dropdown of female birds
-- Add **Sire bird selector** (optional) -- dropdown of male birds
-- When either parent is not selected (unknown), show a breed dropdown for that parent's breed
-- The existing single "breed" field is removed in favor of the per-parent breed fields
+### Fix 3: Add "Cancel Batch" with egg return to cartons
 
-### 3. Logic: Updated batch creation
+Add a "Cancel Batch" button to each active `BatchCard`. When clicked:
 
-When saving `incubation_batch_eggs`:
-- `dam_bird_id` = the egg's bird_id (hen), or the manually selected dam
-- `sire_bird_id` = the selected rooster
-- `dam_breed_id` = if dam is unknown, the selected breed for the dam
-- `sire_breed_id` = if sire is unknown, the selected breed for the sire
-- `parent_bird_id` = kept as `dam_bird_id` for backward compat
-- `farm_breed_id` = kept as `dam_breed_id || sire_breed_id` for backward compat
+1. Show a confirmation alert dialog warning that all eggs will be returned to their cartons.
+2. On confirm:
+   - Query `incubation_batch_eggs` for the batch to get all `egg_id` values.
+   - Update those eggs back to `status = 'in_carton'` and `is_for_incubation = false`.
+   - Update the batch status to `'failed'` (or a new `'cancelled'` status).
+   - Refresh the batch list.
+
+Since the `incubation_batches.status` column currently allows: set, incubating, candling, lockdown, hatching, completed, failed -- we will use `'failed'` for cancelled batches to avoid a schema change, but add a `cancelled_at` timestamp column so the UI can distinguish cancelled from truly failed batches.
 
 ## Technical Details
 
 ### Database Migration
 
 ```text
-ALTER TABLE incubation_batch_eggs
-  ADD COLUMN sire_bird_id UUID REFERENCES farm_birds(id) ON DELETE SET NULL,
-  ADD COLUMN dam_bird_id UUID REFERENCES farm_birds(id) ON DELETE SET NULL,
-  ADD COLUMN sire_breed_id UUID REFERENCES farm_breeds(id) ON DELETE SET NULL,
-  ADD COLUMN dam_breed_id UUID REFERENCES farm_breeds(id) ON DELETE SET NULL;
+ALTER TABLE incubation_batches
+  ADD COLUMN cancelled_at TIMESTAMP WITH TIME ZONE;
 ```
 
 ### Files Modified
 
 | File | Change |
 |------|--------|
-| Database migration | Add 4 columns to `incubation_batch_eggs` |
-| `src/pages/IncubationBatches.tsx` | Replace single breed fallback with sire/dam bird selectors + per-parent breed fallbacks; fetch male/female birds; update submit logic |
+| Database migration | Add `cancelled_at` column to `incubation_batches` |
+| `src/components/hatchery/EggSelector.tsx` | Add `type="button"` to all Button elements to prevent form submission |
+| `src/pages/IncubationBatches.tsx` | (1) Add confirmation AlertDialog before submission. (2) Add "Cancel Batch" button to BatchCard with egg-return logic. (3) Import AlertDialog components. |
 
 ### UI Flow
 
-1. User opens "Start New Batch" dialog
-2. In **Select from Cartons** mode:
-   - Eggs are selected (each already has its dam/hen from collection)
-   - A "Sire (Rooster)" dropdown appears showing all male birds
-   - If user selects "Unknown Sire", a breed dropdown appears for the sire's breed
-   - If any eggs lack a hen, a "Dam Breed" dropdown appears for those eggs
-3. In **Manual Entry** mode:
-   - "Sire Bird" dropdown (male birds + "Unknown" option)
-   - "Dam Bird" dropdown (female birds + "Unknown" option)  
-   - Breed selectors appear only for whichever parent is marked unknown
-4. On submit, all parentage data is saved to `incubation_batch_eggs`
+**Creating a batch:**
+1. User fills in batch name, selects incubator, selects eggs -- clicking "Select All" no longer submits
+2. User clicks "Start Incubation" button
+3. A confirmation dialog appears: "Start incubation with X eggs in [Incubator Name]?"
+4. User clicks "Confirm" to proceed, or "Cancel" to go back
+
+**Cancelling a batch:**
+1. User clicks "Cancel Batch" on an active batch card
+2. Confirmation dialog: "Cancel this batch? All X eggs will be returned to their cartons."
+3. On confirm: eggs are returned to cartons, batch is marked as failed with `cancelled_at` set
+4. Batch moves to the "Completed" tab, shown with a "Cancelled" badge
 
