@@ -2539,6 +2539,8 @@ export type Database = {
           batch_id: string
           candling_status: string
           created_at: string | null
+          dam_bird_id: string | null
+          dam_breed_id: string | null
           egg_id: string | null
           farm_breed_id: string
           farm_id: string
@@ -2547,12 +2549,16 @@ export type Database = {
           id: string
           notes: string | null
           parent_bird_id: string | null
+          sire_bird_id: string | null
+          sire_breed_id: string | null
           updated_at: string | null
         }
         Insert: {
           batch_id: string
           candling_status?: string
           created_at?: string | null
+          dam_bird_id?: string | null
+          dam_breed_id?: string | null
           egg_id?: string | null
           farm_breed_id: string
           farm_id: string
@@ -2561,12 +2567,16 @@ export type Database = {
           id?: string
           notes?: string | null
           parent_bird_id?: string | null
+          sire_bird_id?: string | null
+          sire_breed_id?: string | null
           updated_at?: string | null
         }
         Update: {
           batch_id?: string
           candling_status?: string
           created_at?: string | null
+          dam_bird_id?: string | null
+          dam_breed_id?: string | null
           egg_id?: string | null
           farm_breed_id?: string
           farm_id?: string
@@ -2575,6 +2585,8 @@ export type Database = {
           id?: string
           notes?: string | null
           parent_bird_id?: string | null
+          sire_bird_id?: string | null
+          sire_breed_id?: string | null
           updated_at?: string | null
         }
         Relationships: [
@@ -2583,6 +2595,20 @@ export type Database = {
             columns: ["batch_id"]
             isOneToOne: false
             referencedRelation: "incubation_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_dam_bird_id_fkey"
+            columns: ["dam_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_dam_breed_id_fkey"
+            columns: ["dam_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
             referencedColumns: ["id"]
           },
           {
@@ -2618,6 +2644,20 @@ export type Database = {
             columns: ["parent_bird_id"]
             isOneToOne: false
             referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_sire_bird_id_fkey"
+            columns: ["sire_bird_id"]
+            isOneToOne: false
+            referencedRelation: "farm_birds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubation_batch_eggs_sire_breed_id_fkey"
+            columns: ["sire_breed_id"]
+            isOneToOne: false
+            referencedRelation: "farm_breeds"
             referencedColumns: ["id"]
           },
         ]
