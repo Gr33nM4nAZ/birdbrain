@@ -1,0 +1,1 @@
+ALTER TABLE public.incubation_batches ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMP WITH TIME ZONE;

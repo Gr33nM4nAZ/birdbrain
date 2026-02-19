@@ -2665,6 +2665,7 @@ export type Database = {
       incubation_batches: {
         Row: {
           batch_name: string
+          cancelled_at: string | null
           created_at: string | null
           created_by_user_id: string
           expected_hatch_date: string
@@ -2683,6 +2684,7 @@ export type Database = {
         }
         Insert: {
           batch_name: string
+          cancelled_at?: string | null
           created_at?: string | null
           created_by_user_id: string
           expected_hatch_date: string
@@ -2701,6 +2703,7 @@ export type Database = {
         }
         Update: {
           batch_name?: string
+          cancelled_at?: string | null
           created_at?: string | null
           created_by_user_id?: string
           expected_hatch_date?: string
