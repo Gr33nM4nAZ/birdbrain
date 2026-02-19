@@ -341,12 +341,45 @@ export default function IncubationBatches() {
   // --- View Details ---
   const openBatchDetails = async (batch: IncubationBatch) => {
     setDetailBatch(batch);
+    setDetailEggs([]);
     setDetailLoading(true);
-    const { data } = await supabase
-      .from('incubation_batch_eggs')
-      .select('*, egg:eggs(shell_color, laid_date), parent_bird:farm_birds!incubation_batch_eggs_parent_bird_id_fkey(display_name, leg_band_id), sire:farm_birds!incubation_batch_eggs_sire_bird_id_fkey(display_name, leg_band_id), dam:farm_birds!incubation_batch_eggs_dam_bird_id_fkey(display_name, leg_band_id)')
-      .eq('batch_id', batch.id);
-    setDetailEggs(data || []);
+    try {
+      // Simple query first — avoid complex FK hints that fail on older batches
+      const { data, error } = await supabase
+        .from('incubation_batch_eggs')
+        .select('*, egg:eggs(shell_color, laid_date)')
+        .eq('batch_id', batch.id);
+
+      if (error) {
+        console.error('Error fetching batch eggs:', error);
+        toast({ title: 'Could not load egg details', description: error.message, variant: 'destructive' });
+        setDetailLoading(false);
+        return;
+      }
+
+      // Enrich with parent bird names if IDs exist
+      const enriched = await Promise.all((data || []).map(async (be: any) => {
+        const birdIds = [be.sire_bird_id, be.dam_bird_id, be.parent_bird_id].filter(Boolean);
+        if (birdIds.length === 0) return be;
+
+        const { data: birds } = await supabase
+          .from('farm_birds')
+          .select('id, display_name, leg_band_id')
+          .in('id', birdIds);
+
+        const birdMap = new Map((birds || []).map((b: any) => [b.id, b]));
+        return {
+          ...be,
+          sire: birdMap.get(be.sire_bird_id) || null,
+          dam: birdMap.get(be.dam_bird_id) || birdMap.get(be.parent_bird_id) || null,
+        };
+      }));
+
+      setDetailEggs(enriched);
+    } catch (err) {
+      console.error('Unexpected error loading batch details:', err);
+      toast({ title: 'Error loading details', variant: 'destructive' });
+    }
     setDetailLoading(false);
   };
 
