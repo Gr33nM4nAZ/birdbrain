@@ -50,10 +50,10 @@ const navGroups: NavGroup[] = [
   {
     title: 'Farm Infrastructure',
     items: [
-      { title: 'Housing', url: '/housing', icon: Building2 },
       { title: 'Nesting Boxes', url: '/nesting-boxes', icon: Egg },
-      { title: 'Feed & Water', url: '/stations', icon: Droplets },
       { title: 'Cartons', url: '/cartons', icon: Box },
+      { title: 'Housing', url: '/housing', icon: Building2 },
+      { title: 'Feed & Water', url: '/stations', icon: Droplets },
     ],
   },
   {
