@@ -1,65 +1,58 @@
 
 
-# Fix Incubation Batch Creation + Add Confirmation and Cancel
+# Fix: Breed Display, View Details Button, Cartons Navigation, Confirmation Dialog, and Batch Cancellation
 
-## Problem Identified
+## Issues Found
 
-The "Select All" button inside `EggSelector` is rendered inside the `<form>` element in `IncubationBatches.tsx`. HTML buttons default to `type="submit"` when inside a form, so clicking "Select All" or "Clear" triggers `handleSubmit`, immediately creating the batch before the user finishes configuring it.
+### 1. "Robot Chicken" not appearing in breed dropdown
+The breed dropdown in the incubation form uses `breed.local_name || 'Unknown Breed'`. Most farm breeds have `local_name` set to `null`, so they display as "Unknown Breed" (you can see multiple "Unknown Breed" entries in your screenshot). "Robot Chicken" likely exists as a farm breed but its `local_name` is null, or it hasn't been added to your farm's breeds yet.
 
-## What Changes
+**Fix:** The dropdown will be updated to also fetch and display `global_breeds.common_name` as a fallback when `local_name` is null, so all breeds show a meaningful name.
 
-### Fix 1: Stop egg selection from submitting the form
+### 2. "View Details" button does nothing
+The "View Details" button on batch cards (line 496-499 in `IncubationBatches.tsx`) is a plain `<Button>` with no `onClick` or `Link` -- it literally does nothing when tapped.
 
-In `EggSelector.tsx`, add `type="button"` to all `<Button>` elements (the "Select All"/"Deselect All" button per carton, and the "Clear" button in the selection summary). This prevents them from triggering the parent form's submit event.
+**Fix:** This will be wired to expand/show batch details (eggs, parentage, status controls, and a cancel option).
 
-### Fix 2: Add confirmation dialog before starting incubation
+### 3. Cartons location
+Good news: Cartons is already accessible via the **"Eggs" button** in the bottom navigation bar. It just isn't listed separately in the "More" sheet. I will add it to the More sheet as well for discoverability.
 
-Replace the direct `<form onSubmit={handleSubmit}>` flow with a two-step process:
+### 4. Confirmation dialog before starting incubation (from previous plan)
+The "Start Incubation" button currently submits immediately. A confirmation dialog will be added.
 
-1. The "Start Incubation" button opens an `AlertDialog` showing a summary (batch name, egg count, incubator, parentage).
-2. Only when the user clicks "Confirm" in the alert dialog does `handleSubmit` actually execute.
+### 5. Cancel batch with egg return (from previous plan)
+A "Cancel Batch" action will be added to the batch detail view, returning all eggs to their cartons.
 
-### Fix 3: Add "Cancel Batch" with egg return to cartons
+### 6. EggSelector "Select All" bug (from previous plan)
+The "Select All" and "Clear" buttons inside `EggSelector` lack `type="button"`, causing them to trigger form submission. This is the root cause of the batch auto-starting when selecting eggs.
 
-Add a "Cancel Batch" button to each active `BatchCard`. When clicked:
+---
 
-1. Show a confirmation alert dialog warning that all eggs will be returned to their cartons.
-2. On confirm:
-   - Query `incubation_batch_eggs` for the batch to get all `egg_id` values.
-   - Update those eggs back to `status = 'in_carton'` and `is_for_incubation = false`.
-   - Update the batch status to `'failed'` (or a new `'cancelled'` status).
-   - Refresh the batch list.
+## Technical Changes
 
-Since the `incubation_batches.status` column currently allows: set, incubating, candling, lockdown, hatching, completed, failed -- we will use `'failed'` for cancelled batches to avoid a schema change, but add a `cancelled_at` timestamp column so the UI can distinguish cancelled from truly failed batches.
+### `src/components/hatchery/EggSelector.tsx`
+- Add `type="button"` to the "Select All"/"Deselect All" and "Clear" buttons to prevent form submission
 
-## Technical Details
+### `src/pages/IncubationBatches.tsx`
+- **Breed display fix:** Change the farm breeds query to include `global_breeds(common_name)`, and display `local_name || global_breed.common_name || 'Unknown Breed'` in all breed dropdowns
+- **View Details:** Replace the non-functional button with a real detail view (expandable card or dialog) showing batch eggs, parentage, and actions
+- **Confirmation dialog:** Wrap the submit flow in an `AlertDialog` requiring explicit confirmation before creating the batch
+- **Cancel batch:** Add a "Cancel Batch" button inside the detail view that:
+  1. Fetches all `incubation_batch_eggs` for the batch
+  2. Updates linked eggs back to `status = 'in_carton'` and `is_for_incubation = false`
+  3. Marks the batch as `status = 'failed'` with `cancelled_at = now()`
+
+### `src/components/MoreSheet.tsx`
+- Add a "Cartons" link under the "Farm Infrastructure" section (using the `Box` icon that's already imported)
 
 ### Database Migration
+- Add `cancelled_at TIMESTAMPTZ` to `incubation_batches` (for distinguishing cancelled vs. failed batches)
 
-```text
-ALTER TABLE incubation_batches
-  ADD COLUMN cancelled_at TIMESTAMP WITH TIME ZONE;
-```
-
-### Files Modified
+### Files Changed
 
 | File | Change |
 |------|--------|
-| Database migration | Add `cancelled_at` column to `incubation_batches` |
-| `src/components/hatchery/EggSelector.tsx` | Add `type="button"` to all Button elements to prevent form submission |
-| `src/pages/IncubationBatches.tsx` | (1) Add confirmation AlertDialog before submission. (2) Add "Cancel Batch" button to BatchCard with egg-return logic. (3) Import AlertDialog components. |
-
-### UI Flow
-
-**Creating a batch:**
-1. User fills in batch name, selects incubator, selects eggs -- clicking "Select All" no longer submits
-2. User clicks "Start Incubation" button
-3. A confirmation dialog appears: "Start incubation with X eggs in [Incubator Name]?"
-4. User clicks "Confirm" to proceed, or "Cancel" to go back
-
-**Cancelling a batch:**
-1. User clicks "Cancel Batch" on an active batch card
-2. Confirmation dialog: "Cancel this batch? All X eggs will be returned to their cartons."
-3. On confirm: eggs are returned to cartons, batch is marked as failed with `cancelled_at` set
-4. Batch moves to the "Completed" tab, shown with a "Cancelled" badge
-
+| Database migration | Add `cancelled_at` to `incubation_batches` |
+| `src/components/hatchery/EggSelector.tsx` | Add `type="button"` to prevent accidental form submission |
+| `src/pages/IncubationBatches.tsx` | Fix breed display, add confirmation dialog, wire View Details, add Cancel Batch |
+| `src/components/MoreSheet.tsx` | Add Cartons link to Farm Infrastructure section |
