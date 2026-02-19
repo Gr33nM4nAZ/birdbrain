@@ -240,9 +240,11 @@ export default function DutyDetail() {
   // Detect if this is an Egg Collection duty
   const templateName = duty.farm_duty.global_duty_template?.template_name?.toLowerCase() || '';
   const assetType = duty.farm_duty.related_asset_type || duty.farm_duty.global_duty_template?.related_asset_type || '';
+  const dutyCategory = (duty as any).farm_duty?.duty_category || '';
   const isEggCollectionDuty = 
     templateName.includes('egg') && templateName.includes('collection') ||
-    assetType === 'nesting_box';
+    assetType === 'nesting_box' ||
+    dutyCategory === 'egg_collection';
 
   // Detect if this is a Hatch Check duty
   const isHatchCheckDuty =
@@ -256,6 +258,7 @@ export default function DutyDetail() {
         duty={duty} 
         housingId={(duty as any).related_housing_id}
         flockId={(duty as any).related_flock_id}
+        nestingBoxId={(duty as any).related_nesting_box_id}
         onComplete={handleComplete} 
       />
     );

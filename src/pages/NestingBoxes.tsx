@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
+import { useNestingBoxAssignments } from '@/hooks/useNestingBoxAssignments';
+import { getOrCreateEggCollectionDuty, createNestingBoxDutyInstance } from '@/lib/dutyHelpers';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,9 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Egg, Camera, Loader2, QrCode } from 'lucide-react';
+import { Plus, Egg, Camera, Loader2, QrCode, UserCheck } from 'lucide-react';
 import { EggRow } from '@/components/EggIcon';
-import { EggCollectionDialog } from '@/components/EggCollectionDialog';
 import { AssetPhotoUpload, AssetPhoto } from '@/components/AssetPhotoUpload';
 import { GenerateQRDialog } from '@/components/qr/GenerateQRDialog';
 
@@ -29,16 +31,18 @@ export default function NestingBoxes() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  const { getAssignmentForBox, upsertAssignment } = useNestingBoxAssignments();
+
   const [boxes, setBoxes] = useState<NestingBoxWithMedia[]>([]);
   const [housing, setHousing] = useState<any[]>([]);
-  const [cartons, setCartons] = useState<any[]>([]);
   const [eggs, setEggs] = useState<any[]>([]);
+  const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [isOpen, setIsOpen] = useState(false);
-  const [isCollectOpen, setIsCollectOpen] = useState(false);
-  const [selectedBox, setSelectedBox] = useState<any>(null);
   const [form, setForm] = useState({ name_or_number: '', housing_id: '', location_description: '' });
   const [pendingPhoto, setPendingPhoto] = useState<AssetPhoto | null>(null);
   const [uploadingBoxId, setUploadingBoxId] = useState<string | null>(null);
+  const [creatingDutyForBox, setCreatingDutyForBox] = useState<string | null>(null);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
   const [qrBoxId, setQrBoxId] = useState<string | null>(null);
   const [qrBoxLabel, setQrBoxLabel] = useState<string>('');
@@ -96,7 +100,6 @@ export default function NestingBoxes() {
       
       const { data: { publicUrl } } = supabase.storage.from('asset-photos').getPublicUrl(fileName);
       
-      // Check if box already has a photo, if so delete the old one first
       const existingBox = boxes.find(b => b.id === boxId);
       if (existingBox?.photo) {
         await supabase.from('nesting_box_media').delete().eq('id', existingBox.photo.id);
@@ -121,15 +124,14 @@ export default function NestingBoxes() {
 
   const fetchData = async () => {
     if (!currentFarm) return;
-    const [boxRes, housingRes, cartonRes, eggsRes, mediaRes] = await Promise.all([
+    const [boxRes, housingRes, eggsRes, mediaRes, teamRes] = await Promise.all([
       supabase.from('nesting_boxes').select('*, housing(name)').eq('farm_id', currentFarm.id),
       supabase.from('housing').select('id, name').eq('farm_id', currentFarm.id),
-      supabase.from('cartons').select('*').eq('farm_id', currentFarm.id).eq('status', 'open').order('carton_number'),
       supabase.from('eggs').select('*').eq('farm_id', currentFarm.id).order('collected_at', { ascending: false }),
-      supabase.from('nesting_box_media').select('*').eq('farm_id', currentFarm.id).eq('is_primary', true)
+      supabase.from('nesting_box_media').select('*').eq('farm_id', currentFarm.id).eq('is_primary', true),
+      supabase.from('farm_users').select('user_id, role, profiles:profiles!farm_users_user_id_profiles_fkey(full_name)').eq('farm_id', currentFarm.id).eq('is_active', true),
     ]);
     
-    // Map photos to boxes
     const boxesWithPhotos = (boxRes.data || []).map(box => ({
       ...box,
       photo: mediaRes.data?.find(m => m.nesting_box_id === box.id) || null
@@ -137,8 +139,8 @@ export default function NestingBoxes() {
     
     setBoxes(boxesWithPhotos);
     setHousing(housingRes.data || []);
-    setCartons(cartonRes.data || []);
     setEggs(eggsRes.data || []);
+    setTeamMembers(teamRes.data || []);
   };
 
   useEffect(() => { fetchData(); }, [currentFarm]);
@@ -147,7 +149,6 @@ export default function NestingBoxes() {
     e.preventDefault();
     if (!currentFarm || !user) return;
     
-    // Create the nesting box
     const { data: newBox, error } = await supabase
       .from('nesting_boxes')
       .insert({ ...form, farm_id: currentFarm.id })
@@ -159,7 +160,6 @@ export default function NestingBoxes() {
       return;
     }
     
-    // If there's a pending photo, save it to nesting_box_media
     if (pendingPhoto && !pendingPhoto.isUploading && newBox) {
       await supabase.from('nesting_box_media').insert({
         nesting_box_id: newBox.id,
@@ -177,9 +177,32 @@ export default function NestingBoxes() {
     fetchData();
   };
 
-  const openCollectDialog = (box: any) => {
-    setSelectedBox(box);
-    setIsCollectOpen(true);
+  const handleCollect = async (box: NestingBoxWithMedia) => {
+    if (!currentFarm || !user) return;
+    setCreatingDutyForBox(box.id);
+
+    try {
+      const dutyId = await getOrCreateEggCollectionDuty(currentFarm.id);
+      if (!dutyId) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Could not find or create egg collection duty' });
+        return;
+      }
+
+      const instanceId = await createNestingBoxDutyInstance(
+        currentFarm.id, dutyId, box.housing_id, box.id, user.id
+      );
+
+      if (!instanceId) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Could not create duty instance' });
+        return;
+      }
+
+      navigate(`/duties/${instanceId}`);
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } finally {
+      setCreatingDutyForBox(null);
+    }
   };
 
   const getBoxEggsToday = (boxId: string) => {
@@ -248,18 +271,6 @@ export default function NestingBoxes() {
           </Dialog>
         </div>
 
-        {/* Egg Collection Dialog */}
-        {currentFarm && (
-          <EggCollectionDialog
-            open={isCollectOpen}
-            onOpenChange={setIsCollectOpen}
-            selectedBox={selectedBox}
-            farmId={currentFarm.id}
-            cartons={cartons}
-            onSuccess={fetchData}
-          />
-        )}
-
         {boxes.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center py-12">
@@ -272,10 +283,13 @@ export default function NestingBoxes() {
             {boxes.map((b) => {
               const todayEggs = getBoxEggsToday(b.id);
               const recentColors = getBoxRecentColors(b.id);
+              const assignedUserId = getAssignmentForBox(b.id);
+              const assignedMember = teamMembers.find(m => m.user_id === assignedUserId);
+              const assignedName = assignedMember?.profiles?.full_name;
               
               return (
                 <Card key={b.id} className="shadow-warm hover:shadow-warm-lg transition-shadow overflow-hidden">
-                  {/* Photo section - clickable to upload/change */}
+                  {/* Photo section */}
                   {b.photo ? (
                     <label 
                       htmlFor={`box-photo-${b.id}`}
@@ -352,14 +366,40 @@ export default function NestingBoxes() {
                       </div>
                     )}
 
+                    {/* Assignment dropdown */}
+                    <div className="flex items-center gap-2">
+                      <UserCheck className="h-3.5 w-3.5 text-muted-foreground" />
+                      <Select
+                        value={assignedUserId || 'unassigned'}
+                        onValueChange={(v) => upsertAssignment.mutate({ nestingBoxId: b.id, userId: v === 'unassigned' ? null : v })}
+                      >
+                        <SelectTrigger className="h-7 text-xs">
+                          <SelectValue placeholder="Assign..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {teamMembers.map(m => (
+                            <SelectItem key={m.user_id} value={m.user_id}>
+                              {m.profiles?.full_name || m.user_id.slice(0, 8)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
                     <div className="flex gap-2">
                       <Button 
                         size="sm" 
                         variant="outline" 
                         className="flex-1"
-                        onClick={() => openCollectDialog(b)}
+                        disabled={creatingDutyForBox === b.id}
+                        onClick={() => handleCollect(b)}
                       >
-                        <Egg className="h-4 w-4 mr-2" />
+                        {creatingDutyForBox === b.id ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Egg className="h-4 w-4 mr-2" />
+                        )}
                         Collect
                       </Button>
                       <Button
