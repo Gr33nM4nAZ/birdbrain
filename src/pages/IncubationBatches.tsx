@@ -251,7 +251,8 @@ export default function IncubationBatches() {
     const resolvedSireBirdId = sireBirdId !== UNKNOWN ? sireBirdId : null;
     const resolvedDamBirdId = damBirdId !== UNKNOWN ? damBirdId : null;
     const resolvedSireBreedId = !resolvedSireBirdId && sireBreedId ? sireBreedId : null;
-    const resolvedDamBreedId = !resolvedDamBirdId && damBreedId ? damBreedId : null;
+    // Use damBreedId whether it was auto-resolved from bird or manually selected
+    const resolvedDamBreedId = damBreedId || null;
 
     // Create the batch
     const { data: batch, error } = await supabase.from('incubation_batches').insert({
@@ -442,9 +443,8 @@ export default function IncubationBatches() {
   // --- Parent Selection UI ---
   const ParentSelectors = () => {
     const showSireBreed = sireBirdId === UNKNOWN;
-    const showDamBreed = creationMode === 'manual'
-      ? damBirdId === UNKNOWN
-      : needsDamBreedFallback;
+    // Only show dam breed picker when dam is unknown AND there are unassigned eggs (carton mode) or manual mode
+    const showDamBreed = damBirdId === UNKNOWN && (creationMode === 'manual' || needsDamBreedFallback);
 
     return (
       <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
@@ -483,62 +483,58 @@ export default function IncubationBatches() {
           )}
         </div>
 
-        {/* Dam (Hen) — only in manual mode */}
-        {creationMode === 'manual' && (
-          <div className="space-y-2">
-            <Label>Dam (Female Parent)</Label>
-            <Select value={damBirdId} onValueChange={(v) => { setDamBirdId(v); if (v !== UNKNOWN) setDamBreedId(''); }}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select dam..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={UNKNOWN}>Unknown Dam</SelectItem>
-                {femaleBirds.map(b => (
-                  <SelectItem key={b.id} value={b.id}>{getBirdLabel(b)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {showDamBreed && (
-              <div className="pl-4 space-y-1">
-                <Label className="text-xs text-muted-foreground">Dam Breed (optional)</Label>
-                <Select value={damBreedId} onValueChange={setDamBreedId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select breed..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {farmBreeds.map(breed => (
-                      <SelectItem key={breed.id} value={breed.id}>
-                        {getBreedDisplayName(breed)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Dam breed fallback in carton mode — for eggs without a hen */}
-        {creationMode === 'select' && showDamBreed && selectedEggs.length > 0 && (
-          <div className="space-y-2">
-            <Label>Dam Breed for Unassigned Eggs</Label>
-            <p className="text-xs text-muted-foreground">
-              Some eggs don't have a hen assigned. Select a breed for those eggs.
-            </p>
-            <Select value={damBreedId} onValueChange={setDamBreedId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select breed..." />
-              </SelectTrigger>
-              <SelectContent>
-                {farmBreeds.map(breed => (
-                  <SelectItem key={breed.id} value={breed.id}>
-                    {getBreedDisplayName(breed)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+        {/* Dam (Hen) — visible in BOTH modes */}
+        <div className="space-y-2">
+          <Label>Dam (Female Parent)</Label>
+          <Select value={damBirdId} onValueChange={(v) => {
+            setDamBirdId(v);
+            if (v !== UNKNOWN) {
+              // Auto-resolve breed from the selected bird's profile
+              const bird = farmBirds.find(b => b.id === v);
+              if (bird) {
+                setDamBreedId(bird.farm_breed_id);
+              }
+            } else {
+              setDamBreedId('');
+            }
+          }}>
+            <SelectTrigger>
+              <SelectValue placeholder="Select dam..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNKNOWN}>Unknown Dam</SelectItem>
+              {femaleBirds.map(b => (
+                <SelectItem key={b.id} value={b.id}>{getBirdLabel(b)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {showDamBreed && (
+            <div className="pl-4 space-y-1">
+              <Label className="text-xs text-muted-foreground">
+                {creationMode === 'select' && needsDamBreedFallback
+                  ? 'Dam Breed for Unassigned Eggs'
+                  : 'Dam Breed (optional)'}
+              </Label>
+              {creationMode === 'select' && needsDamBreedFallback && (
+                <p className="text-xs text-muted-foreground">
+                  Some eggs don't have a hen assigned. Select a breed for those eggs.
+                </p>
+              )}
+              <Select value={damBreedId} onValueChange={setDamBreedId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select breed..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {farmBreeds.map(breed => (
+                    <SelectItem key={breed.id} value={breed.id}>
+                      {getBreedDisplayName(breed)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
       </div>
     );
   };
