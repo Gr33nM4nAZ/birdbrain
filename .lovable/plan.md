@@ -1,106 +1,83 @@
 
 
-# Fix: Use Egg Count Number (Before Color), Not Last Number Spoken
+# Fix: Batch Details, Lineage Tracking & Auto-Presale Chicks
 
-## Problem
+## Issues Found
 
-When a user says "5 white eggs from nesting box A2 going into carton 3", the parser should use **5** as the egg count. Currently it can use **3** (the carton number) because:
+### 1. Batch eggs are NOT being saved (critical bug)
+The `incubation_batch_eggs` table has **zero rows** across all batches. The batch creation code attempts to insert them (lines 296-298 and 325-327), but the insert silently fails. The RLS INSERT policy requires `user_owns_farm(farm_id) OR user_has_farm_role(farm_id, 'admin')`. If the check fails for any reason, the insert is silently rejected.
 
-1. The carton-stripping regex is too narrow -- phrases like "going into carton 3", "into carton 3", "in carton 3" may not always be caught by the current pattern
-2. Even after stripping, the word-by-word loop overwrites `count` with **every** number it encounters, so the **last** number wins instead of the one directly tied to the egg color
+**Root cause**: The error from the batch eggs insert is logged to console but not surfaced to the user, and the batch is still marked as "created" even though no eggs were recorded.
 
-## Solution: Two-Part Fix
+**Fix**:
+- Add a `MANAGER` role to the RLS INSERT policy so more team members can create batches
+- Make the code surface batch egg insert errors and abort the flow if they fail
+- Add a toast error so users know something went wrong
 
-### Part 1: Stronger context stripping
+### 2. Batch detail dialog shows limited info
+Currently it only shows: status, egg count, start date, hatch date, and a list of eggs (which is empty due to issue 1).
 
-Expand the carton and box strip patterns to catch more natural speech variations:
+**Missing info to add**:
+- Incubator name
+- Breed (from batch eggs' farm_breed_id)
+- Sire and Dam bird names (batch-level, from the eggs' parentage)
+- Notes
+- Candling progress summary (how many viable, unclear, infertile)
+- Days remaining / progress percentage
+- Created by user
 
-| Current Pattern | Misses | New Pattern |
-|----------------|--------|-------------|
-| `carton\|cart\|car ten\|carbon` | "going into carton 3", "in carton 3", "to carton 3" | Add optional leading words: `(?:going\s+)?(?:in\|into\|to\|for)\s+` prefix, plus keep existing direct match |
-| `box\|bucks\|...` | "from box A2", "in box 3" | Add optional `(?:from\|in\|at)\s+` prefix |
+### 3. No auto-presale chick creation
+The Technical Deep-Dive spec says: "When incubation_batches are created, marketplace_products (or presale_inventory) are automatically drafted for presale chicks." This logic does not exist anywhere in the codebase. Presale listings are entirely manual.
 
-### Part 2: Positional number extraction (the key fix)
+**Fix**: After a batch is successfully created (with eggs saved), automatically insert a draft `presale_inventory` record with:
+- `farm_id` from the batch
+- `farm_breed_id` from the batch eggs
+- `title` auto-generated: e.g. "Chicks from [batch_name]"
+- `quantity_available` = egg count (estimate, can be adjusted)
+- `presale_price` = 0 (user sets real price later)
+- `available_date` = expected_hatch_date
+- `is_active` = false (draft state, user activates when ready)
 
-Instead of the current approach where every number overwrites `count`, change the logic to **prefer the number that appears immediately before the color word**:
+---
 
-```text
-Current: Loop all words, last number wins
-    "5 white eggs from nesting box a2 going into carton 3"
-     ^count=5  ...                              ^count=3 (WRONG!)
+## Technical Plan
 
-Fixed: Find the number closest-before the color word
-    "5 white eggs from nesting box a2 going into carton 3"
-     ^--- this is right before "white", so count=5 (CORRECT!)
+### Step 1: Fix RLS policy on `incubation_batch_eggs`
+Broaden the INSERT policy to include `manager` role so all farm staff who can create batches can also insert eggs:
+
+```sql
+DROP POLICY "Users can create batch eggs for their farms" ON incubation_batch_eggs;
+CREATE POLICY "Users can create batch eggs for their farms" ON incubation_batch_eggs
+  FOR INSERT WITH CHECK (
+    user_owns_farm(farm_id)
+    OR user_has_any_farm_role(farm_id, ARRAY['admin','manager']::app_role[])
+  );
 ```
 
-The algorithm change in the segment parsing loop:
-- Track each number's position (index) in the word array
-- Track the color's position (index) in the word array
-- After scanning, use the number whose index is closest-before (or closest-to) the color word
-- If no number found near the color, default to 1
+Also update the UPDATE and DELETE policies similarly.
 
-## Technical Details
+### Step 2: Surface batch egg insert errors in `IncubationBatches.tsx`
+In `handleConfirmedSubmit`, if the batch eggs insert fails, show a toast error and don't silently continue. The batch itself should also be cleaned up (deleted) if eggs fail to save.
 
-**File: `src/hooks/useEggVoiceCommands.tsx`**
+### Step 3: Enrich the Batch Detail Dialog in `IncubationBatches.tsx`
+Add the following to the detail dialog:
+- Incubator name (already available on the batch object via the `incubator` join)
+- Notes field
+- Days remaining + progress bar
+- Candling status summary (count of viable/unclear/infertile)
+- Sire/Dam info at batch level (query from the first batch egg's parentage)
+- Breed name
 
-### 1. Expand `stripCartonReference` (line 113)
+### Step 4: Auto-create presale draft in `IncubationBatches.tsx`
+After batch + eggs are successfully saved, insert a draft `presale_inventory` record:
+- Only if the feature module is unlocked or user is on a paid plan
+- Non-blocking: if presale insert fails, log but don't block batch creation
+- Show a toast: "Draft presale listing created for this batch"
 
-Add broader patterns that handle "going into carton 3", "in carton 3", "to carton 3", "for carton 3", plus phonetic variants like "car in", "cart in".
-
-### 2. Expand `stripBoxReference` (line 129)
-
-Add "from box", "in box", "at box" prefixes to catch more natural phrasing.
-
-### 3. Rewrite the segment parsing loop (lines 240-294)
-
-Replace the simple "last number wins" loop with positional logic:
-
-```typescript
-// For each segment, find numbers and colors with their positions
-let numbers: { value: number; index: number }[] = [];
-let colorInfo: { color: string; index: number } | null = null;
-
-for (let i = 0; i < words.length; i++) {
-  const word = words[i];
-  // Check for number (digit or word)
-  const digit = parseInt(word, 10);
-  if (!isNaN(digit) && digit > 0 && digit <= 144) {
-    numbers.push({ value: digit, index: i });
-  } else if (WORD_TO_NUM[word]) {
-    numbers.push({ value: WORD_TO_NUM[word], index: i });
-  }
-  // Check for color
-  // ... (existing color matching logic, but track index)
-}
-
-// Pick the number closest-before the color
-let count = 1;
-if (colorInfo && numbers.length > 0) {
-  const beforeColor = numbers.filter(n => n.index < colorInfo.index);
-  if (beforeColor.length > 0) {
-    // Use the number immediately before the color
-    count = beforeColor[beforeColor.length - 1].value;
-  } else {
-    // Fallback: use the first number in the segment
-    count = numbers[0].value;
-  }
-} else if (numbers.length > 0) {
-  count = numbers[0].value;
-}
-```
-
-This ensures "5 white eggs going into carton 3" correctly yields count=5 even if stripping somehow misses the carton reference.
-
-### 4. Increase max egg count
-
-Currently capped at 20 (`digit <= 20`). Increase to 144 (a gross, which is a standard egg case quantity) to support larger operations.
-
-## Files to Modify
+### Files to modify
 
 | File | Change |
 |------|--------|
-| `src/hooks/useEggVoiceCommands.tsx` | Expand strip patterns + rewrite number selection to use positional/proximity logic |
-
-No database or backend changes needed.
+| Database migration | Fix RLS policy on `incubation_batch_eggs` |
+| `src/pages/IncubationBatches.tsx` | Surface egg insert errors, enrich detail dialog, auto-create presale draft |
 
