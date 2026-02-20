@@ -388,31 +388,45 @@ export default function IncubationBatches() {
     if (!cancelBatch) return;
     setCancelling(true);
 
-    // 1. Get all batch eggs with linked egg_ids
-    const { data: batchEggs } = await supabase
-      .from('incubation_batch_eggs')
-      .select('egg_id')
-      .eq('batch_id', cancelBatch.id)
-      .not('egg_id', 'is', null);
+    try {
+      // 1. Get all batch eggs with linked egg_ids
+      const { data: batchEggs } = await supabase
+        .from('incubation_batch_eggs')
+        .select('egg_id')
+        .eq('batch_id', cancelBatch.id)
+        .not('egg_id', 'is', null);
 
-    // 2. Return eggs to cartons
-    if (batchEggs && batchEggs.length > 0) {
-      const eggIds = batchEggs.map(be => be.egg_id).filter(Boolean) as string[];
+      const eggIds = (batchEggs || []).map(be => be.egg_id).filter(Boolean) as string[];
+
+      // 2. Return linked eggs to cartons
       if (eggIds.length > 0) {
         await supabase
           .from('eggs')
-          .update({ status: 'in_carton', is_for_incubation: false })
+          .update({ status: 'in_carton', is_for_incubation: false, updated_at: new Date().toISOString() })
           .in('id', eggIds);
       }
+
+      // 3. Also catch any eggs marked in_incubator via trigger but not linked via batch_eggs
+      //    (safety net for eggs that were flagged by the mark_egg_for_incubation trigger)
+      await supabase
+        .from('eggs')
+        .update({ status: 'in_carton', is_for_incubation: false, updated_at: new Date().toISOString() })
+        .eq('farm_id', cancelBatch.farm_id)
+        .eq('status', 'in_incubator')
+        .eq('incubation_batch_id', cancelBatch.id);
+
+      // 4. Mark batch as failed with cancelled_at
+      await supabase
+        .from('incubation_batches')
+        .update({ status: 'failed', cancelled_at: new Date().toISOString() })
+        .eq('id', cancelBatch.id);
+
+      toast({ title: 'Batch cancelled', description: 'All eggs have been returned to their cartons.' });
+    } catch (err) {
+      console.error('Error cancelling batch:', err);
+      toast({ title: 'Error cancelling batch', variant: 'destructive' });
     }
 
-    // 3. Mark batch as failed with cancelled_at
-    await supabase
-      .from('incubation_batches')
-      .update({ status: 'failed', cancelled_at: new Date().toISOString() })
-      .eq('id', cancelBatch.id);
-
-    toast({ title: 'Batch cancelled', description: 'All eggs have been returned to their cartons.' });
     setCancelBatch(null);
     setCancelling(false);
     setDetailBatch(null);
