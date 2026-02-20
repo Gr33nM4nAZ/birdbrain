@@ -1,33 +1,32 @@
 
 
-# Fix: Cartons Not Showing + View Details Not Working
+# Fix: Dam Bird Selection in Carton Mode + Auto-Breed from Dam
 
-## Issue 1: Cartons Not Appearing in More Sheet
+## Problem
 
-The "Cartons" link IS in the code (line 56 of `MoreSheet.tsx`). You're likely viewing the **published** site which hasn't been re-published with this change. However, to be safe, I'll also reorder the items so Cartons appears more prominently (right after Nesting Boxes, since they're related).
+1. **Dam bird selector hidden in "Select from Cartons" mode**: The dam bird dropdown is wrapped in `{creationMode === 'manual' && (...)}` (line 487), so when you use carton mode, you only see a "Dam Breed" dropdown -- not your actual birds.
 
-**Action:** Republish the app after this fix to push the change to production.
+2. **"Unassigned eggs need a breed" message**: Instead of pulling the breed automatically from the selected dam bird's profile, the UI asks you to manually pick a breed. This is redundant if you've already selected a dam bird.
 
-## Issue 2: View Details Button Not Working
+## Fixes
 
-The `openBatchDetails` function queries `incubation_batch_eggs` with complex relationship joins. The query uses FK hint syntax for the new `sire_bird_id` and `dam_bird_id` columns — but batches created before these columns existed may cause the query to error silently, preventing the detail dialog from appearing.
+| Change | Detail |
+|--------|--------|
+| Show dam bird selector in BOTH modes | Remove the `creationMode === 'manual'` guard around the Dam bird dropdown so it appears in carton mode too |
+| Auto-populate breed from selected dam | When a dam bird is selected, automatically resolve her `farm_breed_id` and use it for unassigned eggs -- no manual breed picker needed |
+| Hide breed fallback when dam bird is selected | Only show "Dam Breed for Unassigned Eggs" if the dam bird is set to "Unknown" AND there are unassigned eggs |
 
-**Root cause:** The Supabase query silently fails (returns an error object instead of data), so `detailBatch` gets set but `detailEggs` stays empty — or worse, the error prevents the dialog from rendering properly.
+## Technical Details
 
-### Fixes
+**File: `src/pages/IncubationBatches.tsx`**
 
-| File | Change |
-|------|--------|
-| `src/pages/IncubationBatches.tsx` | Simplify the `openBatchDetails` query to avoid FK hint issues; add error handling with a toast on failure; ensure the detail dialog opens even if egg data fails to load |
-| `src/components/MoreSheet.tsx` | Reorder Farm Infrastructure items to put Cartons right after Nesting Boxes for better visibility |
+In the `ParentSelectors` component:
 
-### Technical Details
+1. **Remove `creationMode === 'manual'` guard** from the Dam bird `<Select>` block (around line 487). The dam selector should always be visible.
 
-**IncubationBatches.tsx - openBatchDetails fix:**
-- Split the complex single query into a simpler base query (`select('*')`) followed by individual lookups for parent birds if needed
-- OR simplify by selecting only the columns that exist and adding proper error handling
-- Add a `toast` call if the query fails so the user sees feedback
-- Ensure `setDetailBatch(batch)` runs regardless so the dialog opens
+2. **Auto-set `damBreedId` from selected bird**: When `damBirdId` changes to a real bird, look up that bird's `farm_breed_id` from `farmBirds` and set `damBreedId` automatically. Clear it when set back to Unknown.
 
-**MoreSheet.tsx:**
-- Move `Cartons` to appear between `Nesting Boxes` and `Housing` for logical grouping and visibility
+3. **Update `showDamBreed` logic**: Change the condition so the breed fallback only shows when `damBirdId === UNKNOWN` AND there are unassigned eggs (in carton mode) or always in manual mode. Since the breed is now auto-resolved from the bird, the breed picker becomes optional/hidden when a bird is selected.
+
+4. **Update `handleConfirmedSubmit`**: For unassigned eggs in carton mode, use the dam bird's `farm_breed_id` as the breed fallback, so no manual breed selection is needed.
+
