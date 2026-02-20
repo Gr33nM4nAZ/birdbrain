@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { format } from 'date-fns';
+import { getFarmToday } from '@/lib/farmDateUtils';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,7 +31,7 @@ export function TeamDutyOverview() {
         return;
       }
 
-      const today = format(new Date(), 'yyyy-MM-dd');
+      const today = getFarmToday(currentFarm.timezone);
 
       // Get all farm team members
       const { data: farmUsers } = await supabase

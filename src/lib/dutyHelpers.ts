@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { getFarmToday } from '@/lib/farmDateUtils';
 
 /**
  * Get or create an egg collection farm_duty for a farm.
@@ -72,9 +73,10 @@ export async function createNestingBoxDutyInstance(
   dutyId: string,
   housingId: string,
   nestingBoxId: string,
-  userId: string
+  userId: string,
+  farmTimezone?: string | null
 ): Promise<string | null> {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getFarmToday(farmTimezone);
 
   const { data, error } = await supabase
     .from('duty_instances')
