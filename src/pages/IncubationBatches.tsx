@@ -31,7 +31,8 @@ import { UrgencyBadge, getUrgencyLevel } from '@/components/hatchery/UrgencyBadg
 import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
 import { EggSelector } from '@/components/hatchery/EggSelector';
 import { LockedFeaturePage } from '@/components/UpgradeDialog';
-import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle } from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info } from 'lucide-react';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -299,6 +300,10 @@ export default function IncubationBatches() {
 
       if (batchEggsError) {
         console.error('Error creating batch eggs:', batchEggsError);
+        // Clean up the orphaned batch
+        await supabase.from('incubation_batches').delete().eq('id', batch.id);
+        toast({ title: 'Failed to save batch eggs', description: batchEggsError.message, variant: 'destructive' });
+        return;
       }
 
       const eggIds = selectedEggs.map(e => e.id);
@@ -328,7 +333,35 @@ export default function IncubationBatches() {
 
         if (batchEggsError) {
           console.error('Error creating manual batch eggs:', batchEggsError);
+          // Clean up the orphaned batch
+          await supabase.from('incubation_batches').delete().eq('id', batch.id);
+          toast({ title: 'Failed to save batch eggs', description: batchEggsError.message, variant: 'destructive' });
+          return;
         }
+      }
+    }
+
+    // Auto-create presale draft (non-blocking)
+    const breedId = resolvedDamBreedId || resolvedSireBreedId;
+    if (breedId) {
+      try {
+        const breedForPresale = farmBreeds.find(b => b.id === breedId);
+        const breedName = breedForPresale ? getBreedDisplayName(breedForPresale) : 'Mixed';
+        await supabase.from('presale_inventory').insert({
+          farm_id: currentFarm.id,
+          farm_breed_id: breedId,
+          title: `Chicks from ${formData.batch_name}`,
+          description: `${breedName} chicks expected to hatch ${batch.expected_hatch_date}`,
+          quantity_available: creationMode === 'select' ? selectedEggs.length : parseInt(formData.total_eggs_set) || 0,
+          presale_price: 0,
+          available_date: batch.expected_hatch_date,
+          is_active: false,
+          created_by_user_id: user.id,
+          notes: `Auto-created from incubation batch: ${batch.id}`,
+        });
+        toast({ title: '🐣 Draft presale listing created', description: 'You can set pricing in the Presales page.' });
+      } catch (presaleErr) {
+        console.error('Non-blocking presale creation error:', presaleErr);
       }
     }
 
@@ -872,13 +905,85 @@ export default function IncubationBatches() {
               <div className="py-8 text-center animate-pulse">Loading eggs...</div>
             ) : (
               <div className="space-y-4">
+                {/* Core Info Grid */}
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><span className="text-muted-foreground">Status:</span> {statusLabels[detailBatch?.status || ''] || detailBatch?.status}</div>
+                  <div><span className="text-muted-foreground">Status:</span> <Badge variant="secondary" className="ml-1">{statusLabels[detailBatch?.status || ''] || detailBatch?.status}</Badge></div>
                   <div><span className="text-muted-foreground">Eggs:</span> {detailBatch?.total_eggs_set}</div>
+                  <div><span className="text-muted-foreground">Incubator:</span> {detailBatch?.incubator?.name || 'Unknown'}</div>
+                  <div><span className="text-muted-foreground">Species:</span> {detailBatch?.species_group || '—'}</div>
                   <div><span className="text-muted-foreground">Start:</span> {detailBatch?.start_date}</div>
                   <div><span className="text-muted-foreground">Hatch:</span> {detailBatch?.expected_hatch_date}</div>
                 </div>
 
+                {/* Progress bar for active batches */}
+                {detailBatch && !['completed', 'failed'].includes(detailBatch.status) && (() => {
+                  const startDate = new Date(detailBatch.start_date);
+                  const hatchDate = new Date(detailBatch.expected_hatch_date);
+                  const today = new Date();
+                  const totalDays = detailBatch.incubation_period_days;
+                  const currentDay = Math.max(1, differenceInDays(today, startDate) + 1);
+                  const daysLeft = Math.max(0, differenceInDays(hatchDate, today));
+                  const pct = Math.min(100, Math.round((currentDay / totalDays) * 100));
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>Day {currentDay} of {totalDays}</span>
+                        <span>{daysLeft} days remaining</span>
+                      </div>
+                      <Progress value={pct} className="h-2" />
+                    </div>
+                  );
+                })()}
+
+                {/* Breed & Lineage from first batch egg */}
+                {detailEggs.length > 0 && (() => {
+                  const firstEgg = detailEggs[0];
+                  const breedId = firstEgg?.farm_breed_id;
+                  const breed = breedId ? farmBreeds.find(b => b.id === breedId) : null;
+                  const sire = firstEgg?.sire;
+                  const dam = firstEgg?.dam;
+                  const hasPedigree = breed || sire || dam;
+                  if (!hasPedigree) return null;
+                  return (
+                    <div className="bg-muted/50 rounded-lg p-3 space-y-1 text-sm">
+                      <p className="font-medium flex items-center gap-1"><User className="h-3 w-3" /> Lineage</p>
+                      {breed && <p><span className="text-muted-foreground">Breed:</span> {getBreedDisplayName(breed)}</p>}
+                      {sire && <p><span className="text-muted-foreground">Sire:</span> {sire.display_name || sire.leg_band_id || 'Unknown'}</p>}
+                      {dam && <p><span className="text-muted-foreground">Dam:</span> {dam.display_name || dam.leg_band_id || 'Unknown'}</p>}
+                    </div>
+                  );
+                })()}
+
+                {/* Notes */}
+                {detailBatch?.notes && (
+                  <div className="bg-muted/50 rounded-lg p-3 text-sm">
+                    <p className="font-medium flex items-center gap-1 mb-1"><Info className="h-3 w-3" /> Notes</p>
+                    <p className="text-muted-foreground whitespace-pre-wrap">{detailBatch.notes}</p>
+                  </div>
+                )}
+
+                {/* Candling Summary */}
+                {detailEggs.length > 0 && (() => {
+                  const counts: Record<string, number> = {};
+                  detailEggs.forEach((be: any) => {
+                    const s = be.candling_status || 'set';
+                    counts[s] = (counts[s] || 0) + 1;
+                  });
+                  return (
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">Candling Summary</p>
+                      <div className="flex flex-wrap gap-2">
+                        {Object.entries(counts).map(([status, count]) => (
+                          <Badge key={status} variant={status === 'viable' ? 'default' : status === 'infertile' ? 'destructive' : 'outline'}>
+                            {status}: {count}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Egg list */}
                 {detailEggs.length > 0 && (
                   <div>
                     <p className="text-sm font-medium mb-2">Eggs in Batch ({detailEggs.length})</p>
@@ -886,12 +991,18 @@ export default function IncubationBatches() {
                       {detailEggs.map((be: any) => (
                         <div key={be.id} className="flex items-center gap-2 text-xs p-2 bg-muted/50 rounded">
                           <span className="font-medium">{be.egg?.shell_color || 'Unknown'}</span>
-                          {be.dam?.display_name && <span className="text-muted-foreground">Dam: {be.dam.display_name || be.dam.leg_band_id}</span>}
-                          {be.sire?.display_name && <span className="text-muted-foreground">Sire: {be.sire.display_name || be.sire.leg_band_id}</span>}
+                          {be.dam && <span className="text-muted-foreground">Dam: {be.dam.display_name || be.dam.leg_band_id}</span>}
+                          {be.sire && <span className="text-muted-foreground">Sire: {be.sire.display_name || be.sire.leg_band_id}</span>}
                           <Badge variant="outline" className="ml-auto text-[10px]">{be.candling_status}</Badge>
                         </div>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {detailEggs.length === 0 && (
+                  <div className="text-center py-4 text-sm text-muted-foreground">
+                    No eggs recorded for this batch. This may be due to a previous save error.
                   </div>
                 )}
 
