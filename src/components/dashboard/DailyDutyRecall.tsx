@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/drawer';
 import { CheckCircle2, BellOff, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
+import { getFarmToday } from '@/lib/farmDateUtils';
 
 interface PendingDuty {
   id: string;
@@ -44,14 +45,14 @@ function setEnabledForUser(userId: string, enabled: boolean) {
   localStorage.setItem(STORAGE_KEY_ENABLED(userId), String(enabled));
 }
 
-function wasShownToday(userId: string): boolean {
+function wasShownToday(userId: string, farmTimezone?: string | null): boolean {
   const last = localStorage.getItem(STORAGE_KEY_LAST_SHOWN(userId));
   if (!last) return false;
-  return last === format(new Date(), 'yyyy-MM-dd');
+  return last === getFarmToday(farmTimezone);
 }
 
-function markShownToday(userId: string) {
-  localStorage.setItem(STORAGE_KEY_LAST_SHOWN(userId), format(new Date(), 'yyyy-MM-dd'));
+function markShownToday(userId: string, farmTimezone?: string | null) {
+  localStorage.setItem(STORAGE_KEY_LAST_SHOWN(userId), getFarmToday(farmTimezone));
 }
 
 export function DailyDutyRecall() {
@@ -69,9 +70,9 @@ export function DailyDutyRecall() {
   const fetchAndMaybeShow = useCallback(async () => {
     if (!user?.id || !currentFarm?.id) return;
     if (!isEnabledForUser(user.id)) return;
-    if (wasShownToday(user.id)) return;
+    if (wasShownToday(user.id, currentFarm?.timezone)) return;
 
-    const today = format(new Date(), 'yyyy-MM-dd');
+    const today = getFarmToday(currentFarm?.timezone);
 
     const { data, error } = await supabase
       .from('duty_instances')
@@ -100,8 +101,8 @@ export function DailyDutyRecall() {
     setSelectedIds(new Set(mapped.map(d => d.id)));
     setRecallEnabled(true);
     setOpen(true);
-    markShownToday(user.id);
-  }, [user?.id, currentFarm?.id]);
+    markShownToday(user.id, currentFarm?.timezone);
+  }, [user?.id, currentFarm?.id, currentFarm?.timezone]);
 
   // Show on mount
   useEffect(() => {

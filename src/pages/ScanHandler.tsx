@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Loader2, QrCode, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
+import { getFarmToday } from '@/lib/farmDateUtils';
 import { useQRCodes, QRCode as QRCodeType } from '@/hooks/useQRCodes';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
@@ -175,8 +176,10 @@ export default function ScanHandler() {
     code: QRCodeType,
     userId: string
   ): Promise<{ duty: DutyMatch | null; rawDuty: DutyInstanceWithDetails | null }> => {
+    // Get farm timezone for accurate "today"
+    const { data: farmData } = await supabase.from('farms').select('timezone').eq('id', code.farm_id).maybeSingle();
+    const today = getFarmToday(farmData?.timezone);
     const now = new Date();
-    const today = format(now, 'yyyy-MM-dd');
     const currentHour = now.getHours();
 
     // Get station info first
@@ -355,7 +358,7 @@ export default function ScanHandler() {
               farm_id: qrCode.farm_id,
               duty_id: dutyId,
               related_station_id: stationInfo.id,
-              scheduled_for_date: format(new Date(), 'yyyy-MM-dd'),
+              scheduled_for_date: getFarmToday(null), // Will use default timezone
               status: 'completed',
               completed_at: new Date().toISOString(),
               completed_by_user_id: user.id,
@@ -460,7 +463,9 @@ export default function ScanHandler() {
     }
 
     try {
-      const today = format(new Date(), 'yyyy-MM-dd');
+      // Get farm timezone for accurate "today"
+      const { data: farmData } = await supabase.from('farms').select('timezone').eq('id', code.farm_id).maybeSingle();
+      const today = getFarmToday(farmData?.timezone);
       const housingId = code.asset_id;
 
       // 1. Search for pending egg collection duties for this housing today

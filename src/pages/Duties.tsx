@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { format, isToday, startOfWeek, endOfWeek, startOfDay, endOfDay, addDays } from 'date-fns';
+import { format, startOfWeek, endOfWeek, addDays } from 'date-fns';
+import { getFarmToday } from '@/lib/farmDateUtils';
 import { 
   ClipboardList, Plus, Trophy, ArrowRight, 
   CheckCircle2, Clock, AlertCircle
@@ -97,13 +98,12 @@ export default function Duties() {
       query = query.eq('status', statusFilter);
     }
 
-    // Apply date filter
-    const now = new Date();
+    // Apply date filter using farm timezone
+    const farmToday = getFarmToday(currentFarm?.timezone);
     if (dateFilter === 'today') {
-      query = query
-        .gte('scheduled_for_date', format(startOfDay(now), 'yyyy-MM-dd'))
-        .lte('scheduled_for_date', format(endOfDay(now), 'yyyy-MM-dd'));
+      query = query.eq('scheduled_for_date', farmToday);
     } else if (dateFilter === 'week') {
+      const now = new Date();
       query = query
         .gte('scheduled_for_date', format(startOfWeek(now), 'yyyy-MM-dd'))
         .lte('scheduled_for_date', format(endOfWeek(now), 'yyyy-MM-dd'));
@@ -122,8 +122,7 @@ export default function Duties() {
     setDuties((data || []) as unknown as DutyInstance[]);
     
     // Calculate today's stats
-    const today = format(new Date(), 'yyyy-MM-dd');
-    const todayDuties = (data || []).filter(d => d.scheduled_for_date === today);
+    const todayDuties = (data || []).filter(d => d.scheduled_for_date === farmToday);
     setTodayStats({
       pending: todayDuties.filter(d => d.status === 'pending').length,
       completed: todayDuties.filter(d => d.status === 'completed').length,
