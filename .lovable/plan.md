@@ -1,76 +1,106 @@
 
 
-# Fix: Farm Timezone-Aware Date Handling
+# Fix: Use Egg Count Number (Before Color), Not Last Number Spoken
 
 ## Problem
 
-The system determines "today" inconsistently and ignores the farm's configured timezone:
+When a user says "5 white eggs from nesting box A2 going into carton 3", the parser should use **5** as the egg count. Currently it can use **3** (the carton number) because:
 
-| Location | How it gets "today" | Issue |
-|----------|-------------------|-------|
-| Edge function (`generate-daily-duties`) | `new Date().toISOString().split('T')[0]` | Uses **UTC** -- at 5am ET on the 20th, UTC says it's already the 20th, but duties were generated for the 19th UTC the day before |
-| Dashboard widgets (`FeedWaterStatusWidget`, `DailyDutyRecall`, `TeamDutyOverview`) | `format(new Date(), 'yyyy-MM-dd')` | Uses **browser local time** -- better, but still doesn't match the farm's timezone |
-| Duty page (`Duties.tsx`) | `format(startOfDay(now), 'yyyy-MM-dd')` | Same browser-local issue |
-| Scan handler (`ScanHandler.tsx`) | `format(new Date(), 'yyyy-MM-dd')` | Same issue |
-| Duty helpers (`dutyHelpers.ts`) | `new Date().toISOString().split('T')[0]` | Uses **UTC** |
+1. The carton-stripping regex is too narrow -- phrases like "going into carton 3", "into carton 3", "in carton 3" may not always be caught by the current pattern
+2. Even after stripping, the word-by-word loop overwrites `count` with **every** number it encounters, so the **last** number wins instead of the one directly tied to the egg color
 
-The farm has a `timezone` field (e.g. `America/New_York`) that should be the single source of truth for what "today" means on that farm.
+## Solution: Two-Part Fix
 
-## Solution
+### Part 1: Stronger context stripping
 
-### 1. Create a shared utility: `getFarmToday(timezone)`
+Expand the carton and box strip patterns to catch more natural speech variations:
 
-A single helper function that returns `YYYY-MM-DD` for "today" in the farm's timezone. All client-side code will use this instead of `format(new Date(), 'yyyy-MM-dd')`.
+| Current Pattern | Misses | New Pattern |
+|----------------|--------|-------------|
+| `carton\|cart\|car ten\|carbon` | "going into carton 3", "in carton 3", "to carton 3" | Add optional leading words: `(?:going\s+)?(?:in\|into\|to\|for)\s+` prefix, plus keep existing direct match |
+| `box\|bucks\|...` | "from box A2", "in box 3" | Add optional `(?:from\|in\|at)\s+` prefix |
+
+### Part 2: Positional number extraction (the key fix)
+
+Instead of the current approach where every number overwrites `count`, change the logic to **prefer the number that appears immediately before the color word**:
+
+```text
+Current: Loop all words, last number wins
+    "5 white eggs from nesting box a2 going into carton 3"
+     ^count=5  ...                              ^count=3 (WRONG!)
+
+Fixed: Find the number closest-before the color word
+    "5 white eggs from nesting box a2 going into carton 3"
+     ^--- this is right before "white", so count=5 (CORRECT!)
+```
+
+The algorithm change in the segment parsing loop:
+- Track each number's position (index) in the word array
+- Track the color's position (index) in the word array
+- After scanning, use the number whose index is closest-before (or closest-to) the color word
+- If no number found near the color, default to 1
+
+## Technical Details
+
+**File: `src/hooks/useEggVoiceCommands.tsx`**
+
+### 1. Expand `stripCartonReference` (line 113)
+
+Add broader patterns that handle "going into carton 3", "in carton 3", "to carton 3", "for carton 3", plus phonetic variants like "car in", "cart in".
+
+### 2. Expand `stripBoxReference` (line 129)
+
+Add "from box", "in box", "at box" prefixes to catch more natural phrasing.
+
+### 3. Rewrite the segment parsing loop (lines 240-294)
+
+Replace the simple "last number wins" loop with positional logic:
 
 ```typescript
-// src/lib/farmDateUtils.ts
-import { toZonedTime, format as formatTz } from 'date-fns-tz';
+// For each segment, find numbers and colors with their positions
+let numbers: { value: number; index: number }[] = [];
+let colorInfo: { color: string; index: number } | null = null;
 
-export function getFarmToday(farmTimezone: string | null): string {
-  const tz = farmTimezone || 'America/New_York';
-  const nowInFarmTz = toZonedTime(new Date(), tz);
-  const year = nowInFarmTz.getFullYear();
-  const month = String(nowInFarmTz.getMonth() + 1).padStart(2, '0');
-  const day = String(nowInFarmTz.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+for (let i = 0; i < words.length; i++) {
+  const word = words[i];
+  // Check for number (digit or word)
+  const digit = parseInt(word, 10);
+  if (!isNaN(digit) && digit > 0 && digit <= 144) {
+    numbers.push({ value: digit, index: i });
+  } else if (WORD_TO_NUM[word]) {
+    numbers.push({ value: WORD_TO_NUM[word], index: i });
+  }
+  // Check for color
+  // ... (existing color matching logic, but track index)
+}
+
+// Pick the number closest-before the color
+let count = 1;
+if (colorInfo && numbers.length > 0) {
+  const beforeColor = numbers.filter(n => n.index < colorInfo.index);
+  if (beforeColor.length > 0) {
+    // Use the number immediately before the color
+    count = beforeColor[beforeColor.length - 1].value;
+  } else {
+    // Fallback: use the first number in the segment
+    count = numbers[0].value;
+  }
+} else if (numbers.length > 0) {
+  count = numbers[0].value;
 }
 ```
 
-### 2. Update the Edge Function to be timezone-aware
+This ensures "5 white eggs going into carton 3" correctly yields count=5 even if stripping somehow misses the carton reference.
 
-The `generate-daily-duties` edge function must query each farm's timezone and generate duties using the farm's local date. This is the most critical fix because it determines what date is stamped on `scheduled_for_date`.
+### 4. Increase max egg count
 
-Changes to `supabase/functions/generate-daily-duties/index.ts`:
-- Instead of one global `today`, determine "today" per-farm by reading `farms.timezone`
-- Group stations/assignments by farm, then compute the correct local date for each farm
+Currently capped at 20 (`digit <= 20`). Increase to 144 (a gross, which is a standard egg case quantity) to support larger operations.
 
-### 3. Update all client-side "today" calculations
+## Files to Modify
 
-Replace every `format(new Date(), 'yyyy-MM-dd')` and `new Date().toISOString().split('T')[0]` with `getFarmToday(currentFarm?.timezone)` in these files:
-
-- `src/components/dashboard/DailyDutyRecall.tsx` (line 74)
-- `src/components/dashboard/FeedWaterStatusWidget.tsx` (line 50)
-- `src/components/dashboard/TeamDutyOverview.tsx` (line 34)
-- `src/pages/Duties.tsx` (lines 102-110)
-- `src/pages/ScanHandler.tsx` (lines 179, 358, 463)
-- `src/lib/dutyHelpers.ts` (line 82 area)
-
-### 4. Fix the `wasShownToday` / `markShownToday` in DailyDutyRecall
-
-These also use `format(new Date(), 'yyyy-MM-dd')` which should use the farm timezone so the recall prompt resets at midnight in the farm's timezone, not the browser's.
-
-## Files to Create/Modify
-
-| File | Action |
+| File | Change |
 |------|--------|
-| `src/lib/farmDateUtils.ts` | **Create** -- shared `getFarmToday()` utility |
-| `supabase/functions/generate-daily-duties/index.ts` | **Modify** -- compute "today" per-farm using each farm's timezone |
-| `src/components/dashboard/DailyDutyRecall.tsx` | **Modify** -- use `getFarmToday(currentFarm?.timezone)` |
-| `src/components/dashboard/FeedWaterStatusWidget.tsx` | **Modify** -- use `getFarmToday(currentFarm?.timezone)` |
-| `src/components/dashboard/TeamDutyOverview.tsx` | **Modify** -- use `getFarmToday(currentFarm?.timezone)` |
-| `src/pages/Duties.tsx` | **Modify** -- use farm-timezone-aware date for filters |
-| `src/pages/ScanHandler.tsx` | **Modify** -- use `getFarmToday()` for duty matching |
-| `src/lib/dutyHelpers.ts` | **Modify** -- use `getFarmToday()` |
+| `src/hooks/useEggVoiceCommands.tsx` | Expand strip patterns + rewrite number selection to use positional/proximity logic |
 
-No database schema changes needed -- the `farms.timezone` column already exists.
+No database or backend changes needed.
 
