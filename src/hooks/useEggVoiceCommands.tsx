@@ -111,8 +111,8 @@ function matchesPattern(text: string, patterns: string[]): boolean {
  * This prevents "carton 4" from being interpreted as "4 eggs"
  */
 function stripCartonReference(text: string): { cleanedText: string; carton: string | null } {
-  // Match patterns like "carton 4", "car ten 1", "carbon 2", "cart one"
-  const cartonMatch = text.match(/(?:carton|cart|car ten|carbon)\s*(\S+)/i);
+  // Match patterns like "going into carton 3", "in carton 4", "to carton 1", "carton 2", "car ten 1", "carbon 2"
+  const cartonMatch = text.match(/(?:(?:going\s+)?(?:in|into|to|for)\s+)?(?:carton|cart|car ten|carbon|cart in|car in)\s*(\S+)/i);
   if (cartonMatch) {
     return {
       cleanedText: text.replace(cartonMatch[0], '').trim(),
@@ -127,8 +127,8 @@ function stripCartonReference(text: string): { cleanedText: string; carton: stri
  * This prevents "box 4" from being interpreted as "4 eggs"
  */
 function stripBoxReference(text: string): { cleanedText: string; box: string | null } {
-  // Match patterns like "box 1", "nesting box A", "nest 3", "bucks 2"
-  const boxMatch = text.match(/(?:box|bucks|bach|blocks|walks|nesting box|nest box|next box|nest)\s*(\w+)/i);
+  // Match patterns like "from nesting box A2", "in box 1", "at box 3", "box 1", "bucks 2"
+  const boxMatch = text.match(/(?:(?:from|in|at)\s+)?(?:nesting\s+box|nest\s+box|next\s+box|box|bucks|bach|blocks|walks|nest)\s*(\w+)/i);
   if (boxMatch) {
     return {
       cleanedText: text.replace(boxMatch[0], '').trim(),
@@ -240,55 +240,73 @@ export function parseEggTranscript(transcript: string, availableColors: string[]
   for (const segment of segments) {
     const words = segment.split(/\s+/).filter(w => w.trim());
     
-    let count = 1;
-    let color: string | null = null;
+    // Track numbers and colors with their positions
+    const numbers: { value: number; index: number }[] = [];
+    let colorInfo: { color: string; index: number } | null = null;
     
-    // Look for numbers (digit or word)
-    for (const word of words) {
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      
       // Check for digit
       const digit = parseInt(word, 10);
-      if (!isNaN(digit) && digit > 0 && digit <= 20) {
-        count = digit;
+      if (!isNaN(digit) && digit > 0 && digit <= 144) {
+        numbers.push({ value: digit, index: i });
         continue;
       }
       
       // Check for word number
       if (WORD_TO_NUM[word]) {
-        count = WORD_TO_NUM[word];
+        numbers.push({ value: WORD_TO_NUM[word], index: i });
         continue;
       }
       
-      // Check for color
-      const lowerWord = word.toLowerCase();
-      if (COLOR_SYNONYMS[lowerWord]) {
-        color = COLOR_SYNONYMS[lowerWord];
-        continue;
-      }
-      
-      // Check if word directly matches available colors
-      const matchedColor = availableColors.find(
-        c => c.toLowerCase() === lowerWord || c.toLowerCase().startsWith(lowerWord)
-      );
-      if (matchedColor) {
-        color = matchedColor;
+      // Check for color (only track first color found)
+      if (!colorInfo) {
+        const lowerWord = word.toLowerCase();
+        if (COLOR_SYNONYMS[lowerWord]) {
+          colorInfo = { color: COLOR_SYNONYMS[lowerWord], index: i };
+          continue;
+        }
+        const matchedColor = availableColors.find(
+          c => c.toLowerCase() === lowerWord || c.toLowerCase().startsWith(lowerWord)
+        );
+        if (matchedColor) {
+          colorInfo = { color: matchedColor, index: i };
+        }
       }
     }
     
     // Also check for multi-word colors like "light brown"
     const segmentLower = segment.toLowerCase();
-    for (const [synonym, normalized] of Object.entries(COLOR_SYNONYMS)) {
-      if (segmentLower.includes(synonym)) {
-        color = normalized;
-        break;
+    if (!colorInfo) {
+      for (const [synonym, normalized] of Object.entries(COLOR_SYNONYMS)) {
+        if (segmentLower.includes(synonym)) {
+          colorInfo = { color: normalized, index: 0 };
+          break;
+        }
       }
     }
+
+    // Pick the number closest-before the color word
+    let count = 1;
+    if (colorInfo && numbers.length > 0) {
+      const beforeColor = numbers.filter(n => n.index < colorInfo!.index);
+      if (beforeColor.length > 0) {
+        count = beforeColor[beforeColor.length - 1].value;
+      } else {
+        count = numbers[0].value;
+      }
+    } else if (numbers.length > 0) {
+      count = numbers[0].value;
+    }
+
+    const color = colorInfo?.color ?? null;
 
     if (color) {
       commands.push({
         action: 'collect',
         count,
         color,
-        // Don't include box here - it's already a separate command
       });
     }
   }
