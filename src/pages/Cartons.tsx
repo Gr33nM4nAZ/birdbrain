@@ -16,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { Plus, Box, ShoppingCart, Egg, PlusCircle, Home, Package, ArrowRightLeft, RotateCcw } from 'lucide-react';
-import { EggIcon, getEggAgeLabel } from '@/components/EggIcon';
+import { EggIcon, getEggAgeLabel, getEggAgeBorderColor } from '@/components/EggIcon';
 import { CartonCollectionDialog } from '@/components/CartonCollectionDialog';
 import { MoveEggsDialog } from '@/components/MoveEggsDialog';
 
@@ -271,18 +271,19 @@ export default function Cartons() {
                             <Tooltip key={i}>
                               <TooltipTrigger asChild>
                                 <div 
-                                  className={`aspect-square flex items-center justify-center rounded bg-background/50 cursor-pointer transition-all ${
-                                    isSelected ? 'ring-2 ring-primary scale-110' : ''
-                                  }`}
+                                  className="aspect-square flex items-center justify-center rounded bg-background/50 cursor-pointer transition-all"
+                                  style={egg ? { border: `2px solid ${getEggAgeBorderColor(egg.laid_date)}` } : undefined}
                                   onClick={() => egg && toggleEggSelection(c.id, egg.id)}
                                 >
                                   {egg ? (
-                                    <EggIcon 
-                                      color={egg.shell_color} 
-                                      size="lg" 
-                                      laidDate={egg.laid_date}
-                                      showAgeBorder={true}
-                                    />
+                                    <div className={`transition-all ${isSelected ? 'ring-2 ring-primary rounded-full scale-110' : ''}`}>
+                                      <EggIcon 
+                                        color={egg.shell_color} 
+                                        size="lg" 
+                                        laidDate={egg.laid_date}
+                                        showAgeBorder={false}
+                                      />
+                                    </div>
                                   ) : (
                                     <div className="w-5 h-6 rounded-full border border-dashed border-muted-foreground/30" />
                                   )}
