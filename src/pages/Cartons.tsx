@@ -276,14 +276,13 @@ export default function Cartons() {
                                   onClick={() => egg && toggleEggSelection(c.id, egg.id)}
                                 >
                                   {egg ? (
-                                    <div className={`transition-all ${isSelected ? 'ring-2 ring-primary rounded-full scale-110' : ''}`}>
                                       <EggIcon 
                                         color={egg.shell_color} 
                                         size="lg" 
                                         laidDate={egg.laid_date}
                                         showAgeBorder={false}
+                                        selected={isSelected}
                                       />
-                                    </div>
                                   ) : (
                                     <div className="w-5 h-6 rounded-full border border-dashed border-muted-foreground/30" />
                                   )}
