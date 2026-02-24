@@ -1,21 +1,33 @@
 
 
-## Replace Circle Selection Ring with Egg-Shaped Outline
+## Make Egg Info Accessible on Mobile via Long-Press
 
-The current selection highlight uses `ring-2 ring-primary rounded-full` which creates a circular ring around the egg. Instead, the selection indicator should use the same egg-shaped border that `EggIcon` already supports via `showAgeBorder`, but with the primary/selection color instead of the age color.
+Tooltips (hover) already work on desktop showing shell color and age. On mobile there's no hover, so we need a touch-friendly alternative.
+
+### Approach: Long-Press to Show Info Popover
+
+- **Desktop**: Keep existing Radix Tooltip (hover) -- no change
+- **Mobile**: Add a long-press handler (500ms press-and-hold) that shows a small toast or popover with the egg's color and age info
+- **Single tap** remains for selection/deselection (no change)
 
 ### Changes
 
-**1. `src/components/EggIcon.tsx`**
-- Add a new optional prop `selected` (boolean) to `EggIcon`
-- When `selected` is true, draw the outer egg-shaped ellipse border in the primary/selection color (e.g., `hsl(var(--primary))` or a fixed highlight color like `#22d3ee` or the theme primary)
-- The `selected` border takes visual priority: if both `showAgeBorder` and `selected` are true, show the selected border color
+**`src/pages/Cartons.tsx`** (~lines 270-298)
 
-**2. `src/pages/Cartons.tsx` (~line 282)**
-- Remove the wrapper `<div>` with `ring-2 ring-primary rounded-full scale-110`
-- Instead, pass `selected={isSelected}` directly to the `EggIcon` component
-- Keep `showAgeBorder={false}` (freshness stays on the carton slot border)
+1. Add a `useRef` + touch event handlers (`onTouchStart`, `onTouchEnd`, `onTouchMove`) to detect long-press (500ms timer)
+2. On long-press, show a toast via the existing `useToast` hook with the egg's shell color and age label
+3. Cancel the long-press timer if the finger moves or lifts early (so normal taps still work for selection)
+4. Prevent the `onClick` from firing after a long-press by tracking a flag
+
+The tooltip hint text on mobile will change from "Tap to select" to "Hold for info, tap to select".
+
+### Why Long-Press Instead of Double-Tap
+
+- Double-tap conflicts with rapid selection of multiple eggs
+- Long-press is a well-understood mobile gesture for "more info"
+- It doesn't interfere with the existing single-tap selection flow
 
 ### Result
-- Idle egg: clean shell color, no egg outline, freshness shown on carton slot border
-- Selected egg: egg-shaped highlight outline hugging the egg icon (not a circle), freshness still on slot border
+- Desktop: hover tooltip shows color + age (unchanged)
+- Mobile: long-press (hold ~500ms) shows a toast with color + age info
+- Single tap: selects/deselects egg (unchanged on both platforms)
