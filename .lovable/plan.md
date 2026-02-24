@@ -1,34 +1,21 @@
 
 
-## Swap Egg Freshness and Selection Indicators
+## Replace Circle Selection Ring with Egg-Shaped Outline
 
-Currently:
-- Egg icon border = freshness/age color
-- Carton slot border = selection highlight
-
-After this change:
-- Carton slot border = freshness/age color (always visible for eggs)
-- Egg icon = clean (no age border), showing pure shell color
-- Egg icon border = selection highlight (ring appears when tapped)
+The current selection highlight uses `ring-2 ring-primary rounded-full` which creates a circular ring around the egg. Instead, the selection indicator should use the same egg-shaped border that `EggIcon` already supports via `showAgeBorder`, but with the primary/selection color instead of the age color.
 
 ### Changes
 
-**1. `src/pages/Cartons.tsx` (~lines 270-290)**
+**1. `src/components/EggIcon.tsx`**
+- Add a new optional prop `selected` (boolean) to `EggIcon`
+- When `selected` is true, draw the outer egg-shaped ellipse border in the primary/selection color (e.g., `hsl(var(--primary))` or a fixed highlight color like `#22d3ee` or the theme primary)
+- The `selected` border takes visual priority: if both `showAgeBorder` and `selected` are true, show the selected border color
 
-For each carton slot `<div>`:
-- When an egg is present, apply the age-based border color to the slot's border using `getEggAgeBorderColor(egg.laid_date)` as an inline style
-- Use a visible 2px solid border in the freshness color (green/yellow/orange/red)
-- When the egg is **selected**, add a ring/scale effect on the **egg icon itself** (not the slot)
-- Remove `showAgeBorder={true}` from the `EggIcon` so the egg renders without an age border, showing clean shell color
+**2. `src/pages/Cartons.tsx` (~line 282)**
+- Remove the wrapper `<div>` with `ring-2 ring-primary rounded-full scale-110`
+- Instead, pass `selected={isSelected}` directly to the `EggIcon` component
+- Keep `showAgeBorder={false}` (freshness stays on the carton slot border)
 
-The slot div styling becomes:
-- Has egg, not selected: `border-2` with freshness color via inline style
-- Has egg, selected: same freshness border on slot + `ring-2 ring-primary scale-110` on the EggIcon
-- Empty slot: unchanged dashed border
-
-**2. `src/components/EggIcon.tsx`** -- No changes needed. We simply stop passing `showAgeBorder={true}`, so the egg renders without the outer age ring.
-
-### Visual Result
-- Idle eggs: clean, colorful egg icon inside a freshness-colored slot border -- easy to see shell color
-- Selected eggs: egg icon gets a primary-color ring highlight, slot still shows freshness
-- Empty slots: unchanged dashed placeholder
+### Result
+- Idle egg: clean shell color, no egg outline, freshness shown on carton slot border
+- Selected egg: egg-shaped highlight outline hugging the egg icon (not a circle), freshness still on slot border
