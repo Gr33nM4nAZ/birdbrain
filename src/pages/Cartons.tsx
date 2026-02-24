@@ -279,7 +279,7 @@ export default function Cartons() {
                                   {egg ? (
                                     <EggIcon 
                                       color={egg.shell_color} 
-                                      size="md" 
+                                      size="lg" 
                                       laidDate={egg.laid_date}
                                       showAgeBorder={true}
                                     />
