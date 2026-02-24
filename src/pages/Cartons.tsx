@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
@@ -55,7 +55,37 @@ export default function Cartons() {
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [moveSourceCartonId, setMoveSourceCartonId] = useState<string>('');
 
+  // Long-press state for mobile egg info
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFired = useRef(false);
+
+  const handleTouchStart = useCallback((egg: any) => {
+    longPressFired.current = false;
+    longPressTimer.current = setTimeout(() => {
+      longPressFired.current = true;
+      toast({
+        title: egg.shell_color,
+        description: `${getEggAgeLabel(egg.laid_date)} old`,
+      });
+    }, 500);
+  }, [toast]);
+
+  const handleTouchEnd = useCallback(() => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  }, []);
+
+  const handleTouchMove = useCallback(() => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  }, []);
+
   const toggleEggSelection = (cartonId: string, eggId: string) => {
+    if (longPressFired.current) return; // Don't select after long-press
     setSelectedEggs(prev => {
       const set = new Set(prev[cartonId] || []);
       if (set.has(eggId)) set.delete(eggId); else set.add(eggId);
@@ -274,6 +304,9 @@ export default function Cartons() {
                                   className="aspect-square flex items-center justify-center rounded bg-background/50 cursor-pointer transition-all"
                                   style={egg ? { border: `2px solid ${getEggAgeBorderColor(egg.laid_date)}` } : undefined}
                                   onClick={() => egg && toggleEggSelection(c.id, egg.id)}
+                                  onTouchStart={() => egg && handleTouchStart(egg)}
+                                  onTouchEnd={handleTouchEnd}
+                                  onTouchMove={handleTouchMove}
                                 >
                                   {egg ? (
                                       <EggIcon 
@@ -292,7 +325,7 @@ export default function Cartons() {
                                 <TooltipContent side="top" className="text-xs">
                                   <p>{egg.shell_color}</p>
                                   <p className="text-muted-foreground">{getEggAgeLabel(egg.laid_date)} old</p>
-                                  <p className="text-muted-foreground">{isSelected ? 'Tap to deselect' : 'Tap to select'}</p>
+                                  <p className="text-muted-foreground">{isSelected ? 'Tap to deselect' : 'Hold for info · Tap to select'}</p>
                                 </TooltipContent>
                               )}
                             </Tooltip>
