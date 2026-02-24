@@ -84,6 +84,7 @@ interface EggIconProps {
   className?: string;
   laidDate?: string | Date | null; // For age-based border
   showAgeBorder?: boolean; // Whether to show the age border
+  selected?: boolean; // Whether to show egg-shaped selection outline
 }
 
 const SIZE_MAP = {
@@ -93,10 +94,11 @@ const SIZE_MAP = {
   lg: 32,
 };
 
-export function EggIcon({ color, size = 'md', className, laidDate, showAgeBorder = false }: EggIconProps) {
+export function EggIcon({ color, size = 'md', className, laidDate, showAgeBorder = false, selected = false }: EggIconProps) {
   const { fill, stroke, speckled } = getEggColorConfig(color);
   const pixels = SIZE_MAP[size];
-  const borderColor = showAgeBorder ? getEggAgeBorderColor(laidDate) : null;
+  const selectionColor = selected ? 'hsl(221, 83%, 53%)' : null; // primary blue
+  const borderColor = selectionColor || (showAgeBorder ? getEggAgeBorderColor(laidDate) : null);
   
   // Calculate stroke width based on size for visibility
   const borderWidth = size === 'xs' ? 1.5 : size === 'sm' ? 2 : 2.5;
