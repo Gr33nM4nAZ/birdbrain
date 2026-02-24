@@ -262,7 +262,7 @@ export default function Cartons() {
                       {getDestinationBadge(c.destination || 'sale')}
                     </div>
                     <div className="bg-muted/50 rounded-lg p-3">
-                      <div className="grid grid-cols-6 gap-1 mb-2">
+                      <div className="grid grid-cols-6 gap-1.5 mb-2">
                         {Array.from({ length: c.capacity_eggs }).map((_, i) => {
                           const slotNumber = i + 1;
                           const egg = cartonEggsData.find(e => e.carton_slot_number === slotNumber);
@@ -279,12 +279,12 @@ export default function Cartons() {
                                   {egg ? (
                                     <EggIcon 
                                       color={egg.shell_color} 
-                                      size="sm" 
+                                      size="md" 
                                       laidDate={egg.laid_date}
                                       showAgeBorder={true}
                                     />
                                   ) : (
-                                    <div className="w-3 h-4 rounded-full border border-dashed border-muted-foreground/30" />
+                                    <div className="w-5 h-6 rounded-full border border-dashed border-muted-foreground/30" />
                                   )}
                                 </div>
                               </TooltipTrigger>
