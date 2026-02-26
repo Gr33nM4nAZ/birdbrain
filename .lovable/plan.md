@@ -1,33 +1,72 @@
 
 
-## Make Egg Info Accessible on Mobile via Long-Press
+## Problem Analysis
 
-Tooltips (hover) already work on desktop showing shell color and age. On mobile there's no hover, so we need a touch-friendly alternative.
+The "Spring Chicks 202601" batch for Drew's Farm started on **2026-02-18** with an expected hatch date of **2026-03-10**. That means:
+- **Day 5 candling** was due on **2026-02-23** (missed)
+- **Day 13 candling** is due on **2026-03-03**
+- **Day 18 lockdown** is due on **2026-03-08**
+- **Day 21 hatch check** is due on **2026-03-10**
 
-### Approach: Long-Press to Show Info Popover
+**No incubation duty instances exist** for this farm. The `generate-daily-duties` edge function only creates station (feed/water) and nesting box duties -- it has zero logic for incubation-triggered duties. The global duty templates for candling exist but nothing wires them to active batches.
 
-- **Desktop**: Keep existing Radix Tooltip (hover) -- no change
-- **Mobile**: Add a long-press handler (500ms press-and-hold) that shows a small toast or popover with the egg's color and age info
-- **Single tap** remains for selection/deselection (no change)
+Similarly, there is no humidity monitoring table or daily humidity check duty in the system.
 
-### Changes
+---
 
-**`src/pages/Cartons.tsx`** (~lines 270-298)
+## Plan
 
-1. Add a `useRef` + touch event handlers (`onTouchStart`, `onTouchEnd`, `onTouchMove`) to detect long-press (500ms timer)
-2. On long-press, show a toast via the existing `useToast` hook with the egg's shell color and age label
-3. Cancel the long-press timer if the finger moves or lifts early (so normal taps still work for selection)
-4. Prevent the `onClick` from firing after a long-press by tracking a flag
+### 1. Add incubation duty generation to `generate-daily-duties`
 
-The tooltip hint text on mobile will change from "Tap to select" to "Hold for info, tap to select".
+**`supabase/functions/generate-daily-duties/index.ts`**
 
-### Why Long-Press Instead of Double-Tap
+Add a **PART 3: Incubation milestone duties** that:
+- Queries all `incubation_batches` with status in `('set', 'incubating', 'candling', 'lockdown', 'hatching')`
+- For each batch, calculates milestone dates from `start_date`: day 5, day 13, day 18, day 21
+- Checks if today (in the farm's timezone) matches any milestone date
+- If so, creates a `duty_instance` linked to the batch's incubator, using an auto-created `farm_duty` (category `incubation`) with the appropriate name (e.g., "Day 5 Candling")
+- Skips if a duty instance already exists for that batch + milestone date
 
-- Double-tap conflicts with rapid selection of multiple eggs
-- Long-press is a well-understood mobile gesture for "more info"
-- It doesn't interfere with the existing single-tap selection flow
+### 2. Add daily humidity check duty generation
 
-### Result
-- Desktop: hover tooltip shows color + age (unchanged)
-- Mobile: long-press (hold ~500ms) shows a toast with color + age info
-- Single tap: selects/deselects egg (unchanged on both platforms)
+**Database migration**: Create an `incubator_humidity_logs` table:
+- `id`, `farm_id`, `incubator_id` (FK), `logged_by_user_id`, `humidity_percent` (numeric), `temperature_f` (numeric, nullable), `notes`, `created_at`
+
+**`supabase/functions/generate-daily-duties/index.ts`** -- PART 4:
+- For every active incubation batch, generate a daily "Humidity & Temp Check" duty instance
+- This ensures a daily reminder to log humidity levels for each running incubator
+
+### 3. Backfill the missed Day 5 candling duty
+
+Use the database insert tool to manually create the missed duty instance for the "Spring Chicks 202601" batch (2026-02-23) so it shows up in the user's duty history, even if late.
+
+### 4. Update `farm_duties` category constraint
+
+The current `duty_category` CHECK constraint only allows `'daily', 'health', 'cleaning', 'incubation'`. We also need `'egg_collection'` (already used elsewhere). Migration to update the constraint to include all needed values.
+
+### Technical Details
+
+**Milestone mapping** (chicken, 21-day incubation):
+| Milestone | Day offset | Template |
+|-----------|-----------|----------|
+| First candling | 5 | Incubation: Day 5 Candling |
+| Second candling | 13 | Incubation: Day 13 Candling |
+| Lockdown | 18 | Incubation: Day 18 Lockdown |
+| Hatch check | 21 | Incubation: Hatch Check |
+
+For non-chicken species with different incubation periods, milestone days will be proportionally scaled based on the breed's `incubation_period_days` from `global_breeds`.
+
+**Humidity log table schema:**
+```sql
+CREATE TABLE public.incubator_humidity_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  farm_id UUID NOT NULL REFERENCES farms(id) ON DELETE CASCADE,
+  incubator_id UUID NOT NULL REFERENCES incubators(id) ON DELETE CASCADE,
+  logged_by_user_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+  humidity_percent NUMERIC(5,2) NOT NULL,
+  temperature_f NUMERIC(5,2),
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+```
+
