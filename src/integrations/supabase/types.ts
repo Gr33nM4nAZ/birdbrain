@@ -2751,6 +2751,75 @@ export type Database = {
           },
         ]
       }
+      incubator_humidity_logs: {
+        Row: {
+          created_at: string | null
+          farm_id: string
+          humidity_percent: number
+          id: string
+          incubator_id: string
+          logged_by_user_id: string | null
+          notes: string | null
+          temperature_f: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          farm_id: string
+          humidity_percent: number
+          id?: string
+          incubator_id: string
+          logged_by_user_id?: string | null
+          notes?: string | null
+          temperature_f?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          farm_id?: string
+          humidity_percent?: number
+          id?: string
+          incubator_id?: string
+          logged_by_user_id?: string | null
+          notes?: string | null
+          temperature_f?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incubator_humidity_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubator_humidity_logs_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubator_humidity_logs_incubator_id_fkey"
+            columns: ["incubator_id"]
+            isOneToOne: false
+            referencedRelation: "incubators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubator_humidity_logs_logged_by_user_id_fkey"
+            columns: ["logged_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incubator_humidity_logs_logged_by_user_id_fkey"
+            columns: ["logged_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incubator_media: {
         Row: {
           created_at: string | null
