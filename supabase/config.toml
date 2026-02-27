@@ -1,1 +1,4 @@
 project_id = "wkejamocxfgqqtqwgpby"
+
+[functions.generate-bird-illustration]
+verify_jwt = false
