@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { BirdPhotoUpload } from '@/components/BirdPhotoUpload';
+import { BirdIllustrationGenerator } from '@/components/BirdIllustrationGenerator';
 import { ArrowLeft, Save, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -67,6 +68,8 @@ export default function AddBird() {
   const [currentWeight, setCurrentWeight] = useState('');
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<BirdPhoto[]>([]);
+  const [illustrationUrl, setIllustrationUrl] = useState<string | null>(null);
+  const [illustrationStyle, setIllustrationStyle] = useState<string>('watercolor');
 
   // Lineage state
   const [sireId, setSireId] = useState('');
@@ -228,6 +231,8 @@ export default function AddBird() {
           species_group: speciesGroup,
           sex: sex.toLowerCase(),
           farm_breed_id: farmBreedId,
+          illustration_url: illustrationUrl || null,
+          illustration_style: illustrationStyle,
           location_id: housingId || null,
           flock_id: flockId || null,
           hatch_source_type: hatchSourceType || null,
@@ -601,6 +606,23 @@ export default function AddBird() {
               />
             </CardContent>
           </Card>
+
+          {/* AI Illustration */}
+          {photos.length > 0 && (
+            <BirdIllustrationGenerator
+              birdId="pending"
+              farmId={currentFarm.id}
+              photoUrl={photos.find(p => p.isPrimary)?.url || photos[0]?.url || null}
+              breedName={selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name || 'Bird'}
+              speciesGroup={speciesGroup}
+              currentIllustrationUrl={illustrationUrl}
+              currentStyle={illustrationStyle}
+              onIllustrationGenerated={(url, style) => {
+                setIllustrationUrl(url);
+                setIllustrationStyle(style);
+              }}
+            />
+          )}
 
           {/* Notes */}
           <Card className="shadow-warm">

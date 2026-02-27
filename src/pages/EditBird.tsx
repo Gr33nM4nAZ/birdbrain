@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { BirdPhotoUpload } from '@/components/BirdPhotoUpload';
+import { BirdIllustrationGenerator } from '@/components/BirdIllustrationGenerator';
 import { BirdHistoryAccordion } from '@/components/BirdHistoryAccordion';
 import { ArrowLeft, Save, Loader2, Plus, Trash2, History } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -84,6 +85,8 @@ export default function EditBird() {
   const [currentWeight, setCurrentWeight] = useState('');
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<BirdPhoto[]>([]);
+  const [illustrationUrl, setIllustrationUrl] = useState<string | null>(null);
+  const [illustrationStyle, setIllustrationStyle] = useState<string>('watercolor');
 
   // Lineage state
   const [sireId, setSireId] = useState('');
@@ -165,6 +168,8 @@ export default function EditBird() {
       setNotes(bird.notes || '');
       setSireId(bird.pedigree_sire_bird_id || '');
       setDamId(bird.pedigree_dam_bird_id || '');
+      setIllustrationUrl(bird.illustration_url || null);
+      setIllustrationStyle(bird.illustration_style || 'watercolor');
 
       // Map photos with position data
       const existingPhotos: BirdPhoto[] = (photosRes.data || []).map((p: any) => ({
@@ -311,6 +316,8 @@ export default function EditBird() {
           notes: notes || null,
           pedigree_sire_bird_id: sireId || null,
           pedigree_dam_bird_id: damId || null,
+          illustration_url: illustrationUrl || null,
+          illustration_style: illustrationStyle,
         })
         .eq('id', id);
 
@@ -735,6 +742,23 @@ export default function EditBird() {
               />
             </CardContent>
           </Card>
+
+          {/* AI Illustration */}
+          {photos.length > 0 && id && (
+            <BirdIllustrationGenerator
+              birdId={id}
+              farmId={currentFarm.id}
+              photoUrl={photos.find(p => p.isPrimary)?.url || photos[0]?.url || null}
+              breedName={selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name || 'Bird'}
+              speciesGroup={speciesGroup}
+              currentIllustrationUrl={illustrationUrl}
+              currentStyle={illustrationStyle}
+              onIllustrationGenerated={(url, style) => {
+                setIllustrationUrl(url);
+                setIllustrationStyle(style);
+              }}
+            />
+          )}
 
           {/* Notes */}
           <Card className="shadow-warm">

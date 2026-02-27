@@ -1167,6 +1167,8 @@ export type Database = {
           hatch_source_type: string | null
           health_status: string | null
           id: string
+          illustration_style: string | null
+          illustration_url: string | null
           is_archived: boolean | null
           is_layer: boolean
           is_public_indexable: boolean
@@ -1218,6 +1220,8 @@ export type Database = {
           hatch_source_type?: string | null
           health_status?: string | null
           id?: string
+          illustration_style?: string | null
+          illustration_url?: string | null
           is_archived?: boolean | null
           is_layer?: boolean
           is_public_indexable?: boolean
@@ -1269,6 +1273,8 @@ export type Database = {
           hatch_source_type?: string | null
           health_status?: string | null
           id?: string
+          illustration_style?: string | null
+          illustration_url?: string | null
           is_archived?: boolean | null
           is_layer?: boolean
           is_public_indexable?: boolean
