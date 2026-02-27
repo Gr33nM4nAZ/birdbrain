@@ -388,33 +388,16 @@ function scaleMilestones(incubationPeriodDays: number) {
 }
 
 async function generateIncubationMilestoneDuties(supabase: any): Promise<number> {
-  // Get all active incubation batches with breed info for incubation period
+  // Get all active incubation batches — incubation_period_days is on the batch itself
   const { data: batches, error: batchError } = await supabase
     .from('incubation_batches')
-    .select('id, farm_id, batch_name, start_date, status, incubator_id, farm_breed_id')
+    .select('id, farm_id, batch_name, start_date, status, incubator_id, incubation_period_days')
     .in('status', ['set', 'incubating', 'candling', 'lockdown', 'hatching']);
 
   if (batchError) { console.error('Error fetching incubation batches:', batchError); throw batchError; }
   if (!batches || batches.length === 0) { console.log('No active incubation batches'); return 0; }
 
   console.log(`Found ${batches.length} active incubation batches`);
-
-  // Get incubation periods from farm_breeds -> global_breeds
-  const breedIds = [...new Set(batches.map((b: any) => b.farm_breed_id).filter(Boolean))];
-  let breedPeriodMap: Record<string, number> = {};
-  if (breedIds.length > 0) {
-    const { data: breeds } = await supabase
-      .from('farm_breeds')
-      .select('id, incubation_period_days, global_breed_id, global_breeds:global_breed_id(incubation_period_days)')
-      .in('id', breedIds);
-
-    for (const b of (breeds || [])) {
-      const period = b.incubation_period_days 
-        || (b.global_breeds as any)?.incubation_period_days 
-        || DEFAULT_INCUBATION_DAYS;
-      breedPeriodMap[b.id] = period;
-    }
-  }
 
   const farmIds = batches.map((b: any) => b.farm_id);
   const farmTimezones = await getFarmTimezones(supabase, farmIds);
@@ -446,7 +429,7 @@ async function generateIncubationMilestoneDuties(supabase: any): Promise<number>
     const dutiesToCreate: any[] = [];
 
     for (const batch of farmBatches) {
-      const incubationPeriod = breedPeriodMap[batch.farm_breed_id] || DEFAULT_INCUBATION_DAYS;
+      const incubationPeriod = batch.incubation_period_days || DEFAULT_INCUBATION_DAYS;
       const milestones = scaleMilestones(incubationPeriod);
 
       for (const milestone of milestones) {
