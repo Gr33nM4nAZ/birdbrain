@@ -165,18 +165,20 @@ serve(async (req) => {
 
     const illustrationUrl = publicUrlData.publicUrl;
 
-    // Update the bird record
-    const { error: updateError } = await supabase
-      .from("farm_birds")
-      .update({
-        illustration_url: illustrationUrl,
-        illustration_style: style || "watercolor",
-      })
-      .eq("id", birdId)
-      .eq("farm_id", farmId);
+    // Update the bird record (skip for pending birds being added)
+    if (birdId && birdId !== "pending") {
+      const { error: updateError } = await supabase
+        .from("farm_birds")
+        .update({
+          illustration_url: illustrationUrl,
+          illustration_style: style || "watercolor",
+        })
+        .eq("id", birdId)
+        .eq("farm_id", farmId);
 
-    if (updateError) {
-      console.error("Bird update error:", updateError);
+      if (updateError) {
+        console.error("Bird update error:", updateError);
+      }
     }
 
     console.log(`Illustration generated and saved for bird ${birdId}: ${illustrationUrl}`);
