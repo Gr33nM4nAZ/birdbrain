@@ -34,6 +34,7 @@ import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Progress } from '@/components/ui/progress';
 import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info } from 'lucide-react';
 import { CandlingDialog } from '@/components/hatchery/CandlingDialog';
+import { createMilestoneDuties } from '@/lib/incubationMilestones';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -369,7 +370,22 @@ export default function IncubationBatches() {
       }
     }
 
-    toast({ title: '🥚 Batch started!', description: 'Good luck with your hatch!' });
+    // Pre-create milestone duties on the duty calendar (non-blocking)
+    try {
+      await createMilestoneDuties(
+        currentFarm.id,
+        user.id,
+        batch.id,
+        formData.incubator_id,
+        formData.start_date,
+        parseInt(formData.incubation_period_days),
+        formData.batch_name
+      );
+    } catch (milestoneErr) {
+      console.error('Non-blocking milestone duty creation error:', milestoneErr);
+    }
+
+    toast({ title: '🥚 Batch started!', description: 'Good luck with your hatch! Milestone duties added to your calendar.' });
     setDialogOpen(false);
     setConfirmOpen(false);
     resetForm();
