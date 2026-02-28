@@ -33,6 +33,7 @@ import { EggSelector } from '@/components/hatchery/EggSelector';
 import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Progress } from '@/components/ui/progress';
 import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info } from 'lucide-react';
+import { CandlingDialog } from '@/components/hatchery/CandlingDialog';
 import { format, differenceInDays, addDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -141,6 +142,9 @@ export default function IncubationBatches() {
   // Cancel batch dialog state
   const [cancelBatch, setCancelBatch] = useState<IncubationBatch | null>(null);
   const [cancelling, setCancelling] = useState(false);
+
+  // Candling dialog state
+  const [candlingBatch, setCandlingBatch] = useState<IncubationBatch | null>(null);
 
   // Parent bird state
   const [sireBirdId, setSireBirdId] = useState<string>(UNKNOWN);
@@ -667,7 +671,7 @@ export default function IncubationBatches() {
           <div className="flex gap-2 pt-2">
             {isActive ? (
               <>
-                <Button variant="outline" size="sm" className="flex-1">
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => setCandlingBatch(batch)}>
                   Log Candling
                 </Button>
                 <Button size="sm" className="flex-1 gap-1" onClick={() => openBatchDetails(batch)}>
@@ -1135,6 +1139,22 @@ export default function IncubationBatches() {
           </TabsContent>
         </Tabs>
       </div>
+      {/* Candling Dialog */}
+      {candlingBatch && currentFarm && (
+        <CandlingDialog
+          open={!!candlingBatch}
+          onOpenChange={(open) => { if (!open) setCandlingBatch(null); }}
+          batchId={candlingBatch.id}
+          batchName={candlingBatch.batch_name}
+          farmId={currentFarm.id}
+          onComplete={() => {
+            fetchData();
+            if (detailBatch?.id === candlingBatch.id) {
+              openBatchDetails(candlingBatch);
+            }
+          }}
+        />
+      )}
     </AppLayout>
   );
 }
