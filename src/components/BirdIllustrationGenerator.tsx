@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Sparkles, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -81,17 +80,14 @@ export function BirdIllustrationGenerator({
   };
 
   return (
-    <Card className="shadow-warm border-dashed border-2 border-primary/20 bg-gradient-to-br from-primary/5 to-accent/5">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <Sparkles className="h-5 w-5 text-primary" />
-          Flock Card Portrait
-        </CardTitle>
-        <CardDescription>
-          Generate an AI illustration from your bird's photo for Flock Cards & Virtual Farm
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-5 w-5 text-primary" />
+        <div>
+          <h4 className="text-sm font-semibold">Flock Card Portrait</h4>
+          <p className="text-xs text-muted-foreground">Generate an AI illustration from your photo</p>
+        </div>
+      </div>
         {/* Style Picker */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {STYLES.map((style) => (
@@ -158,7 +154,6 @@ export function BirdIllustrationGenerator({
             Upload a photo above first, then generate your Flock Card portrait
           </p>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

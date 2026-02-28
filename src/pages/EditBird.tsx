@@ -725,7 +725,7 @@ export default function EditBird() {
             </CardContent>
           </Card>
 
-          {/* Profile Photos */}
+          {/* Profile Photos & AI Illustration */}
           <Card className="shadow-warm">
             <CardHeader>
                 <div>
@@ -733,32 +733,34 @@ export default function EditBird() {
                   <CardDescription>Upload up to 6 photos of your bird</CardDescription>
                 </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
               <BirdPhotoUpload
                 photos={photos}
                 onPhotosChange={setPhotos}
                 maxPhotos={6}
                 farmId={currentFarm.id}
               />
+
+              {/* AI Illustration — embedded directly after photos */}
+              {photos.filter(p => !p.isUploading).length > 0 && id && (
+                <div className="animate-fade-in border-t pt-6">
+                  <BirdIllustrationGenerator
+                    birdId={id}
+                    farmId={currentFarm.id}
+                    photoUrl={photos.find(p => p.isPrimary && !p.isUploading)?.url || photos.find(p => !p.isUploading)?.url || null}
+                    breedName={selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name || 'Bird'}
+                    speciesGroup={speciesGroup}
+                    currentIllustrationUrl={illustrationUrl}
+                    currentStyle={illustrationStyle}
+                    onIllustrationGenerated={(url, style) => {
+                      setIllustrationUrl(url);
+                      setIllustrationStyle(style);
+                    }}
+                  />
+                </div>
+              )}
             </CardContent>
           </Card>
-
-          {/* AI Illustration */}
-          {photos.length > 0 && id && (
-            <BirdIllustrationGenerator
-              birdId={id}
-              farmId={currentFarm.id}
-              photoUrl={photos.find(p => p.isPrimary)?.url || photos[0]?.url || null}
-              breedName={selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name || 'Bird'}
-              speciesGroup={speciesGroup}
-              currentIllustrationUrl={illustrationUrl}
-              currentStyle={illustrationStyle}
-              onIllustrationGenerated={(url, style) => {
-                setIllustrationUrl(url);
-                setIllustrationStyle(style);
-              }}
-            />
-          )}
 
           {/* Notes */}
           <Card className="shadow-warm">
