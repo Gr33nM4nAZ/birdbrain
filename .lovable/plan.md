@@ -1,51 +1,32 @@
 
 
-## Problem
+## Problems
 
-The AI prompt produces generic logo-style bust portraits because:
+1. **Photos delete on touch without confirmation.** The photo grid overlay (star, position, delete buttons) uses `group-hover:opacity-100`. On mobile, tapping the card triggers hover, making the delete button appear under the finger, and the next tap fires delete. There is no confirmation dialog -- `handleDelete` in `BirdPhotoUpload.tsx` removes the photo immediately.
 
-1. **Line 80** explicitly says "clean portrait on a simple background" and "collectible trading card illustration" — this forces a circular headshot/logo look.
-2. No instruction to show the **full body** with legs, feet, wings, tail — just "portrait."
-3. The bird's **name and personality** aren't strongly reflected. "Robot Chicken" should produce something with robotic/mechanical character, but the prompt just says "reflect this in expression and pose" which is too subtle.
-4. These characters need to work as **full-body game sprites** for the Virtual Farm, not card portraits.
+2. **Duplicate AI illustration rows.** The edge function inserts into `bird_profile_media` immediately (lines 199-213), AND `onIllustrationGenerated` appends to the local `photos` array. On EditBird save, the delete-all-then-reinsert flow handles it, but if the user generates multiple times without saving, orphan rows accumulate. Also, the edge function insert is redundant with the local-state-driven save.
 
-## Fix: Rewrite the prompt in the edge function
+## Fix
 
-### Updated prompt structure (line 74-80 replacement):
+### 1. Add delete confirmation dialog to BirdPhotoUpload.tsx
+- Add state for `deleteConfirmId` (the photo ID pending deletion).
+- Show an `AlertDialog` when `deleteConfirmId` is set, asking "Remove this photo?"
+- Only call the existing `handleDelete` logic when confirmed.
+- This prevents accidental deletion on both mobile and desktop.
 
-```
-Create a FULL-BODY character illustration of [birdName], a [sex] [breed] [species], 
-in [styleDesc]. Show the COMPLETE bird from head to feet — include head, comb/crest, 
-beak, full body, both wings, tail feathers, legs, and feet. The bird should be standing 
-in a natural pose on a transparent or simple flat ground, facing slightly to the side 
-so the full body shape is visible.
+### 2. Fix mobile touch interaction on photo grid
+- Remove the hover overlay entirely from the grid thumbnails. On mobile, hover-based overlays are fundamentally broken for touch.
+- Instead, tapping a thumbnail opens the lightbox (existing behavior), and all actions (set primary, adjust position, delete) happen inside the lightbox bottom bar.
+- Add a **Delete** button to the lightbox action bar (currently only has Star and Adjust).
+- Pass `onDelete` prop to `ImageLightbox`.
 
-[If colorDescription]: The bird has [colorDescription].
-[If personality/notes]: This bird's personality is: [notes]. 
-Make the bird's expression, posture, and body language strongly reflect this personality. 
-For example if the name suggests a theme (like "Robot Chicken"), incorporate that theme 
-into the illustration creatively.
+### 3. Remove redundant AI illustration code
+- **Remove the edge function's `bird_profile_media` insert** (lines 198-213 in `generate-bird-illustration/index.ts`). The local photos array + form save handles persistence.
+- Keep the `farm_birds.illustration_url` update in the edge function (that's fine, it's a different field).
+- Keep the `onIllustrationGenerated` callback that appends to `photos` -- this is the single source of truth for profile media.
 
-[If birdName]: The bird's name is "[birdName]" — use the name as creative inspiration 
-for the character's look and attitude.
-
-Keep the breed's distinctive features accurate to the reference photo. 
-The character should look like a game character or animated mascot — 
-full body, expressive, with personality. 
-These characters will interact with each other on a virtual farm. 
-Do NOT include any text, labels, or circular frames. 
-Do NOT crop to just the head — show the ENTIRE bird body.
-```
-
-### Key changes:
-- "FULL-BODY character" instead of "portrait"
-- Explicit instruction: head, wings, tail, legs, feet
-- Name-driven theming ("Robot Chicken" → robotic/mechanical elements)
-- Personality strongly reflected in body language, not just expression
-- "Game character / animated mascot" framing for Virtual Farm compatibility
-- Explicit "do NOT crop to head" and "no circular frames"
-- Standing pose on flat ground for sprite-readiness
-
-### Implementation
-One file change: `supabase/functions/generate-bird-illustration/index.ts` lines 74-80. Redeploy the edge function.
+### Files to change
+- `src/components/BirdPhotoUpload.tsx` -- add AlertDialog for delete, remove hover overlay buttons from grid, pass onDelete to lightbox
+- `src/components/ImageLightbox.tsx` -- add delete button with confirmation in bottom action bar
+- `supabase/functions/generate-bird-illustration/index.ts` -- remove `bird_profile_media` insert (keep `farm_birds` update)
 
