@@ -37,7 +37,7 @@ serve(async (req) => {
       });
     }
 
-    const { photoUrl, breedName, speciesGroup, style, birdId, farmId } = await req.json();
+    const { photoUrl, breedName, speciesGroup, displayName, sex, colorDescription, notes, style, birdId, farmId } = await req.json();
 
     if (!photoUrl || !birdId || !farmId) {
       return new Response(JSON.stringify({ error: "Missing required fields: photoUrl, birdId, farmId" }), {
@@ -65,8 +65,21 @@ serve(async (req) => {
     const styleDesc = styleMap[style || "watercolor"] || styleMap.watercolor;
     const species = speciesGroup || "chicken";
     const breed = breedName || "bird";
+    const birdName = displayName || "";
+    const birdSex = sex || "";
+    const coloring = colorDescription || "";
+    const personality = notes || "";
 
-    const prompt = `Create a charming illustrated portrait of this ${breed} ${species} in ${styleDesc}. Keep the distinctive breed features and coloring accurate to the reference photo. The illustration should be a clean portrait on a simple, slightly textured background. Make it look like a collectible trading card illustration. Do NOT include any text or labels.`;
+    // Build a rich, detailed prompt using all available bird profile data
+    let promptParts = [`Create a charming illustrated portrait of`];
+    if (birdName) promptParts.push(`${birdName},`);
+    if (birdSex) promptParts.push(`a ${birdSex}`);
+    promptParts.push(`${breed} ${species} in ${styleDesc}.`);
+    if (coloring) promptParts.push(`The bird has ${coloring}.`);
+    if (personality) promptParts.push(`Personality: ${personality} — reflect this in the bird's expression and pose.`);
+    promptParts.push(`Keep the distinctive breed features and coloring accurate to the reference photo. The illustration should be a clean portrait on a simple, slightly textured background. Make it look like a collectible trading card illustration. Do NOT include any text or labels.`);
+
+    const prompt = promptParts.join(" ");
 
     console.log(`Generating ${style || 'watercolor'} illustration for bird ${birdId}`);
 
@@ -178,6 +191,22 @@ serve(async (req) => {
 
       if (updateError) {
         console.error("Bird update error:", updateError);
+      }
+
+      // Also add to bird_gallery_media so it appears in the photo gallery
+      const { error: galleryError } = await adminSupabase
+        .from("bird_gallery_media")
+        .insert({
+          bird_id: birdId,
+          farm_id: farmId,
+          uploaded_by_user_id: user.id,
+          storage_url_or_link: illustrationUrl,
+          media_type: "photo",
+          source_context: "ai_illustration",
+        });
+
+      if (galleryError) {
+        console.error("Gallery insert error:", galleryError);
       }
     }
 

@@ -276,6 +276,24 @@ export default function AddBird() {
         }
       }
 
+      // Save AI illustration to gallery if generated during "pending" state
+      if (illustrationUrl && bird) {
+        const { error: galleryError } = await supabase
+          .from('bird_gallery_media')
+          .insert({
+            bird_id: bird.id,
+            farm_id: currentFarm.id,
+            uploaded_by_user_id: user.id,
+            storage_url_or_link: illustrationUrl,
+            media_type: 'photo',
+            source_context: 'ai_illustration',
+          });
+
+        if (galleryError) {
+          console.error('AI illustration gallery save error:', galleryError);
+        }
+      }
+
       toast({ title: 'Bird added!', description: `${displayName || 'New bird'} has been added to your farm.` });
       navigate('/birds');
     } catch (error) {
@@ -614,6 +632,10 @@ export default function AddBird() {
                     photoUrl={photos.find(p => p.isPrimary && !p.isUploading)?.url || photos.find(p => !p.isUploading)?.url || null}
                     breedName={selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name || 'Bird'}
                     speciesGroup={speciesGroup}
+                    displayName={displayName}
+                    sex={sex}
+                    colorDescription={colorDescription}
+                    notes={notes}
                     currentIllustrationUrl={illustrationUrl}
                     currentStyle={illustrationStyle}
                     onIllustrationGenerated={(url, style) => {
