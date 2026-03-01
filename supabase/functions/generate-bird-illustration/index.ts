@@ -193,16 +193,17 @@ serve(async (req) => {
         console.error("Bird update error:", updateError);
       }
 
-      // Also add to bird_gallery_media so it appears in the photo gallery
+      // Also add to bird_profile_media so it appears in the bird's photo gallery
       const { error: galleryError } = await adminSupabase
-        .from("bird_gallery_media")
+        .from("bird_profile_media")
         .insert({
           bird_id: birdId,
           farm_id: farmId,
           uploaded_by_user_id: user.id,
-          storage_url_or_link: illustrationUrl,
+          storage_url: illustrationUrl,
+          is_primary: false,
           media_type: "photo",
-          source_context: "ai_illustration",
+          sort_order: 99,
         });
 
       if (galleryError) {

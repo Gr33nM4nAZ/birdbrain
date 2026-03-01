@@ -759,6 +759,16 @@ export default function EditBird() {
                     onIllustrationGenerated={(url, style) => {
                       setIllustrationUrl(url);
                       setIllustrationStyle(style);
+                      // Append AI illustration to photos array so it persists through save
+                      setPhotos(prev => [
+                        ...prev,
+                        {
+                          id: `ai-${Date.now()}`,
+                          url,
+                          isPrimary: false,
+                          isAiGenerated: true,
+                        },
+                      ]);
                     }}
                   />
                 </div>

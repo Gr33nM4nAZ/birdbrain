@@ -276,23 +276,8 @@ export default function AddBird() {
         }
       }
 
-      // Save AI illustration to gallery if generated during "pending" state
-      if (illustrationUrl && bird) {
-        const { error: galleryError } = await supabase
-          .from('bird_gallery_media')
-          .insert({
-            bird_id: bird.id,
-            farm_id: currentFarm.id,
-            uploaded_by_user_id: user.id,
-            storage_url_or_link: illustrationUrl,
-            media_type: 'photo',
-            source_context: 'ai_illustration',
-          });
-
-        if (galleryError) {
-          console.error('AI illustration gallery save error:', galleryError);
-        }
-      }
+      // Note: AI illustration is already included in the photos array via onIllustrationGenerated callback,
+      // so it gets saved to bird_profile_media above. No separate insert needed.
 
       toast({ title: 'Bird added!', description: `${displayName || 'New bird'} has been added to your farm.` });
       navigate('/birds');
@@ -641,6 +626,16 @@ export default function AddBird() {
                     onIllustrationGenerated={(url, style) => {
                       setIllustrationUrl(url);
                       setIllustrationStyle(style);
+                      // Append AI illustration to photos array so it's saved with the bird
+                      setPhotos(prev => [
+                        ...prev,
+                        {
+                          id: `ai-${Date.now()}`,
+                          url,
+                          isPrimary: false,
+                          isAiGenerated: true,
+                        },
+                      ]);
                     }}
                   />
                 </div>
