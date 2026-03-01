@@ -18,6 +18,10 @@ interface BirdIllustrationGeneratorProps {
   photoUrl: string | null;
   breedName: string;
   speciesGroup: string;
+  displayName?: string;
+  sex?: string;
+  colorDescription?: string;
+  notes?: string;
   currentIllustrationUrl?: string | null;
   currentStyle?: string | null;
   onIllustrationGenerated: (url: string, style: string) => void;
@@ -29,6 +33,10 @@ export function BirdIllustrationGenerator({
   photoUrl,
   breedName,
   speciesGroup,
+  displayName,
+  sex,
+  colorDescription,
+  notes,
   currentIllustrationUrl,
   currentStyle,
   onIllustrationGenerated,
@@ -51,6 +59,10 @@ export function BirdIllustrationGenerator({
           photoUrl,
           breedName,
           speciesGroup,
+          displayName,
+          sex,
+          colorDescription,
+          notes,
           style: selectedStyle,
           birdId,
           farmId,

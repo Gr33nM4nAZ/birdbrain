@@ -750,6 +750,10 @@ export default function EditBird() {
                     photoUrl={photos.find(p => p.isPrimary && !p.isUploading)?.url || photos.find(p => !p.isUploading)?.url || null}
                     breedName={selectedBreed?.local_name || selectedBreed?.global_breeds?.common_name || 'Bird'}
                     speciesGroup={speciesGroup}
+                    displayName={displayName}
+                    sex={sex}
+                    colorDescription={colorDescription}
+                    notes={notes}
                     currentIllustrationUrl={illustrationUrl}
                     currentStyle={illustrationStyle}
                     onIllustrationGenerated={(url, style) => {
