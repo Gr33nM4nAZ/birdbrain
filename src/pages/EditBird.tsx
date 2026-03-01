@@ -742,7 +742,7 @@ export default function EditBird() {
               />
 
               {/* AI Illustration — embedded directly after photos */}
-              {photos.filter(p => !p.isUploading).length > 0 && id && (
+              {id && (
                 <div className="animate-fade-in border-t pt-6">
                   <BirdIllustrationGenerator
                     birdId={id}
