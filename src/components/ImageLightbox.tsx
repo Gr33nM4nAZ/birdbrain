@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, X, Star, Move } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Star, Move, Trash2 } from 'lucide-react';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 
 interface ImageLightboxProps {
@@ -17,6 +17,7 @@ interface ImageLightboxProps {
   onNavigate?: (index: number) => void;
   onSetPrimary?: (id: string) => void;
   onEditPosition?: (id: string) => void;
+  onDelete?: (id: string) => void;
   showActions?: boolean;
 }
 
@@ -30,6 +31,7 @@ export function ImageLightbox({
   onNavigate,
   onSetPrimary,
   onEditPosition,
+  onDelete,
   showActions = false,
 }: ImageLightboxProps) {
   const [touchStart, setTouchStart] = useState<number | null>(null);
@@ -69,17 +71,9 @@ export function ImageLightbox({
 
   const handleTouchEnd = useCallback(() => {
     if (!touchStart || !touchEnd) return;
-    
     const distance = touchStart - touchEnd;
-    const isLeftSwipe = distance > MIN_SWIPE_DISTANCE;
-    const isRightSwipe = distance < -MIN_SWIPE_DISTANCE;
-    
-    if (isLeftSwipe) {
-      handleNext();
-    } else if (isRightSwipe) {
-      handlePrev();
-    }
-    
+    if (distance > MIN_SWIPE_DISTANCE) handleNext();
+    else if (distance < -MIN_SWIPE_DISTANCE) handlePrev();
     setTouchStart(null);
     setTouchEnd(null);
   }, [touchStart, touchEnd, handleNext, handlePrev]);
@@ -93,12 +87,20 @@ export function ImageLightbox({
   const handleEditPositionClick = useCallback(() => {
     if (currentImage?.id && onEditPosition) {
       onOpenChange(false);
-      // Small delay to let lightbox close before opening editor
       setTimeout(() => {
         onEditPosition(currentImage.id);
       }, 150);
     }
   }, [currentImage, onEditPosition, onOpenChange]);
+
+  const handleDeleteClick = useCallback(() => {
+    if (currentImage?.id && onDelete) {
+      onOpenChange(false);
+      setTimeout(() => {
+        onDelete(currentImage.id);
+      }, 150);
+    }
+  }, [currentImage, onDelete, onOpenChange]);
 
   if (!currentImage) return null;
 
@@ -113,7 +115,6 @@ export function ImageLightbox({
           <DialogDescription>Full size image view with navigation controls</DialogDescription>
         </VisuallyHidden>
 
-        {/* Close button */}
         <Button
           variant="ghost"
           size="icon"
@@ -123,7 +124,6 @@ export function ImageLightbox({
           <X className="h-6 w-6" />
         </Button>
 
-        {/* Navigation arrows */}
         {hasMultiple && (
           <>
             <Button
@@ -145,7 +145,6 @@ export function ImageLightbox({
           </>
         )}
 
-        {/* Image with swipe support */}
         <div 
           className="flex items-center justify-center w-full h-full min-h-[60vh]"
           onTouchStart={handleTouchStart}
@@ -183,6 +182,15 @@ export function ImageLightbox({
               >
                 <Move className="h-4 w-4" />
                 <span className="hidden sm:inline">Adjust</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-white hover:bg-red-500/30 gap-1.5 text-red-400"
+                onClick={handleDeleteClick}
+              >
+                <Trash2 className="h-4 w-4" />
+                <span className="hidden sm:inline">Delete</span>
               </Button>
             </>
           )}
