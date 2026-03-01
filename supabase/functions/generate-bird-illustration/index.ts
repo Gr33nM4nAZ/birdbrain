@@ -70,14 +70,16 @@ serve(async (req) => {
     const coloring = colorDescription || "";
     const personality = notes || "";
 
-    // Build a rich, detailed prompt using all available bird profile data
-    let promptParts = [`Create a charming illustrated portrait of`];
+    // Build a rich, detailed prompt for full-body character illustrations
+    let promptParts = [`Create a FULL-BODY character illustration of`];
     if (birdName) promptParts.push(`${birdName},`);
     if (birdSex) promptParts.push(`a ${birdSex}`);
     promptParts.push(`${breed} ${species} in ${styleDesc}.`);
+    promptParts.push(`Show the COMPLETE bird from head to feet — include head, comb/crest, beak, full body, both wings, tail feathers, legs, and feet. The bird should be standing in a natural pose on a simple flat ground, facing slightly to the side so the full body shape is visible.`);
     if (coloring) promptParts.push(`The bird has ${coloring}.`);
-    if (personality) promptParts.push(`Personality: ${personality} — reflect this in the bird's expression and pose.`);
-    promptParts.push(`Keep the distinctive breed features and coloring accurate to the reference photo. The illustration should be a clean portrait on a simple, slightly textured background. Make it look like a collectible trading card illustration. Do NOT include any text or labels.`);
+    if (personality) promptParts.push(`This bird's personality is: ${personality}. Make the bird's expression, posture, and body language strongly reflect this personality. For example if the name suggests a theme (like "Robot Chicken"), incorporate that theme into the illustration creatively.`);
+    if (birdName) promptParts.push(`The bird's name is "${birdName}" — use the name as creative inspiration for the character's look and attitude.`);
+    promptParts.push(`Keep the breed's distinctive features accurate to the reference photo. The character should look like a game character or animated mascot — full body, expressive, with personality. These characters will interact with each other on a virtual farm. Do NOT include any text, labels, or circular frames. Do NOT crop to just the head — show the ENTIRE bird body.`);
 
     const prompt = promptParts.join(" ");
 
