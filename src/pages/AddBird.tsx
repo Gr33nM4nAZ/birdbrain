@@ -609,7 +609,7 @@ export default function AddBird() {
               />
 
               {/* AI Illustration — embedded directly after photos */}
-              {photos.filter(p => !p.isUploading).length > 0 && (
+              {(
                 <div className="animate-fade-in border-t pt-6">
                   <BirdIllustrationGenerator
                     birdId="pending"
