@@ -2,21 +2,16 @@
 
 ## Problem
 
-The AI illustration is saved to `bird_gallery_media` (in the edge function), but the entire app reads bird photos from `bird_profile_media`. These are **two different tables**. The illustration never shows up because it's written to the wrong place.
-
-Additionally, the `onIllustrationGenerated` callback in EditBird only sets state (`illustrationUrl`, `illustrationStyle`) -- it does NOT append the illustration to the `photos` array, so even when the user hits Save, the illustration isn't included in the `bird_profile_media` re-insert.
+The Flock Card Portrait / AI Illustration Generator UI is not visible on the EditBird page, even though photos exist. The conditional render on line 745 (`photos.filter(p => !p.isUploading).length > 0 && id`) should evaluate to true but appears to be failing at runtime.
 
 ## Fix
 
-### 1. Edge function: save to `bird_profile_media` instead of `bird_gallery_media`
-Change the auto-save in `generate-bird-illustration/index.ts` to insert into `bird_profile_media` with `is_primary: false`, `media_type: 'photo'`, and `source_context: 'ai_illustration'` (if that column exists, otherwise skip it).
+### 1. Remove the conditional wrapper (EditBird.tsx, line 745)
+Always render the `BirdIllustrationGenerator` section when `id` exists. The component already handles the "no photo" case internally with a disabled button and helper text. Remove the `photos.filter(...)` guard.
 
-### 2. EditBird: append illustration to photos array on generation
-Update the `onIllustrationGenerated` callback to also append the new illustration URL to the `photos` state with `isAiGenerated: true`, `isPrimary: false`. This ensures it persists through the delete-and-reinsert save flow.
+### 2. Same fix in AddBird.tsx
+Check if `AddBird.tsx` has the same conditional guard and simplify it similarly -- just show the generator once a photo has been uploaded (the component handles the empty state).
 
-### 3. AddBird: same fix for the post-save gallery insert
-Change the AddBird post-save code (line ~282) to insert into `bird_profile_media` instead of `bird_gallery_media`.
-
-### Flock Cards clarification noted
-Flock Cards = shareable versions of existing bird profiles, exportable as images/PDFs. Not a new page -- an export/share feature on bird profiles. Will implement after this fix. No public mention of future decentralization or influencer features.
+### 3. Verify the previously generated illustration displays
+The screenshot shows "3 / 6 photos" but no AI illustration visible in the thumbnails. Confirm that the edge function's insert into `bird_profile_media` is actually working by checking if the illustration record exists in the database for this bird. If not, the `sort_order: 99` or missing columns could be causing a silent insert failure.
 
