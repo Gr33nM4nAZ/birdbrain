@@ -195,22 +195,8 @@ serve(async (req) => {
         console.error("Bird update error:", updateError);
       }
 
-      // Also add to bird_profile_media so it appears in the bird's photo gallery
-      const { error: galleryError } = await adminSupabase
-        .from("bird_profile_media")
-        .insert({
-          bird_id: birdId,
-          farm_id: farmId,
-          uploaded_by_user_id: user.id,
-          storage_url: illustrationUrl,
-          is_primary: false,
-          media_type: "photo",
-          sort_order: 99,
-        });
-
-      if (galleryError) {
-        console.error("Gallery insert error:", galleryError);
-      }
+      // bird_profile_media is managed by the form save flow via onIllustrationGenerated callback
+      // No duplicate insert here — the local photos array is the single source of truth
     }
 
     console.log(`Illustration generated and saved for bird ${birdId}: ${illustrationUrl}`);
