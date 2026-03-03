@@ -37,7 +37,7 @@ serve(async (req) => {
       });
     }
 
-    const { photoUrl, breedName, speciesGroup, displayName, sex, colorDescription, notes, style, birdId, farmId } = await req.json();
+    const { photoUrl, breedName, speciesGroup, displayName, sex, colorDescription, notes, style, birdId, farmId, eggShellColor } = await req.json();
 
     if (!photoUrl || !birdId || !farmId) {
       return new Response(JSON.stringify({ error: "Missing required fields: photoUrl, birdId, farmId" }), {
@@ -79,7 +79,15 @@ serve(async (req) => {
     if (coloring) promptParts.push(`The bird has ${coloring}.`);
     if (personality) promptParts.push(`This bird's personality is: ${personality}. Make the bird's expression, posture, and body language strongly reflect this personality. For example if the name suggests a theme (like "Robot Chicken"), incorporate that theme into the illustration creatively.`);
     if (birdName) promptParts.push(`The bird's name is "${birdName}" — use the name as creative inspiration for the character's look and attitude.`);
-    promptParts.push(`Keep the breed's distinctive features accurate to the reference photo. The character should look like a game character or animated mascot — full body, expressive, with personality. These characters will interact with each other on a virtual farm. Do NOT include any text, labels, or circular frames. Do NOT crop to just the head — show the ENTIRE bird body.`);
+    if (eggShellColor) promptParts.push(`This bird lays ${eggShellColor} eggs — this is part of its breed identity.`);
+    promptParts.push(`CRITICAL — Accurately reproduce these physical traits from the reference photo:
+- EYE COLOR: Match the exact eye color visible in the photo (red, yellow, orange, etc.). Do NOT change or invent eye colors.
+- COMB/WATTLE: Match the shape, size, and color of the comb and wattles.
+- FEATHER PATTERN & COLORING: Preserve the exact plumage pattern, markings, and color distribution.
+- LEG/FEET COLOR: Match the leg and foot color from the photo.
+- BEAK COLOR & SHAPE: Preserve beak color and proportions.
+- BODY PROPORTIONS: Maintain the bird's actual build (stocky vs. lean, large vs. bantam).
+The illustration must look like a stylized version of THIS SPECIFIC bird, not a generic breed representative. Every distinguishing feature visible in the reference photo must carry over into the illustration. These characters will interact with each other on a virtual farm. Do NOT include any text, labels, or circular frames. Do NOT crop to just the head — show the ENTIRE bird body.`);
 
     const prompt = promptParts.join(" ");
 
