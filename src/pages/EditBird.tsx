@@ -754,6 +754,7 @@ export default function EditBird() {
                     sex={sex}
                     colorDescription={colorDescription}
                     notes={notes}
+                    eggShellColor={selectedBreed?.egg_shell_color || selectedBreed?.global_breeds?.egg_shell_color || undefined}
                     currentIllustrationUrl={illustrationUrl}
                     currentStyle={illustrationStyle}
                     onIllustrationGenerated={(url, style) => {

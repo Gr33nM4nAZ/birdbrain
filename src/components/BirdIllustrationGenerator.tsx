@@ -22,6 +22,7 @@ interface BirdIllustrationGeneratorProps {
   sex?: string;
   colorDescription?: string;
   notes?: string;
+  eggShellColor?: string;
   currentIllustrationUrl?: string | null;
   currentStyle?: string | null;
   onIllustrationGenerated: (url: string, style: string) => void;
@@ -37,6 +38,7 @@ export function BirdIllustrationGenerator({
   sex,
   colorDescription,
   notes,
+  eggShellColor,
   currentIllustrationUrl,
   currentStyle,
   onIllustrationGenerated,
@@ -63,6 +65,7 @@ export function BirdIllustrationGenerator({
           sex,
           colorDescription,
           notes,
+          eggShellColor,
           style: selectedStyle,
           birdId,
           farmId,
