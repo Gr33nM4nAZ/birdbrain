@@ -469,6 +469,40 @@ async function generateIncubationMilestoneDuties(supabase: any): Promise<number>
       if (insertError) { console.error(`Error creating incubation duties for farm ${farmId}:`, insertError); throw insertError; }
       totalCreated += created?.length || 0;
       console.log(`Created ${created?.length || 0} incubation milestone duties for farm ${farmId}`);
+
+      // Create notifications for the farm owner about incubation milestones
+      try {
+        const { data: farm } = await supabase
+          .from('farms')
+          .select('owner_user_id')
+          .eq('id', farmId)
+          .single();
+
+        if (farm?.owner_user_id && created?.length) {
+          const notifications = dutiesToCreate.map((duty: any, idx: number) => ({
+            user_id: farm.owner_user_id,
+            farm_id: farmId,
+            type: 'duty_reminder',
+            title: duty.notes, // e.g. "Day 13 Candling for Spring Chicks"
+            message: `Incubation milestone due today — tap to view details.`,
+            action_url: `/duties`,
+            related_duty_instance_id: created[idx]?.id || null,
+            is_read: false,
+          }));
+
+          const { error: notifError } = await supabase
+            .from('notifications')
+            .insert(notifications);
+
+          if (notifError) {
+            console.error(`Error creating milestone notifications for farm ${farmId}:`, notifError);
+          } else {
+            console.log(`Created ${notifications.length} milestone notifications for farm ${farmId}`);
+          }
+        }
+      } catch (notifErr) {
+        console.error(`Failed to create notifications for farm ${farmId}:`, notifErr);
+      }
     }
   }
 
