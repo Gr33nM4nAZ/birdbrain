@@ -1,47 +1,30 @@
 
 
-## Problem
+## Investigation Results
 
-The AI illustration generator ignores key physical traits from the reference photo — most notably **eye color**. The model invented blue eyes when the actual bird has red eyes. The prompt says "keep breed features accurate to the reference photo" but that's too vague. The model needs explicit instructions to preserve distinguishing physical traits.
+Two distinct problems found:
 
-## Root Cause
+### Problem 1: The cron job is not set up
+The `cron.job` table is **empty** — the `generate-daily-duties` edge function has no scheduled trigger. The last duties were generated on **Feb 27**, and nothing has run since. Today is March 3, meaning **6 days of duties are missing**, including the Day 13 Candling milestone (start date Feb 18 + 13 = March 3).
 
-The prompt (line 82) has a single generic line: *"Keep the breed's distinctive features accurate to the reference photo."* This isn't specific enough — the model doesn't know which traits matter. Eye color, comb type, leg color, feathering patterns, and egg color are all identity-defining traits that need to carry over.
+### Problem 2: No notifications are created for incubation milestones
+The `generate-daily-duties` function creates `duty_instances` records but **never inserts into the `notifications` table**. The only notifications this user has ever received are `duty_assigned` type from manual egg collection reminders. There is no code path that creates a notification when an incubation milestone duty is generated.
 
-## Fix: Strengthen the prompt's trait-preservation instructions
+### Fix
 
-### 1. Update the prompt in `generate-bird-illustration/index.ts` (line 82)
+**1. Set up the cron job** — Schedule `generate-daily-duties` to run daily at 5:00 AM UTC (matching the pattern seen in existing data: duties were created at `05:00:xx`). Use `pg_cron` + `pg_net` to call the edge function.
 
-Replace the generic "keep features accurate" line with an explicit trait-preservation block:
+**2. Add notification creation to the duty generator** — After successfully inserting milestone duty instances (Part 3: incubation milestones), also insert a `notifications` record for the farm owner with type `duty_reminder`, title like "Day 13 Candling due today", and an `action_url` pointing to the duty. This ensures the notification bell lights up for important incubation events.
 
-```
-CRITICAL — Accurately reproduce these physical traits from the reference photo:
-- EYE COLOR: Match the exact eye color visible in the photo (red, yellow, orange, etc.). Do NOT change or invent eye colors.
-- COMB/WATTLE: Match the shape, size, and color of the comb and wattles.
-- FEATHER PATTERN & COLORING: Preserve the exact plumage pattern, markings, and color distribution.
-- LEG/FEET COLOR: Match the leg and foot color from the photo.
-- BEAK COLOR & SHAPE: Preserve beak color and proportions.
-- BODY PROPORTIONS: Maintain the bird's actual build (stocky vs. lean, large vs. bantam).
+**3. Backfill today's missing duties** — Manually invoke `generate-daily-duties` to catch up on today's duties including the Day 13 Candling.
 
-The illustration must look like a stylized version of THIS SPECIFIC bird, not a generic breed representative. 
-Every distinguishing feature visible in the reference photo must carry over into the illustration.
-```
+### Implementation Details
 
-### 2. Pass egg shell color data to enrich the prompt
+- **Cron SQL** (via insert tool, not migration): Enable `pg_cron` and `pg_net` extensions, then `cron.schedule('generate-daily-duties', '0 5 * * *', ...)` hitting the edge function URL with the anon key.
+- **Notification insert** in `generate-daily-duties/index.ts`: After the milestone duties batch insert succeeds, query the farm owner and insert notification rows. Only for incubation milestones (not daily feed/water — those would be too noisy).
+- **Manual invoke**: Call `generate-daily-duties` via `curl_edge_functions` to create today's missing duties immediately.
 
-Currently `egg_shell_color` from `global_breeds` isn't passed to the generator. Add it as an optional prop to `BirdIllustrationGenerator` and include it in the edge function request. Then add to the prompt:
-
-```
-This bird lays [EGG_COLOR] eggs — this is part of its identity.
-```
-
-This doesn't affect the visual illustration directly but reinforces breed accuracy context for the model.
-
-### Changes
-
-- **`supabase/functions/generate-bird-illustration/index.ts`** — Replace line 82's generic instruction with the explicit trait-preservation block; accept `eggShellColor` in the request body and add it to prompt context.
-- **`src/components/BirdIllustrationGenerator.tsx`** — Add optional `eggShellColor` prop, pass it in the function invoke body.
-- **`src/pages/EditBird.tsx`** — Pass `eggShellColor` from the breed data to the generator.
-- **`src/pages/AddBird.tsx`** — Same as above.
-- Redeploy the edge function.
+### Files to change
+- `supabase/functions/generate-daily-duties/index.ts` — Add notification creation after incubation milestone duty inserts
+- Database: Set up cron schedule (via SQL insert tool)
 
