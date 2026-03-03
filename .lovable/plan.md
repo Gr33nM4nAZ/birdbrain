@@ -1,32 +1,47 @@
 
 
-## Problems
+## Problem
 
-1. **Photos delete on touch without confirmation.** The photo grid overlay (star, position, delete buttons) uses `group-hover:opacity-100`. On mobile, tapping the card triggers hover, making the delete button appear under the finger, and the next tap fires delete. There is no confirmation dialog -- `handleDelete` in `BirdPhotoUpload.tsx` removes the photo immediately.
+The AI illustration generator ignores key physical traits from the reference photo — most notably **eye color**. The model invented blue eyes when the actual bird has red eyes. The prompt says "keep breed features accurate to the reference photo" but that's too vague. The model needs explicit instructions to preserve distinguishing physical traits.
 
-2. **Duplicate AI illustration rows.** The edge function inserts into `bird_profile_media` immediately (lines 199-213), AND `onIllustrationGenerated` appends to the local `photos` array. On EditBird save, the delete-all-then-reinsert flow handles it, but if the user generates multiple times without saving, orphan rows accumulate. Also, the edge function insert is redundant with the local-state-driven save.
+## Root Cause
 
-## Fix
+The prompt (line 82) has a single generic line: *"Keep the breed's distinctive features accurate to the reference photo."* This isn't specific enough — the model doesn't know which traits matter. Eye color, comb type, leg color, feathering patterns, and egg color are all identity-defining traits that need to carry over.
 
-### 1. Add delete confirmation dialog to BirdPhotoUpload.tsx
-- Add state for `deleteConfirmId` (the photo ID pending deletion).
-- Show an `AlertDialog` when `deleteConfirmId` is set, asking "Remove this photo?"
-- Only call the existing `handleDelete` logic when confirmed.
-- This prevents accidental deletion on both mobile and desktop.
+## Fix: Strengthen the prompt's trait-preservation instructions
 
-### 2. Fix mobile touch interaction on photo grid
-- Remove the hover overlay entirely from the grid thumbnails. On mobile, hover-based overlays are fundamentally broken for touch.
-- Instead, tapping a thumbnail opens the lightbox (existing behavior), and all actions (set primary, adjust position, delete) happen inside the lightbox bottom bar.
-- Add a **Delete** button to the lightbox action bar (currently only has Star and Adjust).
-- Pass `onDelete` prop to `ImageLightbox`.
+### 1. Update the prompt in `generate-bird-illustration/index.ts` (line 82)
 
-### 3. Remove redundant AI illustration code
-- **Remove the edge function's `bird_profile_media` insert** (lines 198-213 in `generate-bird-illustration/index.ts`). The local photos array + form save handles persistence.
-- Keep the `farm_birds.illustration_url` update in the edge function (that's fine, it's a different field).
-- Keep the `onIllustrationGenerated` callback that appends to `photos` -- this is the single source of truth for profile media.
+Replace the generic "keep features accurate" line with an explicit trait-preservation block:
 
-### Files to change
-- `src/components/BirdPhotoUpload.tsx` -- add AlertDialog for delete, remove hover overlay buttons from grid, pass onDelete to lightbox
-- `src/components/ImageLightbox.tsx` -- add delete button with confirmation in bottom action bar
-- `supabase/functions/generate-bird-illustration/index.ts` -- remove `bird_profile_media` insert (keep `farm_birds` update)
+```
+CRITICAL — Accurately reproduce these physical traits from the reference photo:
+- EYE COLOR: Match the exact eye color visible in the photo (red, yellow, orange, etc.). Do NOT change or invent eye colors.
+- COMB/WATTLE: Match the shape, size, and color of the comb and wattles.
+- FEATHER PATTERN & COLORING: Preserve the exact plumage pattern, markings, and color distribution.
+- LEG/FEET COLOR: Match the leg and foot color from the photo.
+- BEAK COLOR & SHAPE: Preserve beak color and proportions.
+- BODY PROPORTIONS: Maintain the bird's actual build (stocky vs. lean, large vs. bantam).
+
+The illustration must look like a stylized version of THIS SPECIFIC bird, not a generic breed representative. 
+Every distinguishing feature visible in the reference photo must carry over into the illustration.
+```
+
+### 2. Pass egg shell color data to enrich the prompt
+
+Currently `egg_shell_color` from `global_breeds` isn't passed to the generator. Add it as an optional prop to `BirdIllustrationGenerator` and include it in the edge function request. Then add to the prompt:
+
+```
+This bird lays [EGG_COLOR] eggs — this is part of its identity.
+```
+
+This doesn't affect the visual illustration directly but reinforces breed accuracy context for the model.
+
+### Changes
+
+- **`supabase/functions/generate-bird-illustration/index.ts`** — Replace line 82's generic instruction with the explicit trait-preservation block; accept `eggShellColor` in the request body and add it to prompt context.
+- **`src/components/BirdIllustrationGenerator.tsx`** — Add optional `eggShellColor` prop, pass it in the function invoke body.
+- **`src/pages/EditBird.tsx`** — Pass `eggShellColor` from the breed data to the generator.
+- **`src/pages/AddBird.tsx`** — Same as above.
+- Redeploy the edge function.
 
