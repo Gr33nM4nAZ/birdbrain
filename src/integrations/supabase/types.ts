@@ -793,6 +793,7 @@ export type Database = {
           related_station_id: string | null
           scheduled_for_date: string
           scheduled_time: string | null
+          skipped_reason: string | null
           started_at: string | null
           status: string
           updated_at: string | null
@@ -818,6 +819,7 @@ export type Database = {
           related_station_id?: string | null
           scheduled_for_date: string
           scheduled_time?: string | null
+          skipped_reason?: string | null
           started_at?: string | null
           status?: string
           updated_at?: string | null
@@ -843,6 +845,7 @@ export type Database = {
           related_station_id?: string | null
           scheduled_for_date?: string
           scheduled_time?: string | null
+          skipped_reason?: string | null
           started_at?: string | null
           status?: string
           updated_at?: string | null

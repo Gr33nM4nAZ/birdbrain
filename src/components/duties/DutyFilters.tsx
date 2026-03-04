@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-export type DutyStatusFilter = 'all' | 'pending' | 'in_progress' | 'completed';
+export type DutyStatusFilter = 'all' | 'pending' | 'in_progress' | 'completed' | 'skipped';
 export type DutyDateFilter = 'today' | 'week' | 'all';
 
 interface DutyFiltersProps {
@@ -23,6 +23,7 @@ export function DutyFilters({
     { value: 'pending', label: 'Pending' },
     { value: 'in_progress', label: 'In Progress' },
     { value: 'completed', label: 'Completed' },
+    { value: 'skipped', label: 'Dismissed' },
     { value: 'all', label: 'All' },
   ];
 
