@@ -201,6 +201,19 @@ export default function AddBird() {
   };
 
 
+  const FUN_BIRD_NAMES = [
+    'Clucky', 'Nugget', 'Henrietta', 'Colonel', 'Pecky', 'Ginger', 'Rosie',
+    'Daisy', 'Maple', 'Pepper', 'Sunny', 'Hazel', 'Wren', 'Birdie', 'Sage',
+    'Honey', 'Cricket', 'Poppy', 'Olive', 'Goldie', 'Fern', 'Biscuit',
+    'Truffle', 'Cinnamon', 'Buttercup', 'Pebbles', 'Patches', 'Dottie',
+  ];
+
+  const generateAutoName = (): string => {
+    const name = FUN_BIRD_NAMES[Math.floor(Math.random() * FUN_BIRD_NAMES.length)];
+    const suffix = Math.floor(Math.random() * 99) + 1;
+    return `${name} #${suffix}`;
+  };
+
   // Get the selected breed's species_group
   const selectedBreed = breeds.find(b => b.id === farmBreedId);
   const speciesGroup = selectedBreed?.global_breeds?.species_group || 'Chicken';
@@ -227,7 +240,7 @@ export default function AddBird() {
         .insert({
           farm_id: currentFarm.id,
           created_by_user_id: user.id,
-          display_name: displayName || null,
+          display_name: displayName || generateAutoName(),
           species_group: speciesGroup,
           sex: sex.toLowerCase(),
           farm_breed_id: farmBreedId,
@@ -332,6 +345,9 @@ export default function AddBird() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                 />
+                <p className="text-xs text-muted-foreground">
+                  Optional — if left blank, we'll give your bird a fun auto-generated name!
+                </p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="sex">Sex *</Label>
