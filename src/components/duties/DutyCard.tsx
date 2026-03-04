@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { MiniChecklist } from './ChecklistProgress';
 import { useFarm } from '@/hooks/useFarm';
 
@@ -56,6 +57,9 @@ interface DutyCardProps {
   showActions?: boolean;
   compact?: boolean;
   className?: string;
+  bulkMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
 }
 
 export function DutyCard({ 
@@ -64,7 +68,10 @@ export function DutyCard({
   onComplete, 
   showActions = true,
   compact = false,
-  className 
+  className,
+  bulkMode = false,
+  selected = false,
+  onToggleSelect,
 }: DutyCardProps) {
   const { currentFarm } = useFarm();
   const farmTimezone = currentFarm?.timezone || 'America/New_York';
@@ -96,13 +103,14 @@ export function DutyCard({
   const nowInFarmTz = toZonedTime(now, farmTimezone);
   
   const scheduledDate = new Date(duty.scheduled_for_date);
-  const isOverdue = isPast(scheduledDateTime) && duty.status !== 'completed';
+  const isOverdue = isPast(scheduledDateTime) && duty.status !== 'completed' && duty.status !== 'skipped';
   const isDueToday = isToday(scheduledDate);
   const hoursUntilDue = differenceInHours(scheduledDateTime, now);
   const isUrgent = !isOverdue && isDueToday && hoursUntilDue <= 2 && hoursUntilDue > 0 && duty.status !== 'completed';
 
   const getStatusColor = () => {
     if (duty.status === 'completed') return 'bg-farm-green/10 border-farm-green/30';
+    if (duty.status === 'skipped') return 'bg-muted border-muted-foreground/20 opacity-60';
     if (isOverdue) return 'bg-destructive/10 border-destructive/30';
     if (isUrgent) return 'bg-status-warning/10 border-status-warning/30';
     if (duty.status === 'in_progress') return 'bg-primary/10 border-primary/30';
@@ -160,7 +168,17 @@ export function DutyCard({
   return (
     <Card className={cn('shadow-warm transition-all hover:shadow-warm-lg', getStatusColor(), className)}>
       <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          {bulkMode && (
+            <div className="pt-1 shrink-0">
+              <Checkbox
+                checked={selected}
+                onCheckedChange={() => onToggleSelect?.(duty.id)}
+                aria-label={`Select ${name}`}
+              />
+            </div>
+          )}
+          <div className="flex items-start justify-between gap-3 flex-1 min-w-0">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               {isOverdue && (
@@ -182,6 +200,11 @@ export function DutyCard({
                 <Badge className="text-xs bg-farm-green">
                   <CheckCircle2 className="h-3 w-3 mr-1" />
                   Complete
+                </Badge>
+              )}
+              {duty.status === 'skipped' && (
+                <Badge variant="secondary" className="text-xs">
+                  Dismissed
                 </Badge>
               )}
             </div>
@@ -238,6 +261,7 @@ export function DutyCard({
                 )}
               </div>
             )}
+          </div>
           </div>
         </div>
       </CardContent>
