@@ -474,7 +474,7 @@ async function generateIncubationMilestoneDuties(supabase: any): Promise<number>
       try {
         const { data: farm } = await supabase
           .from('farms')
-          .select('owner_user_id')
+          .select('owner_user_id, farm_name')
           .eq('id', farmId)
           .single();
 
@@ -483,7 +483,7 @@ async function generateIncubationMilestoneDuties(supabase: any): Promise<number>
             user_id: farm.owner_user_id,
             farm_id: farmId,
             type: 'duty_reminder',
-            title: duty.notes, // e.g. "Day 13 Candling for Spring Chicks"
+            title: duty.notes,
             message: `Incubation milestone due today — tap to view details.`,
             action_url: `/duties`,
             related_duty_instance_id: created[idx]?.id || null,
@@ -498,6 +498,32 @@ async function generateIncubationMilestoneDuties(supabase: any): Promise<number>
             console.error(`Error creating milestone notifications for farm ${farmId}:`, notifError);
           } else {
             console.log(`Created ${notifications.length} milestone notifications for farm ${farmId}`);
+
+            // Send email notifications for incubation milestones
+            for (const duty of dutiesToCreate) {
+              try {
+                await fetch(
+                  `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-notification-email`,
+                  {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+                    },
+                    body: JSON.stringify({
+                      type: "duty_reminder",
+                      userId: farm.owner_user_id,
+                      data: {
+                        dutyName: duty.notes,
+                        farmName: farm.farm_name,
+                      },
+                    }),
+                  }
+                );
+              } catch (emailErr) {
+                console.error("Failed to send milestone email:", emailErr);
+              }
+            }
           }
         }
       } catch (notifErr) {
