@@ -40,7 +40,7 @@ export default function Duties() {
   });
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<DutyStatusFilter>('pending');
-  const [dateFilter, setDateFilter] = useState<DutyDateFilter>('today');
+  const [dateFilter, setDateFilter] = useState<DutyDateFilter>('all');
   const [todayStats, setTodayStats] = useState({ pending: 0, completed: 0, overdue: 0 });
 
   useEffect(() => {
