@@ -1,42 +1,13 @@
 
 
-## Add Magic Link + Apple Sign-In
+## Fix Magic Link Redirect URL
 
-### Current State
-- Google OAuth is already working via `lovable.auth.signInWithOAuth('google')`
-- Email/password sign-in and sign-up are implemented
-- PWA is configured but `navigateFallbackDenylist` for `/~oauth` is missing (needed for OAuth)
+The magic link in `src/hooks/useAuth.tsx` line 109 uses `window.location.origin` which resolves to the Lovable preview domain. It needs to point to `https://birdbrain.site` instead.
 
-### Plan
+### Change
 
-**1. Add Magic Link sign-in**
+**`src/hooks/useAuth.tsx`** (line 109):
+- Replace `window.location.origin` with `'https://birdbrain.site'` in the `signInWithMagicLink` function's `emailRedirectTo` option.
 
-Update `src/hooks/useAuth.tsx`:
-- Add `signInWithMagicLink` method that calls `supabase.auth.signInWithOtp({ email })` with `emailRedirectTo: window.location.origin`
-
-Update `src/pages/Auth.tsx`:
-- Add a "Magic Link" tab or a "Send me a magic link" button below the password field in the Sign In tab
-- When clicked, show an email input, call `signInWithMagicLink`, and display a "Check your email" confirmation message
-- Reuse the existing email state and validation
-
-**2. Add Apple Sign-In**
-
-Update `src/hooks/useAuth.tsx`:
-- Add `signInWithApple` method using `lovable.auth.signInWithOAuth('apple', { redirect_uri: window.location.origin })`
-
-Update `src/pages/Auth.tsx`:
-- Add an "Continue with Apple" button alongside the Google button in both Sign In and Sign Up tabs
-- Use the standard Apple logo SVG icon
-
-**3. Fix PWA OAuth compatibility**
-
-Update `vite.config.ts`:
-- Add `navigateFallbackDenylist: [/^\/~oauth/]` to the workbox config so OAuth redirects always hit the network
-
-### Files to change
-- `src/hooks/useAuth.tsx` — Add `signInWithMagicLink` and `signInWithApple` methods
-- `src/pages/Auth.tsx` — Add magic link UI flow and Apple sign-in button
-- `vite.config.ts` — Add `navigateFallbackDenylist` for OAuth
-
-No database changes needed.
+Single line change, no other files affected.
 
