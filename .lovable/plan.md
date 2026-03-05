@@ -1,62 +1,42 @@
 
 
-## Problem
+## Add Magic Link + Apple Sign-In
 
-The Duties page uses a flat list with filter buttons that don't communicate urgency well. Even though the code sets `dateFilter` to `'all'`, the UX buries overdue duties in a long undifferentiated list. The separate DutyCalendar page splits attention. Users need a single, unified view that immediately surfaces what's overdue, what's due today, and what's coming up -- like Todoist, Google Tasks, or Apple Reminders.
+### Current State
+- Google OAuth is already working via `lovable.auth.signInWithOAuth('google')`
+- Email/password sign-in and sign-up are implemented
+- PWA is configured but `navigateFallbackDenylist` for `/~oauth` is missing (needed for OAuth)
 
-## Redesign: Calendar-Driven Duties Page
+### Plan
 
-Replace the current filter-based flat list with a **timeline-grouped layout** that has a week-strip calendar at the top and duties organized into day sections below.
+**1. Add Magic Link sign-in**
 
-### Layout (top to bottom)
+Update `src/hooks/useAuth.tsx`:
+- Add `signInWithMagicLink` method that calls `supabase.auth.signInWithOtp({ email })` with `emailRedirectTo: window.location.origin`
 
-```text
-+--------------------------------------------------+
-| My Duties                    [Manage Templates]   |
-| Streak: 🔥 5 days                                |
-+--------------------------------------------------+
-| < Sun Mon [TUE] Wed Thu Fri Sat >   (week strip) |
-|   dots showing duty count/status per day          |
-+--------------------------------------------------+
-| ⚠ OVERDUE (3)                    [Bulk Manage]   |
-|   [ ] Egg Collection - Feb 28                     |
-|   [ ] Feed & Water - Mar 1                        |
-|   [ ] Health Check - Mar 2                        |
-+--------------------------------------------------+
-| TODAY - Mar 4                                     |
-|   Egg Collection         [Start]                  |
-|   Feed & Water           [Start]                  |
-+--------------------------------------------------+
-| TOMORROW - Mar 5                                  |
-|   Health Check                                    |
-+--------------------------------------------------+
-| UPCOMING                                          |
-|   Mar 6 - Egg Collection                          |
-|   Mar 7 - Feed & Water                            |
-+--------------------------------------------------+
-```
+Update `src/pages/Auth.tsx`:
+- Add a "Magic Link" tab or a "Send me a magic link" button below the password field in the Sign In tab
+- When clicked, show an email input, call `signInWithMagicLink`, and display a "Check your email" confirmation message
+- Reuse the existing email state and validation
 
-### Key UX decisions
+**2. Add Apple Sign-In**
 
-1. **Week strip at top** (borrowed from existing DutyCalendar) -- navigate weeks, tap a day to scroll to it. Dots indicate pending/complete/overdue per day.
-2. **Duties grouped by day sections** -- "Overdue" pinned at top (red), then "Today", then future days. No more date filter buttons.
-3. **Status filter stays** -- Pending/Completed/Dismissed tabs still useful to toggle what's shown within each section.
-4. **Remove date filter buttons entirely** -- The calendar strip and day grouping replace them.
-5. **Bulk mode stays** -- The overdue banner and bulk actions bar remain unchanged.
-6. **Fetch all pending duties** -- Single query fetching all non-completed duties + completed from last 7 days, grouped client-side by date.
+Update `src/hooks/useAuth.tsx`:
+- Add `signInWithApple` method using `lovable.auth.signInWithOAuth('apple', { redirect_uri: window.location.origin })`
+
+Update `src/pages/Auth.tsx`:
+- Add an "Continue with Apple" button alongside the Google button in both Sign In and Sign Up tabs
+- Use the standard Apple logo SVG icon
+
+**3. Fix PWA OAuth compatibility**
+
+Update `vite.config.ts`:
+- Add `navigateFallbackDenylist: [/^\/~oauth/]` to the workbox config so OAuth redirects always hit the network
 
 ### Files to change
-
-**`src/pages/Duties.tsx`** -- Major rewrite:
-- Remove `dateFilter` state and related logic
-- Add week-strip calendar (inline, not a separate page)
-- Group fetched duties into sections: overdue, today, tomorrow, upcoming, and (if showing completed) recent
-- Render each section with a sticky date header and DutyCard list
-- Keep bulk mode, overdue banner, and all action handlers
-
-**`src/components/duties/DutyFilters.tsx`** -- Remove date filter, keep only status filter.
-
-**`src/pages/DutyCalendar.tsx`** -- Keep as-is (it serves a different month-level planning purpose), but the week strip component will be inlined into Duties.tsx.
+- `src/hooks/useAuth.tsx` — Add `signInWithMagicLink` and `signInWithApple` methods
+- `src/pages/Auth.tsx` — Add magic link UI flow and Apple sign-in button
+- `vite.config.ts` — Add `navigateFallbackDenylist` for OAuth
 
 No database changes needed.
 
