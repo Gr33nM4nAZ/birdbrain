@@ -106,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: 'https://birdbrain.site',
       },
     });
     return { error: error as Error | null };
