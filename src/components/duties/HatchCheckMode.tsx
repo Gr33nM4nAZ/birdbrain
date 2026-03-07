@@ -328,7 +328,10 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
                 <Baby className="h-5 w-5 text-primary" />
                 {name}
               </CardTitle>
-              {isSpeaking && <Badge variant="outline" className="animate-pulse"><Volume2 className="h-3 w-3 mr-1" />Speaking</Badge>}
+              <div className="flex items-center gap-2">
+                <OfflineIndicator isOnline={isOnline} pendingCount={pendingCount} isSyncing={isSyncing} onSync={syncAll} compact />
+                {isSpeaking && <Badge variant="outline" className="animate-pulse"><Volume2 className="h-3 w-3 mr-1" />Speaking</Badge>}
+              </div>
             </div>
           </CardHeader>
           <CardContent>
