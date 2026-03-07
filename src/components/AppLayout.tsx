@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from './AppSidebar';
 import { NotificationBell } from './NotificationBell';
+import { NotificationPermissionBanner } from './NotificationPermissionBanner';
 import { BottomNav } from './BottomNav';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useFarm } from '@/hooks/useFarm';
