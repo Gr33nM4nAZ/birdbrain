@@ -23,6 +23,8 @@ import {
 import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
+import { useOfflineSync, PendingChickGroup } from '@/hooks/useOfflineSync';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 
 interface DutyDetail {
   id: string;
@@ -75,6 +77,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
   const { toast } = useToast();
   const { play: playAudio } = useAudioFeedback();
   const { speakConfirmation, stopSpeaking, isSpeaking, voiceMode, setVoiceMode } = useVoiceReadback();
+  const { isOnline, pendingCount, isSyncing, storeOfflineChicks, syncAll } = useOfflineSync();
 
   const [brooders, setBrooders] = useState<Brooder[]>([]);
   const [activeBrooder, setActiveBrooder] = useState<Brooder | null>(null);
@@ -186,8 +189,34 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
     setIsSaving(true);
 
     try {
+      // Offline path: store in IndexedDB
+      if (!isOnline) {
+        const offlineGroups: PendingChickGroup[] = stagedGroups.map(group => ({
+          localId: `${Date.now()}-chicks-${group.brooderId}-${Math.random().toString(36).substr(2, 5)}`,
+          brooderId: group.brooderId,
+          brooder: { name: group.brooder.name, capacity_chicks: group.brooder.capacity_chicks },
+          farmId: currentFarm.id,
+          userId: user.id,
+          farmBreedId: batchInfo?.farm_breed_id || '',
+          incubationBatchId: batchInfo?.id || null,
+          chicks: group.chicks.map(c => ({ sex: c.sex })),
+          createdAt: new Date().toISOString(),
+          syncStatus: 'pending' as const,
+          retryCount: 0,
+        }));
+        await storeOfflineChicks(offlineGroups);
+
+        playAudio('save_success');
+        setStagedGroups([]);
+        setPendingConfirmation(false);
+        confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 }, colors: ['#4a7c59', '#d4a574', '#f4d03f'] });
+        toast({ title: `📴 ${totalStagedChicks} chicks saved offline`, description: 'Will sync when back online' });
+        setTimeout(() => onComplete(), 1500);
+        return;
+      }
+
+      // Online path
       for (const group of stagedGroups) {
-        // Create or find brooder batch
         const { data: batch, error: batchErr } = await supabase
           .from('brooder_batches')
           .insert({
@@ -204,7 +233,6 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
 
         if (batchErr) throw batchErr;
 
-        // Create chick records
         const chickRecords = group.chicks.map(c => ({
           brooder_batch_id: batch.id,
           farm_id: currentFarm.id,
@@ -217,7 +245,6 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
         const { error: chickErr } = await supabase.from('brooder_chicks').insert(chickRecords);
         if (chickErr) throw chickErr;
 
-        // Mark brooder as occupied
         await supabase.from('brooders').update({ is_occupied: true }).eq('id', group.brooderId);
       }
 
@@ -235,7 +262,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
     } finally {
       setIsSaving(false);
     }
-  }, [currentFarm, user, stagedGroups, batchInfo, totalStagedChicks, playAudio, toast, onComplete]);
+  }, [currentFarm, user, stagedGroups, batchInfo, totalStagedChicks, isOnline, storeOfflineChicks, playAudio, toast, onComplete]);
 
   confirmAndSaveRef.current = confirmAndSave;
 
@@ -301,7 +328,10 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
                 <Baby className="h-5 w-5 text-primary" />
                 {name}
               </CardTitle>
-              {isSpeaking && <Badge variant="outline" className="animate-pulse"><Volume2 className="h-3 w-3 mr-1" />Speaking</Badge>}
+              <div className="flex items-center gap-2">
+                <OfflineIndicator isOnline={isOnline} pendingCount={pendingCount} isSyncing={isSyncing} onSync={syncAll} compact />
+                {isSpeaking && <Badge variant="outline" className="animate-pulse"><Volume2 className="h-3 w-3 mr-1" />Speaking</Badge>}
+              </div>
             </div>
           </CardHeader>
           <CardContent>
@@ -383,15 +413,28 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
 
         {/* Voice controls */}
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3">
-          <Button
-            size="lg"
-            variant={isListening ? 'default' : 'outline'}
-            className={cn('rounded-full w-16 h-16 shadow-lg', isListening && 'animate-pulse')}
-            onClick={isListening ? stopListening : startListening}
-            disabled={isConnecting}
-          >
-            {isConnecting ? <Loader2 className="h-6 w-6 animate-spin" /> : isListening ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <Button
+                    size="lg"
+                    variant={isListening ? 'default' : 'outline'}
+                    className={cn('rounded-full w-16 h-16 shadow-lg', isListening && 'animate-pulse')}
+                    onClick={isListening ? stopListening : startListening}
+                    disabled={isConnecting || !isOnline}
+                  >
+                    {isConnecting ? <Loader2 className="h-6 w-6 animate-spin" /> : isListening ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              {!isOnline && (
+                <TooltipContent>
+                  <p>Voice commands unavailable offline. Use manual entry above.</p>
+                </TooltipContent>
+              )}
+            </Tooltip>
+          </TooltipProvider>
           {/* HD Voice toggle - currently disabled while we optimize costs */}
         </div>
       </div>
