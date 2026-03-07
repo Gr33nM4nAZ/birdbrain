@@ -56,6 +56,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             <NotificationBell />
           </header>
           <div className="flex-1 p-4 sm:p-6 bg-background min-h-screen-safe overflow-y-auto overflow-x-hidden">
+            <NotificationPermissionBanner />
             {children}
           </div>
         </SidebarInset>

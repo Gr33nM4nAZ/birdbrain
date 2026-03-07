@@ -173,6 +173,14 @@ export function useNotifications() {
           const newNotification = payload.new as Notification;
           setNotifications(prev => [newNotification, ...prev]);
           setUnreadCount(prev => prev + 1);
+
+          // Show browser notification when tab is not focused
+          if (document.hidden) {
+            showBrowserNotification(newNotification.title, {
+              body: newNotification.message || undefined,
+              url: newNotification.action_url || (newNotification.related_duty_instance_id ? `/duties/${newNotification.related_duty_instance_id}` : '/notifications'),
+            });
+          }
         }
       )
       .subscribe();
