@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from './AppSidebar';
 import { NotificationBell } from './NotificationBell';
+import { NotificationPermissionBanner } from './NotificationPermissionBanner';
 import { BottomNav } from './BottomNav';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useFarm } from '@/hooks/useFarm';
@@ -37,6 +38,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         </header>
         {/* Content with bottom padding for nav bar */}
         <div className="flex-1 p-4 pb-20 bg-background overflow-y-auto overflow-x-hidden">
+          <NotificationPermissionBanner />
           {children}
         </div>
         <BottomNav />
@@ -54,6 +56,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             <NotificationBell />
           </header>
           <div className="flex-1 p-4 sm:p-6 bg-background min-h-screen-safe overflow-y-auto overflow-x-hidden">
+            <NotificationPermissionBanner />
             {children}
           </div>
         </SidebarInset>
