@@ -413,15 +413,28 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
 
         {/* Voice controls */}
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3">
-          <Button
-            size="lg"
-            variant={isListening ? 'default' : 'outline'}
-            className={cn('rounded-full w-16 h-16 shadow-lg', isListening && 'animate-pulse')}
-            onClick={isListening ? stopListening : startListening}
-            disabled={isConnecting}
-          >
-            {isConnecting ? <Loader2 className="h-6 w-6 animate-spin" /> : isListening ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <Button
+                    size="lg"
+                    variant={isListening ? 'default' : 'outline'}
+                    className={cn('rounded-full w-16 h-16 shadow-lg', isListening && 'animate-pulse')}
+                    onClick={isListening ? stopListening : startListening}
+                    disabled={isConnecting || !isOnline}
+                  >
+                    {isConnecting ? <Loader2 className="h-6 w-6 animate-spin" /> : isListening ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              {!isOnline && (
+                <TooltipContent>
+                  <p>Voice commands unavailable offline. Use manual entry above.</p>
+                </TooltipContent>
+              )}
+            </Tooltip>
+          </TooltipProvider>
           {/* HD Voice toggle - currently disabled while we optimize costs */}
         </div>
       </div>
