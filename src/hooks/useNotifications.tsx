@@ -30,6 +30,7 @@ export interface NotificationPreferences {
 
 export function useNotifications() {
   const { user } = useAuth();
+  const { showNotification: showBrowserNotification } = useBrowserNotifications();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
