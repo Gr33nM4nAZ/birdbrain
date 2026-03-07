@@ -23,6 +23,8 @@ import {
 import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
+import { useOfflineSync, PendingChickGroup } from '@/hooks/useOfflineSync';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 
 interface DutyDetail {
   id: string;

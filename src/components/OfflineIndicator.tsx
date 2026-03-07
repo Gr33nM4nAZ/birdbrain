@@ -65,7 +65,7 @@ export function OfflineIndicator({
             {!isOnline && <p>You're offline - data will sync when back online</p>}
             {pendingCount > 0 && (
               <p>
-                {pendingCount} egg{pendingCount > 1 ? 's' : ''} waiting to sync
+                {pendingCount} item{pendingCount > 1 ? 's' : ''} waiting to sync
                 {onSync && !isSyncing && <span className="block text-xs text-muted-foreground">Click to sync now</span>}
               </p>
             )}

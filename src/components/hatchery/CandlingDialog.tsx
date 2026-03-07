@@ -5,8 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { supabase } from '@/integrations/supabase/client';
 import { Egg, CheckCircle2 } from 'lucide-react';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 
 interface BatchEgg {
   id: string;
@@ -34,13 +36,29 @@ interface CandlingDialogProps {
   onComplete?: () => void;
 }
 
+const CACHE_PREFIX = 'birdbrain-candling-cache-';
+
+function cacheEggs(batchId: string, eggs: BatchEgg[]) {
+  try {
+    localStorage.setItem(`${CACHE_PREFIX}${batchId}`, JSON.stringify(eggs));
+  } catch { /* quota exceeded is fine */ }
+}
+
+function getCachedEggs(batchId: string): BatchEgg[] | null {
+  try {
+    const raw = localStorage.getItem(`${CACHE_PREFIX}${batchId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+
 export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId, onComplete }: CandlingDialogProps) {
   const { toast } = useToast();
+  const { isOnline, pendingCount, isSyncing, storeOfflineCandling, syncAll } = useOfflineSync();
+
   const [eggs, setEggs] = useState<BatchEgg[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [changes, setChanges] = useState<Record<string, { candling_status?: string; notes?: string }>>({});
-  const [bulkStatus, setBulkStatus] = useState('');
 
   useEffect(() => {
     if (open && batchId) fetchEggs();
@@ -48,6 +66,8 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
 
   const fetchEggs = async () => {
     setLoading(true);
+
+    // Try network first, fall back to cache
     const { data, error } = await supabase
       .from('incubation_batch_eggs')
       .select(`
@@ -59,31 +79,33 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
       .eq('batch_id', batchId)
       .order('created_at');
 
-    if (error) {
-      toast({ title: 'Error loading eggs', variant: 'destructive' });
+    if (error || !data) {
+      // Offline or error — use cache
+      const cached = getCachedEggs(batchId);
+      if (cached) {
+        setEggs(cached);
+        toast({ title: 'Loaded from cache', description: 'Showing last-known egg data (offline)' });
+      } else {
+        toast({ title: 'Error loading eggs', variant: 'destructive', description: 'No cached data available' });
+        setEggs([]);
+      }
     } else {
       setEggs((data as any) || []);
-      setChanges({});
+      cacheEggs(batchId, (data as any) || []);
     }
+    setChanges({});
     setLoading(false);
   };
 
   const updateEggStatus = (eggId: string, status: string) => {
-    setChanges(prev => ({
-      ...prev,
-      [eggId]: { ...prev[eggId], candling_status: status },
-    }));
+    setChanges(prev => ({ ...prev, [eggId]: { ...prev[eggId], candling_status: status } }));
   };
 
   const updateEggNotes = (eggId: string, notes: string) => {
-    setChanges(prev => ({
-      ...prev,
-      [eggId]: { ...prev[eggId], notes },
-    }));
+    setChanges(prev => ({ ...prev, [eggId]: { ...prev[eggId], notes } }));
   };
 
   const applyBulk = (status: string) => {
-    setBulkStatus(status);
     const bulk: Record<string, { candling_status: string }> = {};
     eggs.forEach(egg => {
       const current = changes[egg.id]?.candling_status || egg.candling_status;
@@ -101,6 +123,37 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
       return;
     }
 
+    // Offline path: store in IndexedDB
+    if (!isOnline) {
+      await storeOfflineCandling(changes);
+      // Optimistically update local egg state so UI reflects changes
+      setEggs(prev => prev.map(egg => {
+        const update = changes[egg.id];
+        if (!update) return egg;
+        return {
+          ...egg,
+          candling_status: update.candling_status || egg.candling_status,
+          notes: update.notes !== undefined ? update.notes : egg.notes,
+        };
+      }));
+      // Update cache with the optimistic state
+      const updatedEggs = eggs.map(egg => {
+        const update = changes[egg.id];
+        if (!update) return egg;
+        return {
+          ...egg,
+          candling_status: update.candling_status || egg.candling_status,
+          notes: update.notes !== undefined ? update.notes : egg.notes,
+        };
+      });
+      cacheEggs(batchId, updatedEggs);
+      setChanges({});
+      toast({ title: '📴 Candling saved offline', description: 'Will sync when back online' });
+      onOpenChange(false);
+      return;
+    }
+
+    // Online path
     setSaving(true);
     let errorCount = 0;
 
@@ -130,10 +183,19 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Egg className="h-5 w-5 text-farm-gold" />
-            Log Candling — {batchName}
-          </DialogTitle>
+          <div className="flex items-center justify-between gap-2">
+            <DialogTitle className="flex items-center gap-2">
+              <Egg className="h-5 w-5 text-farm-gold" />
+              Log Candling — {batchName}
+            </DialogTitle>
+            <OfflineIndicator
+              isOnline={isOnline}
+              pendingCount={pendingCount}
+              isSyncing={isSyncing}
+              onSync={syncAll}
+              compact
+            />
+          </div>
         </DialogHeader>
 
         {loading ? (
@@ -147,13 +209,7 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
               <span className="text-sm font-medium whitespace-nowrap">Mark all "set" as:</span>
               <div className="flex gap-1 flex-wrap">
                 {CANDLING_STATUSES.filter(s => s.value !== 'set').map(s => (
-                  <Button
-                    key={s.value}
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() => applyBulk(s.value)}
-                  >
+                  <Button key={s.value} variant="outline" size="sm" className="text-xs h-7" onClick={() => applyBulk(s.value)}>
                     {s.label}
                   </Button>
                 ))}
@@ -166,7 +222,6 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
                 const status = getDisplayStatus(egg);
                 const isChanged = !!changes[egg.id];
                 const damLabel = egg.dam?.display_name || egg.dam?.leg_band_id;
-                const sireLabel = egg.sire?.display_name || egg.sire?.leg_band_id;
 
                 return (
                   <div
@@ -187,9 +242,7 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
                         </SelectTrigger>
                         <SelectContent>
                           {CANDLING_STATUSES.map(s => (
-                            <SelectItem key={s.value} value={s.value} className="text-xs">
-                              {s.label}
-                            </SelectItem>
+                            <SelectItem key={s.value} value={s.value} className="text-xs">{s.label}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -210,11 +263,11 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
             {/* Save */}
             <div className="flex items-center justify-between pt-2">
               <span className="text-xs text-muted-foreground">
-                {changedCount} egg(s) modified
+                {changedCount} egg(s) modified{!isOnline ? ' · offline' : ''}
               </span>
               <Button onClick={handleSave} disabled={saving || changedCount === 0} className="gap-2">
                 <CheckCircle2 className="h-4 w-4" />
-                {saving ? 'Saving...' : 'Save Candling'}
+                {saving ? 'Saving...' : !isOnline ? 'Save Offline' : 'Save Candling'}
               </Button>
             </div>
           </div>

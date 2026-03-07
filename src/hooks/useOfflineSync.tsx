@@ -4,8 +4,10 @@ import { useNetworkStatus } from './useNetworkStatus';
 import { useToast } from './use-toast';
 
 const DB_NAME = 'birdbrain-offline';
-const DB_VERSION = 1;
-const STORE_NAME = 'pending_eggs';
+const DB_VERSION = 2;
+const STORE_EGGS = 'pending_eggs';
+const STORE_CANDLING = 'pending_candling';
+const STORE_CHICKS = 'pending_chicks';
 
 export interface PendingEgg {
   localId: string;
@@ -30,6 +32,30 @@ export interface PendingEgg {
   retryCount: number;
 }
 
+export interface PendingCandling {
+  localId: string;
+  batchEggId: string;
+  candling_status: string;
+  notes?: string;
+  createdAt: string;
+  syncStatus: 'pending' | 'syncing' | 'synced' | 'failed';
+  retryCount: number;
+}
+
+export interface PendingChickGroup {
+  localId: string;
+  brooderId: string;
+  brooder: { name: string; capacity_chicks: number };
+  farmId: string;
+  userId: string;
+  farmBreedId: string;
+  incubationBatchId: string | null;
+  chicks: { sex: string }[];
+  createdAt: string;
+  syncStatus: 'pending' | 'syncing' | 'synced' | 'failed';
+  retryCount: number;
+}
+
 export interface SyncState {
   isOnline: boolean;
   pendingCount: number;
@@ -48,92 +74,96 @@ function openDB(): Promise<IDBDatabase> {
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
       
-      // Create pending_eggs store if it doesn't exist
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'localId' });
+      if (!db.objectStoreNames.contains(STORE_EGGS)) {
+        const store = db.createObjectStore(STORE_EGGS, { keyPath: 'localId' });
         store.createIndex('syncStatus', 'syncStatus', { unique: false });
         store.createIndex('createdAt', 'createdAt', { unique: false });
       }
-    };
-  });
-}
-
-// Get all pending eggs from IndexedDB
-async function getPendingEggs(): Promise<PendingEgg[]> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readonly');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.getAll();
-    
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-  });
-}
-
-// Store eggs in IndexedDB
-async function storeEggs(eggs: PendingEgg[]): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    
-    eggs.forEach(egg => store.put(egg));
-    
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-  });
-}
-
-// Update egg status in IndexedDB
-async function updateEggStatus(localId: string, status: PendingEgg['syncStatus']): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const getRequest = store.get(localId);
-    
-    getRequest.onsuccess = () => {
-      const egg = getRequest.result;
-      if (egg) {
-        egg.syncStatus = status;
-        if (status === 'failed') {
-          egg.retryCount = (egg.retryCount || 0) + 1;
-        }
-        store.put(egg);
+      if (!db.objectStoreNames.contains(STORE_CANDLING)) {
+        const store = db.createObjectStore(STORE_CANDLING, { keyPath: 'localId' });
+        store.createIndex('syncStatus', 'syncStatus', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_CHICKS)) {
+        const store = db.createObjectStore(STORE_CHICKS, { keyPath: 'localId' });
+        store.createIndex('syncStatus', 'syncStatus', { unique: false });
       }
     };
-    
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
   });
 }
 
-// Delete synced eggs from IndexedDB
-async function deleteSyncedEggs(localIds: string[]): Promise<void> {
+// Generic helpers
+async function getAllFromStore<T>(storeName: string): Promise<T[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    
-    localIds.forEach(id => store.delete(id));
-    
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
+    const tx = db.transaction(storeName, 'readonly');
+    const store = tx.objectStore(storeName);
+    const req = store.getAll();
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
   });
 }
 
-// Clear all eggs from IndexedDB
-async function clearAllEggs(): Promise<void> {
+async function putItems<T>(storeName: string, items: T[]): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    const request = store.clear();
-    
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve();
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    items.forEach(item => store.put(item));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
   });
+}
+
+async function deleteItems(storeName: string, ids: string[]): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    ids.forEach(id => store.delete(id));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function clearStore(storeName: string): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const req = store.clear();
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve();
+  });
+}
+
+async function markFailed(storeName: string, localId: string): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const getReq = store.get(localId);
+    getReq.onsuccess = () => {
+      const item = getReq.result;
+      if (item) {
+        item.syncStatus = 'failed';
+        item.retryCount = (item.retryCount || 0) + 1;
+        store.put(item);
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Count pending across all stores
+async function getTotalPendingCount(): Promise<number> {
+  const [eggs, candling, chicks] = await Promise.all([
+    getAllFromStore<PendingEgg>(STORE_EGGS),
+    getAllFromStore<PendingCandling>(STORE_CANDLING),
+    getAllFromStore<PendingChickGroup>(STORE_CHICKS),
+  ]);
+  const isPending = (item: { syncStatus: string }) => item.syncStatus === 'pending' || item.syncStatus === 'failed';
+  return eggs.filter(isPending).length + candling.filter(isPending).length + chicks.filter(isPending).length;
 }
 
 export function useOfflineSync() {
@@ -149,137 +179,177 @@ export function useOfflineSync() {
   
   const isSyncingRef = useRef(false);
 
-  // Refresh pending count from IndexedDB
   const refreshPendingCount = useCallback(async () => {
     try {
-      const pending = await getPendingEggs();
-      const pendingCount = pending.filter(e => e.syncStatus === 'pending' || e.syncStatus === 'failed').length;
-      setSyncState(prev => ({ ...prev, pendingCount }));
+      const count = await getTotalPendingCount();
+      setSyncState(prev => ({ ...prev, pendingCount: count }));
     } catch (error) {
       console.error('[OfflineSync] Error getting pending count:', error);
     }
   }, []);
 
-  // Store eggs offline
+  // ── Egg storage (existing) ──
   const storeOfflineEggs = useCallback(async (eggsData: PendingEgg['data'][]): Promise<void> => {
     const pendingEggs: PendingEgg[] = eggsData.map((data, index) => ({
-      localId: `${Date.now()}-${index}-${Math.random().toString(36).substr(2, 9)}`,
+      localId: `${Date.now()}-egg-${index}-${Math.random().toString(36).substr(2, 9)}`,
       data,
       createdAt: new Date().toISOString(),
       syncStatus: 'pending' as const,
       retryCount: 0,
     }));
-    
-    await storeEggs(pendingEggs);
+    await putItems(STORE_EGGS, pendingEggs);
     await refreshPendingCount();
-    
     console.log('[OfflineSync] Stored', pendingEggs.length, 'eggs offline');
   }, [refreshPendingCount]);
 
-  // Sync pending eggs to cloud
-  const syncPendingEggs = useCallback(async (): Promise<{ synced: number; failed: number }> => {
-    // Prevent concurrent syncs
-    if (isSyncingRef.current) {
-      console.log('[OfflineSync] Sync already in progress');
-      return { synced: 0, failed: 0 };
-    }
-    
-    // Check if actually online
+  // ── Candling storage (new) ──
+  const storeOfflineCandling = useCallback(async (
+    changes: Record<string, { candling_status?: string; notes?: string }>
+  ): Promise<void> => {
+    const items: PendingCandling[] = Object.entries(changes).map(([batchEggId, update]) => ({
+      localId: `${Date.now()}-candling-${batchEggId}-${Math.random().toString(36).substr(2, 5)}`,
+      batchEggId,
+      candling_status: update.candling_status || '',
+      notes: update.notes,
+      createdAt: new Date().toISOString(),
+      syncStatus: 'pending' as const,
+      retryCount: 0,
+    }));
+    await putItems(STORE_CANDLING, items);
+    await refreshPendingCount();
+    console.log('[OfflineSync] Stored', items.length, 'candling updates offline');
+  }, [refreshPendingCount]);
+
+  // ── Chick group storage (new) ──
+  const storeOfflineChicks = useCallback(async (groups: PendingChickGroup[]): Promise<void> => {
+    await putItems(STORE_CHICKS, groups);
+    await refreshPendingCount();
+    console.log('[OfflineSync] Stored', groups.length, 'chick groups offline');
+  }, [refreshPendingCount]);
+
+  // ── Sync all stores ──
+  const syncAll = useCallback(async (): Promise<{ synced: number; failed: number }> => {
+    if (isSyncingRef.current) return { synced: 0, failed: 0 };
     const online = await checkConnection();
-    if (!online) {
-      console.log('[OfflineSync] Cannot sync - offline');
-      return { synced: 0, failed: 0 };
-    }
-    
+    if (!online) return { synced: 0, failed: 0 };
+
     isSyncingRef.current = true;
     setSyncState(prev => ({ ...prev, isSyncing: true }));
-    
-    let syncedCount = 0;
-    let failedCount = 0;
-    
+
+    let totalSynced = 0;
+    let totalFailed = 0;
+
     try {
-      const pendingEggs = await getPendingEggs();
-      const toSync = pendingEggs.filter(e => e.syncStatus === 'pending' || e.syncStatus === 'failed');
-      
-      if (toSync.length === 0) {
-        console.log('[OfflineSync] No eggs to sync');
-        return { synced: 0, failed: 0 };
-      }
-      
-      console.log('[OfflineSync] Syncing', toSync.length, 'eggs');
-      
-      // Batch insert for efficiency
-      const eggsToInsert = toSync.map(egg => egg.data);
-      const { data, error } = await supabase
-        .from('eggs')
-        .insert(eggsToInsert)
-        .select();
-      
-      if (error) {
-        console.error('[OfflineSync] Batch sync failed:', error);
-        // Mark all as failed
-        for (const egg of toSync) {
-          await updateEggStatus(egg.localId, 'failed');
+      // 1. Sync eggs
+      const pendingEggs = (await getAllFromStore<PendingEgg>(STORE_EGGS))
+        .filter(e => e.syncStatus === 'pending' || e.syncStatus === 'failed');
+      if (pendingEggs.length > 0) {
+        const { error } = await supabase.from('eggs').insert(pendingEggs.map(e => e.data));
+        if (error) {
+          for (const egg of pendingEggs) await markFailed(STORE_EGGS, egg.localId);
+          totalFailed += pendingEggs.length;
+        } else {
+          await deleteItems(STORE_EGGS, pendingEggs.map(e => e.localId));
+          totalSynced += pendingEggs.length;
         }
-        failedCount = toSync.length;
-      } else {
-        // Success - delete synced eggs
-        const syncedIds = toSync.map(e => e.localId);
-        await deleteSyncedEggs(syncedIds);
-        syncedCount = toSync.length;
-        console.log('[OfflineSync] Successfully synced', syncedCount, 'eggs');
       }
-      
+
+      // 2. Sync candling updates
+      const pendingCandling = (await getAllFromStore<PendingCandling>(STORE_CANDLING))
+        .filter(c => c.syncStatus === 'pending' || c.syncStatus === 'failed');
+      for (const item of pendingCandling) {
+        const update: Record<string, string> = {};
+        if (item.candling_status) update.candling_status = item.candling_status;
+        if (item.notes !== undefined) update.notes = item.notes || '';
+        const { error } = await supabase
+          .from('incubation_batch_eggs')
+          .update(update)
+          .eq('id', item.batchEggId);
+        if (error) {
+          await markFailed(STORE_CANDLING, item.localId);
+          totalFailed++;
+        } else {
+          await deleteItems(STORE_CANDLING, [item.localId]);
+          totalSynced++;
+        }
+      }
+
+      // 3. Sync chick groups
+      const pendingChicks = (await getAllFromStore<PendingChickGroup>(STORE_CHICKS))
+        .filter(c => c.syncStatus === 'pending' || c.syncStatus === 'failed');
+      for (const group of pendingChicks) {
+        try {
+          const { data: batch, error: batchErr } = await supabase
+            .from('brooder_batches')
+            .insert({
+              brooder_id: group.brooderId,
+              farm_id: group.farmId,
+              created_by_user_id: group.userId,
+              start_date: group.createdAt.split('T')[0],
+              total_chicks_in: group.chicks.length,
+              status: 'active',
+              incubation_batch_id: group.incubationBatchId,
+            })
+            .select()
+            .single();
+          if (batchErr) throw batchErr;
+
+          const chickRecords = group.chicks.map(c => ({
+            brooder_batch_id: batch.id,
+            farm_id: group.farmId,
+            farm_breed_id: group.farmBreedId,
+            hatch_date: group.createdAt.split('T')[0],
+            sex: c.sex,
+            status: 'healthy',
+          }));
+          const { error: chickErr } = await supabase.from('brooder_chicks').insert(chickRecords);
+          if (chickErr) throw chickErr;
+
+          await supabase.from('brooders').update({ is_occupied: true }).eq('id', group.brooderId);
+          await deleteItems(STORE_CHICKS, [group.localId]);
+          totalSynced++;
+        } catch {
+          await markFailed(STORE_CHICKS, group.localId);
+          totalFailed++;
+        }
+      }
+
       await refreshPendingCount();
-      
-      setSyncState(prev => ({ 
-        ...prev, 
-        lastSyncAt: new Date().toISOString(),
-      }));
-      
-      return { synced: syncedCount, failed: failedCount };
-      
+      setSyncState(prev => ({ ...prev, lastSyncAt: new Date().toISOString() }));
+      return { synced: totalSynced, failed: totalFailed };
     } catch (error) {
       console.error('[OfflineSync] Sync error:', error);
-      return { synced: 0, failed: 0 };
+      return { synced: totalSynced, failed: totalFailed };
     } finally {
       isSyncingRef.current = false;
       setSyncState(prev => ({ ...prev, isSyncing: false }));
     }
   }, [checkConnection, refreshPendingCount]);
 
-  // Clear all pending eggs (for debugging/reset)
   const clearPending = useCallback(async () => {
-    await clearAllEggs();
+    await Promise.all([clearStore(STORE_EGGS), clearStore(STORE_CANDLING), clearStore(STORE_CHICKS)]);
     await refreshPendingCount();
   }, [refreshPendingCount]);
 
-  // Update online status in state
+  // Update online status
   useEffect(() => {
     setSyncState(prev => ({ ...prev, isOnline }));
   }, [isOnline]);
 
-  // Auto-sync when coming back online
+  // Auto-sync on reconnect
   useEffect(() => {
     if (isOnline && syncState.pendingCount > 0 && !syncState.isSyncing) {
       console.log('[OfflineSync] Online detected, triggering sync');
-      syncPendingEggs().then(({ synced, failed }) => {
+      syncAll().then(({ synced, failed }) => {
         if (synced > 0) {
-          toast({
-            title: '☁️ Synced to cloud',
-            description: `${synced} egg${synced > 1 ? 's' : ''} uploaded successfully`,
-          });
+          toast({ title: '☁️ Synced to cloud', description: `${synced} item${synced > 1 ? 's' : ''} uploaded successfully` });
         }
         if (failed > 0) {
-          toast({
-            variant: 'destructive',
-            title: 'Sync failed',
-            description: `${failed} egg${failed > 1 ? 's' : ''} failed to sync`,
-          });
+          toast({ variant: 'destructive', title: 'Sync failed', description: `${failed} item${failed > 1 ? 's' : ''} failed to sync` });
         }
       });
     }
-  }, [isOnline, syncState.pendingCount, syncState.isSyncing, syncPendingEggs, toast]);
+  }, [isOnline, syncState.pendingCount, syncState.isSyncing, syncAll, toast]);
 
   // Load pending count on mount
   useEffect(() => {
@@ -291,17 +361,11 @@ export function useOfflineSync() {
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'SYNC_COMPLETE') {
         refreshPendingCount();
-        toast({
-          title: '☁️ Background sync complete',
-          description: `${event.data.synced || 0} eggs synced`,
-        });
+        toast({ title: '☁️ Background sync complete', description: `${event.data.synced || 0} items synced` });
       }
     };
-    
     navigator.serviceWorker?.addEventListener('message', handleMessage);
-    return () => {
-      navigator.serviceWorker?.removeEventListener('message', handleMessage);
-    };
+    return () => { navigator.serviceWorker?.removeEventListener('message', handleMessage); };
   }, [refreshPendingCount, toast]);
 
   return {
@@ -310,7 +374,10 @@ export function useOfflineSync() {
     isSyncing: syncState.isSyncing,
     lastSyncAt: syncState.lastSyncAt,
     storeOfflineEggs,
-    syncPendingEggs,
+    storeOfflineCandling,
+    storeOfflineChicks,
+    syncPendingEggs: syncAll,
+    syncAll,
     clearPending,
     refreshPendingCount,
   };
