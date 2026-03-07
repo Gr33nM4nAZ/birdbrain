@@ -77,6 +77,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
   const { toast } = useToast();
   const { play: playAudio } = useAudioFeedback();
   const { speakConfirmation, stopSpeaking, isSpeaking, voiceMode, setVoiceMode } = useVoiceReadback();
+  const { isOnline, pendingCount, isSyncing, storeOfflineChicks, syncAll } = useOfflineSync();
 
   const [brooders, setBrooders] = useState<Brooder[]>([]);
   const [activeBrooder, setActiveBrooder] = useState<Brooder | null>(null);
