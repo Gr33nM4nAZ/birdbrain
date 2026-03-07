@@ -38,6 +38,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         </header>
         {/* Content with bottom padding for nav bar */}
         <div className="flex-1 p-4 pb-20 bg-background overflow-y-auto overflow-x-hidden">
+          <NotificationPermissionBanner />
           {children}
         </div>
         <BottomNav />
