@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 import { useBrowserNotifications } from './useBrowserNotifications';
+import { toast as sonnerToast } from 'sonner';
+
+// Module-level dedup set to prevent duplicate notifications across multiple hook instances
+const recentlyShownNotificationIds = new Set<string>();
+const DEDUP_TTL_MS = 10_000; // Clear after 10s
 
 export interface Notification {
   id: string;
@@ -174,11 +179,27 @@ export function useNotifications() {
           setNotifications(prev => [newNotification, ...prev]);
           setUnreadCount(prev => prev + 1);
 
-          // Show browser notification when tab is not focused
-          if (document.hidden) {
-            showBrowserNotification(newNotification.title, {
-              body: newNotification.message || undefined,
-              url: newNotification.action_url || (newNotification.related_duty_instance_id ? `/duties/${newNotification.related_duty_instance_id}` : '/notifications'),
+          // Deduplicate across multiple hook instances
+          if (recentlyShownNotificationIds.has(newNotification.id)) return;
+          recentlyShownNotificationIds.add(newNotification.id);
+          setTimeout(() => recentlyShownNotificationIds.delete(newNotification.id), DEDUP_TTL_MS);
+
+          const notifUrl = newNotification.action_url || (newNotification.related_duty_instance_id ? `/duties/${newNotification.related_duty_instance_id}` : '/notifications');
+
+          // Always attempt browser push notification
+          showBrowserNotification(newNotification.title, {
+            body: newNotification.message || undefined,
+            url: notifUrl,
+          });
+
+          // In-app toast fallback when tab is visible
+          if (!document.hidden) {
+            sonnerToast(newNotification.title, {
+              description: newNotification.message || undefined,
+              action: {
+                label: 'View',
+                onClick: () => window.location.href = notifUrl,
+              },
             });
           }
         }
