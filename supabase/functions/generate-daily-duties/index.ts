@@ -431,15 +431,16 @@ function scaleMilestones(incubationPeriodDays: number) {
   }));
 }
 
-async function generateIncubationMilestoneDuties(supabase: any): Promise<number> {
+async function generateIncubationMilestoneDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
   // Get all active incubation batches — incubation_period_days is on the batch itself
-  const { data: batches, error: batchError } = await supabase
+  const { data: allBatches, error: batchError } = await supabase
     .from('incubation_batches')
     .select('id, farm_id, batch_name, start_date, status, incubator_id, incubation_period_days')
     .in('status', ['set', 'incubating', 'candling', 'lockdown', 'hatching']);
 
   if (batchError) { console.error('Error fetching incubation batches:', batchError); throw batchError; }
-  if (!batches || batches.length === 0) { console.log('No active incubation batches'); return 0; }
+  const batches = (allBatches || []).filter((b: any) => eligibleFarmIds.has(b.farm_id));
+  if (batches.length === 0) { console.log('No active incubation batches for eligible farms'); return 0; }
 
   console.log(`Found ${batches.length} active incubation batches`);
 
