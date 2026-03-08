@@ -136,6 +136,15 @@ export default function Duties() {
       query = query.eq('status', statusFilter);
     }
 
+    // Apply date filter
+    if (dateFilter === 'today') {
+      query = query.eq('scheduled_for_date', farmToday);
+    } else if (dateFilter === 'week') {
+      const weekStart = format(startOfWeek(new Date(farmToday + 'T12:00:00'), { weekStartsOn: 0 }), 'yyyy-MM-dd');
+      const weekEnd = format(endOfWeek(new Date(farmToday + 'T12:00:00'), { weekStartsOn: 0 }), 'yyyy-MM-dd');
+      query = query.gte('scheduled_for_date', weekStart).lte('scheduled_for_date', weekEnd);
+    }
+
     query = query.order('scheduled_for_date', { ascending: true });
 
     const { data, error } = await query;
