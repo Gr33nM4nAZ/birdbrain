@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { format, addDays, isPast, isToday, isTomorrow, startOfWeek } from 'date-fns';
+import { format, addDays, isPast, isToday, isTomorrow, startOfWeek, endOfWeek } from 'date-fns';
 import { getFarmToday } from '@/lib/farmDateUtils';
 import { 
   ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig
@@ -14,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StreakBadge } from '@/components/duties/StreakBadge';
 import { DutyInstance } from '@/components/duties/DutyCard';
-import { DutyFilters, DutyStatusFilter } from '@/components/duties/DutyFilters';
+import { DutyFilters, DutyStatusFilter, DutyDateFilter } from '@/components/duties/DutyFilters';
 import { WeekStrip } from '@/components/duties/WeekStrip';
 import { DutySection } from '@/components/duties/DutySection';
 import { useToast } from '@/hooks/use-toast';
@@ -37,7 +37,8 @@ export default function Duties() {
     dutyStreakCurrent: 0, dutyStreakBest: 0, totalDutyPoints: 0 
   });
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<DutyStatusFilter>('pending');
+  const [statusFilter, setStatusFilter] = useState<DutyStatusFilter>('all');
+  const [dateFilter, setDateFilter] = useState<DutyDateFilter>('all');
   const [currentWeek, setCurrentWeek] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedDuties, setSelectedDuties] = useState<Set<string>>(new Set());
@@ -91,7 +92,7 @@ export default function Duties() {
       fetchDuties();
       fetchUserStats();
     }
-  }, [currentFarm, user, statusFilter]);
+  }, [currentFarm, user, statusFilter, dateFilter]);
 
   useEffect(() => {
     setSelectedDuties(new Set());
@@ -131,9 +132,16 @@ export default function Duties() {
       `)
       .eq('farm_id', currentFarm.id);
 
-    // Apply status filter
     if (statusFilter !== 'all') {
       query = query.eq('status', statusFilter);
+    }
+
+    if (dateFilter === 'today') {
+      query = query.eq('scheduled_for_date', farmToday);
+    } else if (dateFilter === 'week') {
+      const weekStart = format(startOfWeek(new Date(farmToday + 'T12:00:00'), { weekStartsOn: 0 }), 'yyyy-MM-dd');
+      const weekEnd = format(endOfWeek(new Date(farmToday + 'T12:00:00'), { weekStartsOn: 0 }), 'yyyy-MM-dd');
+      query = query.gte('scheduled_for_date', weekStart).lte('scheduled_for_date', weekEnd);
     }
 
     query = query.order('scheduled_for_date', { ascending: true });
@@ -224,7 +232,6 @@ export default function Duties() {
     setSelectedDate(prev => prev && format(prev, 'yyyy-MM-dd') === format(day, 'yyyy-MM-dd') ? null : day);
   };
 
-  // If a specific day is selected, show only that day's duties
   const showFilteredByDay = selectedDate !== null;
   const selectedDateStr = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : '';
   const selectedDayDuties = showFilteredByDay 
@@ -253,12 +260,29 @@ export default function Duties() {
               />
             </div>
           </div>
-          <Button asChild size="sm">
-            <Link to="/duty-templates">
-              <Plus className="h-4 w-4 mr-1" />
-              Templates
-            </Link>
-          </Button>
+          <div className="flex gap-2">
+            {!bulkMode ? (
+              <Button variant="outline" size="sm" onClick={() => setBulkMode(true)}>
+                <SquareCheckBig className="h-4 w-4 mr-1" />
+                Bulk Manage
+              </Button>
+            ) : (
+              <div className="flex gap-1">
+                <Button variant="outline" size="sm" onClick={() => setSelectedDuties(new Set(duties.map(d => d.id)))}>
+                  Select All
+                </Button>
+                <Button variant="ghost" size="sm" onClick={clearSelection}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+            <Button asChild size="sm">
+              <Link to="/duty-templates">
+                <Plus className="h-4 w-4 mr-1" />
+                Templates
+              </Link>
+            </Button>
+          </div>
         </div>
 
         {/* Week Strip Calendar */}
@@ -270,8 +294,13 @@ export default function Duties() {
           getDayInfo={getDayInfo}
         />
 
-        {/* Status Filter */}
-        <DutyFilters statusFilter={statusFilter} onStatusChange={setStatusFilter} />
+        {/* Filters */}
+        <DutyFilters 
+          statusFilter={statusFilter} 
+          onStatusChange={setStatusFilter} 
+          dateFilter={dateFilter} 
+          onDateChange={setDateFilter} 
+        />
 
         {/* Content */}
         {loading ? (
@@ -293,7 +322,6 @@ export default function Duties() {
             </CardContent>
           </Card>
         ) : showFilteredByDay ? (
-          /* Single day view when a day is tapped on the week strip */
           <DutySection
             title={isToday(selectedDate!) ? 'Today' : isTomorrow(selectedDate!) ? 'Tomorrow' : format(selectedDate!, 'EEEE, MMM d')}
             duties={selectedDayDuties}
@@ -304,39 +332,17 @@ export default function Duties() {
             onToggleSelect={toggleSelect}
           />
         ) : (
-          /* Timeline grouped view */
           <div className="space-y-6">
-            {/* Overdue section */}
             <DutySection
-              title={`Overdue`}
+              title="Overdue"
               duties={sections.overdue}
               variant="overdue"
               onStart={handleStartDuty}
               bulkMode={bulkMode}
               selectedDuties={selectedDuties}
               onToggleSelect={toggleSelect}
-              actions={
-                overdueCount > 0 && (
-                  !bulkMode ? (
-                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setBulkMode(true)}>
-                      <SquareCheckBig className="h-3.5 w-3.5 mr-1" />
-                      Bulk Manage
-                    </Button>
-                  ) : (
-                    <div className="flex gap-1">
-                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={selectAllOverdue}>
-                        Select All
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>
-                        Cancel
-                      </Button>
-                    </div>
-                  )
-                )
-              }
             />
 
-            {/* Today */}
             <DutySection
               title={`Today · ${format(new Date(farmToday + 'T12:00:00'), 'MMM d')}`}
               duties={sections.today}
@@ -347,7 +353,6 @@ export default function Duties() {
               onToggleSelect={toggleSelect}
             />
 
-            {/* Tomorrow */}
             <DutySection
               title="Tomorrow"
               duties={sections.tomorrow}
@@ -357,7 +362,6 @@ export default function Duties() {
               onToggleSelect={toggleSelect}
             />
 
-            {/* Upcoming days */}
             {Array.from(sections.upcoming.entries()).map(([dateStr, dayDuties]) => (
               <DutySection
                 key={dateStr}
