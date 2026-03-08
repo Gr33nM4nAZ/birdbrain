@@ -14,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StreakBadge } from '@/components/duties/StreakBadge';
 import { DutyInstance } from '@/components/duties/DutyCard';
-import { DutyFilters, DutyStatusFilter } from '@/components/duties/DutyFilters';
+import { DutyFilters, DutyStatusFilter, DutyDateFilter } from '@/components/duties/DutyFilters';
 import { WeekStrip } from '@/components/duties/WeekStrip';
 import { DutySection } from '@/components/duties/DutySection';
 import { useToast } from '@/hooks/use-toast';
