@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
@@ -7,10 +7,16 @@ import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Plus, Bird as BirdIcon, Search } from 'lucide-react';
+import { Plus, Bird as BirdIcon, Search, ChevronDown } from 'lucide-react';
 import { BirdCard } from '@/components/BirdCard';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 export default function Birds() {
   const { currentFarm } = useFarm();
