@@ -253,13 +253,14 @@ async function getFarmTimezones(supabase: any, farmIds: string[]): Promise<Recor
 
 // ─── PART 1: Station duties (per-farm timezone) ───
 
-async function generateStationDuties(supabase: any): Promise<number> {
-  const { data: stations, error: stationsError } = await supabase
+async function generateStationDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
+  const { data: allStations, error: stationsError } = await supabase
     .from('feed_water_stations')
     .select(`id, farm_id, name, station_type, housing_id, station_duty_assignments(assigned_user_id)`);
 
   if (stationsError) { console.error('Error fetching stations:', stationsError); throw stationsError; }
-  if (!stations || stations.length === 0) { console.log('No stations found'); return 0; }
+  const stations = (allStations || []).filter((s: any) => eligibleFarmIds.has(s.farm_id));
+  if (stations.length === 0) { console.log('No eligible stations found'); return 0; }
 
   console.log(`Found ${stations.length} stations`);
 
