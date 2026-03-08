@@ -280,7 +280,7 @@ export default function Duties() {
         />
 
         {/* Status Filter */}
-        <DutyFilters statusFilter={statusFilter} onStatusChange={setStatusFilter} />
+        <DutyFilters statusFilter={statusFilter} onStatusChange={setStatusFilter} dateFilter={dateFilter} onDateChange={setDateFilter} />
 
         {/* Content */}
         {loading ? (
