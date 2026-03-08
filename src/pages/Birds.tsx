@@ -62,9 +62,14 @@ export default function Birds() {
               />
             )}
             {canAddBird ? (
-              <Button asChild>
-                <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button asChild>
+                  <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link to="/birds/bulk-add"><Plus className="h-4 w-4 mr-2" />Bulk Add</Link>
+                </Button>
+              </div>
             ) : (
               <LimitedActionButton
                 canPerformAction={false}
