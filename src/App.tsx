@@ -21,6 +21,7 @@ import Farms from "./pages/Farms";
 import FarmTeam from "./pages/FarmTeam";
 import Birds from "./pages/Birds";
 import AddBird from "./pages/AddBird";
+import BulkAddBirds from "./pages/BulkAddBirds";
 import EditBird from "./pages/EditBird";
 import Breeds from "./pages/Breeds";
 import Flocks from "./pages/Flocks";
@@ -108,6 +109,7 @@ const App = () => (
                     <Route path="/farm-team" element={<ProtectedRoute><FarmTeam /></ProtectedRoute>} />
                     <Route path="/birds" element={<ProtectedRoute><Birds /></ProtectedRoute>} />
                     <Route path="/birds/new" element={<ProtectedRoute><AddBird /></ProtectedRoute>} />
+                    <Route path="/birds/bulk-add" element={<ProtectedRoute><BulkAddBirds /></ProtectedRoute>} />
                     <Route path="/birds/:id/edit" element={<ProtectedRoute><EditBird /></ProtectedRoute>} />
                     <Route path="/breeds" element={<ProtectedRoute><Breeds /></ProtectedRoute>} />
                     <Route path="/flocks" element={<ProtectedRoute><Flocks /></ProtectedRoute>} />
