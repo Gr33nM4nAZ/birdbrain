@@ -583,15 +583,16 @@ async function generateIncubationMilestoneDuties(supabase: any, eligibleFarmIds:
 
 // ─── PART 4: Daily Humidity & Temp Check duties ───
 
-async function generateHumidityCheckDuties(supabase: any): Promise<number> {
+async function generateHumidityCheckDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
   // Get all active incubation batches (same query criteria as Part 3)
-  const { data: batches, error: batchError } = await supabase
+  const { data: allBatches, error: batchError } = await supabase
     .from('incubation_batches')
     .select('id, farm_id, batch_name, incubator_id')
     .in('status', ['set', 'incubating', 'candling', 'lockdown', 'hatching']);
 
   if (batchError) { console.error('Error fetching batches for humidity:', batchError); throw batchError; }
-  if (!batches || batches.length === 0) { console.log('No active batches for humidity checks'); return 0; }
+  const batches = (allBatches || []).filter((b: any) => eligibleFarmIds.has(b.farm_id));
+  if (batches.length === 0) { console.log('No active batches for humidity checks in eligible farms'); return 0; }
 
   const farmIds = batches.map((b: any) => b.farm_id);
   const farmTimezones = await getFarmTimezones(supabase, farmIds);
