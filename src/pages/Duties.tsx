@@ -324,25 +324,6 @@ export default function Duties() {
               bulkMode={bulkMode}
               selectedDuties={selectedDuties}
               onToggleSelect={toggleSelect}
-              actions={
-                overdueCount > 0 && (
-                  !bulkMode ? (
-                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setBulkMode(true)}>
-                      <SquareCheckBig className="h-3.5 w-3.5 mr-1" />
-                      Bulk Manage
-                    </Button>
-                  ) : (
-                    <div className="flex gap-1">
-                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={selectAllOverdue}>
-                        Select All
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>
-                        Cancel
-                      </Button>
-                    </div>
-                  )
-                )
-              }
             />
 
             {/* Today */}
