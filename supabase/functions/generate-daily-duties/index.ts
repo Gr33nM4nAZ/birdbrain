@@ -22,6 +22,24 @@ function getFarmToday(timezone: string | null): string {
 }
 
 /**
+ * Returns the current hour (0-23) in the given IANA timezone.
+ */
+function getFarmLocalHour(timezone: string | null): number {
+  const tz = timezone || 'America/New_York';
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hour: 'numeric',
+    hour12: false,
+  });
+  return parseInt(formatter.format(new Date()), 10);
+}
+
+/**
+ * The target hour (in farm-local time) at which daily duties should be generated.
+ */
+const TARGET_LOCAL_HOUR = 5;
+
+/**
  * Add days to a YYYY-MM-DD date string and return YYYY-MM-DD.
  */
 function addDaysToDate(dateStr: string, days: number): string {
@@ -40,19 +58,43 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    // Fetch ALL farms with their timezones so we can filter to only those
+    // where the local hour is currently the target hour (5 AM).
+    const { data: allFarms } = await supabase
+      .from('farms')
+      .select('id, timezone');
+
+    const eligibleFarmIds = new Set<string>();
+    for (const farm of (allFarms || [])) {
+      const tz = farm.timezone || 'America/New_York';
+      const localHour = getFarmLocalHour(tz);
+      if (localHour === TARGET_LOCAL_HOUR) {
+        eligibleFarmIds.add(farm.id);
+      }
+    }
+
+    console.log(`Eligible farms (local hour = ${TARGET_LOCAL_HOUR}): ${eligibleFarmIds.size} of ${allFarms?.length || 0}`);
+
+    if (eligibleFarmIds.size === 0) {
+      return new Response(
+        JSON.stringify({ message: 'No farms at target local hour yet', created: 0 }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     let totalCreated = 0;
 
     // PART 1: Feed/Water Station Duties
-    totalCreated += await generateStationDuties(supabase);
+    totalCreated += await generateStationDuties(supabase, eligibleFarmIds);
 
     // PART 2: Nesting Box Egg Collection Duties
-    totalCreated += await generateNestingBoxDuties(supabase);
+    totalCreated += await generateNestingBoxDuties(supabase, eligibleFarmIds);
 
     // PART 3: Incubation Milestone Duties
-    totalCreated += await generateIncubationMilestoneDuties(supabase);
+    totalCreated += await generateIncubationMilestoneDuties(supabase, eligibleFarmIds);
 
     // PART 4: Daily Humidity & Temp Check Duties
-    totalCreated += await generateHumidityCheckDuties(supabase);
+    totalCreated += await generateHumidityCheckDuties(supabase, eligibleFarmIds);
 
     console.log(`Total duties created: ${totalCreated}`);
 
@@ -211,13 +253,14 @@ async function getFarmTimezones(supabase: any, farmIds: string[]): Promise<Recor
 
 // ─── PART 1: Station duties (per-farm timezone) ───
 
-async function generateStationDuties(supabase: any): Promise<number> {
-  const { data: stations, error: stationsError } = await supabase
+async function generateStationDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
+  const { data: allStations, error: stationsError } = await supabase
     .from('feed_water_stations')
     .select(`id, farm_id, name, station_type, housing_id, station_duty_assignments(assigned_user_id)`);
 
   if (stationsError) { console.error('Error fetching stations:', stationsError); throw stationsError; }
-  if (!stations || stations.length === 0) { console.log('No stations found'); return 0; }
+  const stations = (allStations || []).filter((s: any) => eligibleFarmIds.has(s.farm_id));
+  if (stations.length === 0) { console.log('No eligible stations found'); return 0; }
 
   console.log(`Found ${stations.length} stations`);
 
@@ -283,15 +326,16 @@ async function generateStationDuties(supabase: any): Promise<number> {
 
 // ─── PART 2: Nesting box duties (per-farm timezone) ───
 
-async function generateNestingBoxDuties(supabase: any): Promise<number> {
-  const { data: assignments, error: assignError } = await supabase
+async function generateNestingBoxDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
+  const { data: allAssignments, error: assignError } = await supabase
     .from('nesting_box_duty_assignments')
     .select(`id, nesting_box_id, farm_id, assigned_user_id, is_active`)
     .eq('is_active', true)
     .not('assigned_user_id', 'is', null);
 
   if (assignError) { console.error('Error fetching nesting box assignments:', assignError); throw assignError; }
-  if (!assignments || assignments.length === 0) { console.log('No nesting box assignments found'); return 0; }
+  const assignments = (allAssignments || []).filter((a: any) => eligibleFarmIds.has(a.farm_id));
+  if (assignments.length === 0) { console.log('No eligible nesting box assignments found'); return 0; }
 
   console.log(`Found ${assignments.length} nesting box assignments`);
 
@@ -387,15 +431,16 @@ function scaleMilestones(incubationPeriodDays: number) {
   }));
 }
 
-async function generateIncubationMilestoneDuties(supabase: any): Promise<number> {
+async function generateIncubationMilestoneDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
   // Get all active incubation batches — incubation_period_days is on the batch itself
-  const { data: batches, error: batchError } = await supabase
+  const { data: allBatches, error: batchError } = await supabase
     .from('incubation_batches')
     .select('id, farm_id, batch_name, start_date, status, incubator_id, incubation_period_days')
     .in('status', ['set', 'incubating', 'candling', 'lockdown', 'hatching']);
 
   if (batchError) { console.error('Error fetching incubation batches:', batchError); throw batchError; }
-  if (!batches || batches.length === 0) { console.log('No active incubation batches'); return 0; }
+  const batches = (allBatches || []).filter((b: any) => eligibleFarmIds.has(b.farm_id));
+  if (batches.length === 0) { console.log('No active incubation batches for eligible farms'); return 0; }
 
   console.log(`Found ${batches.length} active incubation batches`);
 
@@ -538,15 +583,16 @@ async function generateIncubationMilestoneDuties(supabase: any): Promise<number>
 
 // ─── PART 4: Daily Humidity & Temp Check duties ───
 
-async function generateHumidityCheckDuties(supabase: any): Promise<number> {
+async function generateHumidityCheckDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
   // Get all active incubation batches (same query criteria as Part 3)
-  const { data: batches, error: batchError } = await supabase
+  const { data: allBatches, error: batchError } = await supabase
     .from('incubation_batches')
     .select('id, farm_id, batch_name, incubator_id')
     .in('status', ['set', 'incubating', 'candling', 'lockdown', 'hatching']);
 
   if (batchError) { console.error('Error fetching batches for humidity:', batchError); throw batchError; }
-  if (!batches || batches.length === 0) { console.log('No active batches for humidity checks'); return 0; }
+  const batches = (allBatches || []).filter((b: any) => eligibleFarmIds.has(b.farm_id));
+  if (batches.length === 0) { console.log('No active batches for humidity checks in eligible farms'); return 0; }
 
   const farmIds = batches.map((b: any) => b.farm_id);
   const farmTimezones = await getFarmTimezones(supabase, farmIds);
