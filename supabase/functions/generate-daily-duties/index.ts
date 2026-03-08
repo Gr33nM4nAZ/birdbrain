@@ -58,19 +58,43 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    // Fetch ALL farms with their timezones so we can filter to only those
+    // where the local hour is currently the target hour (5 AM).
+    const { data: allFarms } = await supabase
+      .from('farms')
+      .select('id, timezone');
+
+    const eligibleFarmIds = new Set<string>();
+    for (const farm of (allFarms || [])) {
+      const tz = farm.timezone || 'America/New_York';
+      const localHour = getFarmLocalHour(tz);
+      if (localHour === TARGET_LOCAL_HOUR) {
+        eligibleFarmIds.add(farm.id);
+      }
+    }
+
+    console.log(`Eligible farms (local hour = ${TARGET_LOCAL_HOUR}): ${eligibleFarmIds.size} of ${allFarms?.length || 0}`);
+
+    if (eligibleFarmIds.size === 0) {
+      return new Response(
+        JSON.stringify({ message: 'No farms at target local hour yet', created: 0 }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     let totalCreated = 0;
 
     // PART 1: Feed/Water Station Duties
-    totalCreated += await generateStationDuties(supabase);
+    totalCreated += await generateStationDuties(supabase, eligibleFarmIds);
 
     // PART 2: Nesting Box Egg Collection Duties
-    totalCreated += await generateNestingBoxDuties(supabase);
+    totalCreated += await generateNestingBoxDuties(supabase, eligibleFarmIds);
 
     // PART 3: Incubation Milestone Duties
-    totalCreated += await generateIncubationMilestoneDuties(supabase);
+    totalCreated += await generateIncubationMilestoneDuties(supabase, eligibleFarmIds);
 
     // PART 4: Daily Humidity & Temp Check Duties
-    totalCreated += await generateHumidityCheckDuties(supabase);
+    totalCreated += await generateHumidityCheckDuties(supabase, eligibleFarmIds);
 
     console.log(`Total duties created: ${totalCreated}`);
 
