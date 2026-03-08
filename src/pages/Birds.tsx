@@ -68,14 +68,36 @@ export default function Birds() {
               />
             )}
             {canAddBird ? (
-              <div className="flex items-center gap-2">
-                <Button asChild>
-                  <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/birds/bulk-add"><Plus className="h-4 w-4 mr-2" />Bulk Add</Link>
-                </Button>
-              </div>
+              <>
+                {/* Desktop: both buttons */}
+                <div className="hidden sm:flex items-center gap-2">
+                  <Button asChild>
+                    <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
+                  </Button>
+                  <Button variant="outline" asChild>
+                    <Link to="/birds/bulk-add"><Plus className="h-4 w-4 mr-2" />Bulk Add</Link>
+                  </Button>
+                </div>
+                {/* Mobile: dropdown */}
+                <div className="sm:hidden">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button>
+                        <Plus className="h-4 w-4 mr-2" />Add Bird
+                        <ChevronDown className="h-4 w-4 ml-1" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem asChild>
+                        <Link to="/birds/new">Add Single Bird</Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link to="/birds/bulk-add">Bulk Add Birds</Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </>
             ) : (
               <LimitedActionButton
                 canPerformAction={false}
