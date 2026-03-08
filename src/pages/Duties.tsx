@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { format, addDays, isPast, isToday, isTomorrow, startOfWeek } from 'date-fns';
+import { format, addDays, isPast, isToday, isTomorrow, startOfWeek, endOfWeek } from 'date-fns';
 import { getFarmToday } from '@/lib/farmDateUtils';
 import { 
   ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig
