@@ -22,6 +22,24 @@ function getFarmToday(timezone: string | null): string {
 }
 
 /**
+ * Returns the current hour (0-23) in the given IANA timezone.
+ */
+function getFarmLocalHour(timezone: string | null): number {
+  const tz = timezone || 'America/New_York';
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hour: 'numeric',
+    hour12: false,
+  });
+  return parseInt(formatter.format(new Date()), 10);
+}
+
+/**
+ * The target hour (in farm-local time) at which daily duties should be generated.
+ */
+const TARGET_LOCAL_HOUR = 5;
+
+/**
  * Add days to a YYYY-MM-DD date string and return YYYY-MM-DD.
  */
 function addDaysToDate(dateStr: string, days: number): string {
