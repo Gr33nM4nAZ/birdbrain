@@ -326,15 +326,16 @@ async function generateStationDuties(supabase: any, eligibleFarmIds: Set<string>
 
 // ─── PART 2: Nesting box duties (per-farm timezone) ───
 
-async function generateNestingBoxDuties(supabase: any): Promise<number> {
-  const { data: assignments, error: assignError } = await supabase
+async function generateNestingBoxDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
+  const { data: allAssignments, error: assignError } = await supabase
     .from('nesting_box_duty_assignments')
     .select(`id, nesting_box_id, farm_id, assigned_user_id, is_active`)
     .eq('is_active', true)
     .not('assigned_user_id', 'is', null);
 
   if (assignError) { console.error('Error fetching nesting box assignments:', assignError); throw assignError; }
-  if (!assignments || assignments.length === 0) { console.log('No nesting box assignments found'); return 0; }
+  const assignments = (allAssignments || []).filter((a: any) => eligibleFarmIds.has(a.farm_id));
+  if (assignments.length === 0) { console.log('No eligible nesting box assignments found'); return 0; }
 
   console.log(`Found ${assignments.length} nesting box assignments`);
 
