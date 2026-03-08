@@ -1,16 +1,13 @@
 
 
-## Fix Bulk Add Button Visibility on Mobile
+## Fix Magic Link Redirect URL
 
-**Problem**: On mobile, the Birds page header has "Add Bird" and "Bulk Add" buttons side-by-side. The "Bulk Add" outline button gets pushed out of view or wraps awkwardly on narrow screens.
+The magic link in `src/hooks/useAuth.tsx` line 109 uses `window.location.origin` which resolves to the Lovable preview domain. It needs to point to `https://birdbrain.site` instead.
 
-**Solution**: Combine both actions into a single dropdown menu on mobile, keeping both buttons visible on desktop.
+### Change
 
-**Changes to `src/pages/Birds.tsx`**:
-- On **desktop** (`hidden sm:flex`): Keep both buttons side-by-side as-is
-- On **mobile** (`sm:hidden`): Show a single `DropdownMenu` button labeled "Add Bird" with two menu items:
-  - "Add Single Bird" → `/birds/new`
-  - "Bulk Add Birds" → `/birds/bulk-add`
+**`src/hooks/useAuth.tsx`** (line 109):
+- Replace `window.location.origin` with `'https://birdbrain.site'` in the `signInWithMagicLink` function's `emailRedirectTo` option.
 
-This keeps the UI clean on mobile while making both options easily discoverable.
+Single line change, no other files affected.
 

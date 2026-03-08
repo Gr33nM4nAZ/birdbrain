@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
@@ -7,10 +7,16 @@ import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Plus, Bird as BirdIcon, Search } from 'lucide-react';
+import { Plus, Bird as BirdIcon, Search, ChevronDown } from 'lucide-react';
 import { BirdCard } from '@/components/BirdCard';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 export default function Birds() {
   const { currentFarm } = useFarm();
@@ -62,14 +68,36 @@ export default function Birds() {
               />
             )}
             {canAddBird ? (
-              <div className="flex items-center gap-2">
-                <Button asChild>
-                  <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/birds/bulk-add"><Plus className="h-4 w-4 mr-2" />Bulk Add</Link>
-                </Button>
-              </div>
+              <>
+                {/* Desktop: both buttons */}
+                <div className="hidden sm:flex items-center gap-2">
+                  <Button asChild>
+                    <Link to="/birds/new"><Plus className="h-4 w-4 mr-2" />Add Bird</Link>
+                  </Button>
+                  <Button variant="outline" asChild>
+                    <Link to="/birds/bulk-add"><Plus className="h-4 w-4 mr-2" />Bulk Add</Link>
+                  </Button>
+                </div>
+                {/* Mobile: dropdown */}
+                <div className="sm:hidden">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button>
+                        <Plus className="h-4 w-4 mr-2" />Add Bird
+                        <ChevronDown className="h-4 w-4 ml-1" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem asChild>
+                        <Link to="/birds/new">Add Single Bird</Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link to="/birds/bulk-add">Bulk Add Birds</Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </>
             ) : (
               <LimitedActionButton
                 canPerformAction={false}
