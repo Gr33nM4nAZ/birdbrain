@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { 
-  Home, Bird, Building2, Users, Layers, Box, Egg, 
-  LogOut, ChevronDown, ChevronRight, Settings,
+import { useState, useCallback } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Home, Bird, Building2, Users, Layers, Box, Egg,
+  LogOut, Settings, ChevronDown,
   Thermometer, Baby, FlameKindling, Warehouse,
   CheckSquare, ClipboardList, Calendar,
   DollarSign, ShoppingBag, Package, Sparkles,
@@ -15,19 +15,6 @@ import { useFarm } from '@/hooks/useFarm';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useSuperAdmin } from '@/hooks/useSuperAdmin';
 import { useUpgradePricing } from '@/hooks/useUpgradePricing';
-import { supabase } from '@/integrations/supabase/client';
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarHeader,
-  SidebarFooter,
-} from '@/components/ui/sidebar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,17 +23,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from '@/components/ui/hover-card';
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  TooltipProvider,
+} from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 // Feature key mapping for locked sections
 const sectionFeatureKeys: Record<string, string> = {
@@ -55,15 +39,6 @@ const sectionFeatureKeys: Record<string, string> = {
   'Commercial': 'sales',
 };
 
-interface NavSection {
-  title: string;
-  icon?: React.ElementType;
-  items: NavItem[];
-  collapsible?: boolean;
-  badge?: string | number;
-  highlight?: boolean;
-}
-
 interface NavItem {
   title: string;
   url: string;
@@ -71,18 +46,27 @@ interface NavItem {
   badge?: string | number;
 }
 
-const navSections: NavSection[] = [
+interface NavGroup {
+  title: string;
+  icon: React.ElementType;
+  items?: NavItem[];
+  url?: string; // direct link (no flyout)
+}
+
+const navGroups: NavGroup[] = [
   {
-    title: 'Overview',
-    items: [
-      { title: 'Dashboard', url: '/dashboard', icon: Home },
-      { title: 'Team', url: '/farm-team', icon: Users },
-    ],
+    title: 'Dashboard',
+    icon: Home,
+    url: '/dashboard',
+  },
+  {
+    title: 'Team',
+    icon: Users,
+    url: '/farm-team',
   },
   {
     title: 'Flock Management',
     icon: Bird,
-    collapsible: true,
     items: [
       { title: 'Birds', url: '/birds', icon: Bird },
       { title: 'Breeds', url: '/breeds', icon: Layers },
@@ -91,9 +75,8 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    title: 'Farm Infrastructure',
+    title: 'Infrastructure',
     icon: Building2,
-    collapsible: true,
     items: [
       { title: 'Housing', url: '/housing', icon: Building2 },
       { title: 'Nesting Boxes', url: '/nesting-boxes', icon: Egg },
@@ -103,7 +86,6 @@ const navSections: NavSection[] = [
   {
     title: 'Egg Storage',
     icon: Egg,
-    collapsible: true,
     items: [
       { title: 'Cartons', url: '/cartons', icon: Box },
     ],
@@ -111,8 +93,6 @@ const navSections: NavSection[] = [
   {
     title: 'Farm Duties',
     icon: CheckSquare,
-    collapsible: true,
-    highlight: true,
     items: [
       { title: 'My Duties', url: '/duties', icon: ClipboardList },
       { title: 'Duty Calendar', url: '/duty-calendar', icon: Calendar },
@@ -122,7 +102,6 @@ const navSections: NavSection[] = [
   {
     title: 'Hatchery Hub',
     icon: FlameKindling,
-    collapsible: true,
     items: [
       { title: 'Incubators', url: '/incubators', icon: Thermometer },
       { title: 'Active Batches', url: '/incubation-batches', icon: FlameKindling },
@@ -133,422 +112,270 @@ const navSections: NavSection[] = [
   {
     title: 'Commercial',
     icon: DollarSign,
-    collapsible: true,
     items: [
       { title: 'Expenses', url: '/expenses', icon: DollarSign },
       { title: 'Sales', url: '/sales', icon: ShoppingBag },
       { title: 'Presales', url: '/presales', icon: Package },
-      // TEMPORARILY HIDDEN - Credit-based feature store disabled pending legal review
-      // { title: 'Features', url: '/features', icon: Sparkles },
     ],
   },
 ];
 
-// Locked Feature Indicator Component
-const LockedFeatureIndicator = ({ featureKey }: { featureKey: string }) => {
-  const { getPricing, getFeatureName } = useUpgradePricing();
+// Locked Feature Indicator (inline for flyout)
+function LockedBadge({ featureKey }: { featureKey: string }) {
+  const { getPricing } = useUpgradePricing();
   const pricing = getPricing(featureKey);
-  const featureName = getFeatureName(featureKey);
-  
   return (
-    <HoverCard openDelay={200} closeDelay={100}>
-      <HoverCardTrigger asChild>
-        <span className="inline-flex cursor-help" onClick={(e) => e.stopPropagation()}>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex cursor-help ml-auto">
           <Lock className="h-3 w-3 text-muted-foreground/70" />
         </span>
-      </HoverCardTrigger>
-      <HoverCardContent side="right" align="start" className="w-64 z-50">
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-primary" />
-            <h4 className="font-semibold text-sm">{featureName}</h4>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Unlock this feature to access advanced capabilities.
-          </p>
-          {pricing && (
-            <p className="text-sm font-medium">
-              Starts at {pricing.monthly} or {pricing.yearly}
-            </p>
-          )}
-          <Button asChild size="sm" className="w-full">
-            <Link to="/apply">Apply for Free Access</Link>
-          </Button>
-        </div>
-      </HoverCardContent>
-    </HoverCard>
+      </TooltipTrigger>
+      <TooltipContent side="right" className="text-xs max-w-[180px]">
+        <p>Locked — {pricing ? `from ${pricing.monthly}` : 'Upgrade to unlock'}</p>
+      </TooltipContent>
+    </Tooltip>
   );
-};
+}
 
 export function AppSidebar() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { farms, currentFarm, setCurrentFarm } = useFarm();
   const { isAlphaFoundingMember, isFoundingMember, isFreeTier } = useSubscription();
   const { isSuperAdmin } = useSuperAdmin();
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
-  const [isLoaded, setIsLoaded] = useState(false);
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const { theme, setTheme } = useTheme();
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
-  // Check if a section should show lock icon
+  const isActive = useCallback((path: string) => {
+    if (path === '/dashboard') return location.pathname === '/dashboard' || location.pathname === '/';
+    return location.pathname.startsWith(path);
+  }, [location.pathname]);
+
+  const isGroupActive = useCallback((group: NavGroup) => {
+    if (group.url) return isActive(group.url);
+    return group.items?.some(item => isActive(item.url)) ?? false;
+  }, [isActive]);
+
   const shouldShowLock = (featureKey: string): boolean => {
-    // Don't show locks for founding members
     if (isAlphaFoundingMember || isFoundingMember) return false;
-    // Only show for free tier
     return isFreeTier;
   };
 
-  // Load sidebar state from database on mount
-  useEffect(() => {
-    const loadSidebarState = async () => {
-      if (!user?.id) return;
-      
-      const { data } = await supabase
-        .from('profiles')
-        .select('sidebar_state')
-        .eq('id', user.id)
-        .single();
-      
-      // Get list of collapsible section titles
-      const collapsibleSections = navSections
-        .filter(s => s.collapsible)
-        .map(s => s.title);
-      
-      if (data?.sidebar_state && typeof data.sidebar_state === 'object') {
-        const savedState = data.sidebar_state as Record<string, boolean>;
-        
-        // Enforce accordion behavior: only keep first open section
-        const openSectionKeys = Object.entries(savedState)
-          .filter(([, value]) => value === true)
-          .map(([key]) => key);
-        
-        // Find the first collapsible section that was open
-        const firstOpenCollapsible = openSectionKeys.find(key => 
-          collapsibleSections.includes(key)
-        );
-        
-        // Create sanitized state with at most one section open
-        const sanitizedState: Record<string, boolean> = {};
-        collapsibleSections.forEach(title => {
-          sanitizedState[title] = title === firstOpenCollapsible;
-        });
-        
-        setOpenSections(sanitizedState);
-      } else {
-        // No saved state - default all sections to closed
-        const defaultState: Record<string, boolean> = {};
-        collapsibleSections.forEach(title => {
-          defaultState[title] = false;
-        });
-        setOpenSections(defaultState);
-      }
-      setIsLoaded(true);
-    };
-    
-    loadSidebarState();
-  }, [user?.id]);
+  const cycleTheme = () => {
+    if (theme === 'light') setTheme('dark');
+    else if (theme === 'dark') setTheme('system');
+    else setTheme('light');
+  };
 
-  // Save sidebar state to database (debounced)
-  useEffect(() => {
-    if (!isLoaded || !user?.id) return;
-    
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
+  const handleGroupClick = (group: NavGroup) => {
+    if (group.url) {
+      navigate(group.url);
+      setOpenGroup(null);
+    } else {
+      setOpenGroup(prev => prev === group.title ? null : group.title);
     }
-    
-    saveTimeoutRef.current = setTimeout(async () => {
-      await supabase
-        .from('profiles')
-        .update({ sidebar_state: openSections })
-        .eq('id', user.id);
-    }, 500);
-    
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, [openSections, isLoaded, user?.id]);
-
-  const isActive = (path: string) => {
-    if (path === '/dashboard') return location.pathname === '/dashboard' || location.pathname === '/';
-    return location.pathname.startsWith(path);
-  };
-
-  const isSectionActive = (section: NavSection) => {
-    return section.items.some(item => isActive(item.url));
-  };
-
-  // Accordion behavior: only one section open at a time
-  const toggleSection = (title: string) => {
-    setOpenSections(prev => {
-      const isCurrentlyOpen = prev[title];
-      // Close all sections, then open the clicked one (if it was closed)
-      const newState: Record<string, boolean> = {};
-      navSections.forEach(section => {
-        if (section.collapsible) {
-          newState[section.title] = false;
-        }
-      });
-      if (!isCurrentlyOpen) {
-        newState[title] = true;
-      }
-      return newState;
-    });
-  };
-
-  // Theme toggle button for sidebar
-  const ThemeToggleButton = () => {
-    const { theme, setTheme } = useTheme();
-    
-    const cycleTheme = () => {
-      if (theme === 'light') setTheme('dark');
-      else if (theme === 'dark') setTheme('system');
-      else setTheme('light');
-    };
-    
-    return (
-      <Button 
-        variant="ghost" 
-        size="icon"
-        onClick={cycleTheme}
-        className="text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
-        title={`Theme: ${theme}`}
-      >
-        <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-        <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-        <span className="sr-only">Toggle theme</span>
-      </Button>
-    );
   };
 
   return (
-    <Sidebar className="border-r border-sidebar-border">
-      <SidebarHeader className="p-4 border-b border-sidebar-border">
-        <Link to="/dashboard" className="flex items-center gap-3">
-          <img 
-            src="/birdbrain-logo.png" 
-            alt="BirdBrain" 
-            className="w-10 h-10 object-contain"
-          />
-          <div>
-            <h1 className="font-heading text-xl font-bold text-sidebar-foreground">BirdBrain</h1>
-            <p className="text-xs text-sidebar-foreground/60">Farm Management</p>
-          </div>
-        </Link>
-      </SidebarHeader>
-
-      <SidebarContent className="px-2 py-4">
-        {/* Farm Selector */}
-        {farms.length > 0 && (
-          <div className="px-2 mb-4">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="outline" 
-                  className="w-full justify-between bg-sidebar-accent border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent/80"
+    <TooltipProvider delayDuration={300}>
+      <div className="fixed left-0 top-0 bottom-0 z-30 flex">
+        {/* Icon Rail */}
+        <div className="w-16 bg-card border-r border-border flex flex-col items-center py-3 gap-1">
+          {/* Logo / Farm Selector */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-accent transition-colors mb-2 focus:outline-none">
+                <img src="/birdbrain-logo.png" alt="BirdBrain" className="w-7 h-7 object-contain" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="right" align="start" className="w-56">
+              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Farms
+              </div>
+              {farms.map((farm) => (
+                <DropdownMenuItem
+                  key={farm.id}
+                  onClick={() => setCurrentFarm(farm)}
+                  className={currentFarm?.id === farm.id ? 'bg-accent' : ''}
                 >
-                  <span className="truncate">{currentFarm?.farm_name || 'Select Farm'}</span>
-                  <ChevronDown className="h-4 w-4 ml-2 shrink-0" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                {farms.map((farm) => (
-                  <DropdownMenuItem 
-                    key={farm.id} 
-                    onClick={() => setCurrentFarm(farm)}
-                    className={currentFarm?.id === farm.id ? 'bg-accent' : ''}
-                  >
-                    {farm.farm_name}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/farms" className="w-full">
-                    <Settings className="h-4 w-4 mr-2" />
-                    Manage Farms
-                  </Link>
+                  <span className="truncate">{farm.farm_name}</span>
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to="/farms" className="w-full">
+                  <Settings className="h-4 w-4 mr-2" />
+                  Manage Farms
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-        {/* Navigation Sections */}
-        {navSections.map((section) => (
-          <SidebarGroup key={section.title} className="mb-1">
-            {section.collapsible ? (
-              <Collapsible
-                open={openSections[section.title] ?? false}
-                onOpenChange={() => toggleSection(section.title)}
-              >
-                <CollapsibleTrigger asChild>
-                  <button
-                    className={`flex items-center justify-between w-full px-2 py-1.5 text-xs uppercase tracking-wider rounded-md transition-colors ${
-                      section.highlight
-                        ? 'text-farm-terracotta font-semibold hover:bg-sidebar-accent/50'
-                        : 'text-sidebar-foreground/60 hover:bg-sidebar-accent/30'
-                    } ${isSectionActive(section) ? 'bg-sidebar-accent/30' : ''}`}
+          {/* Nav Group Icons */}
+          <nav className="flex-1 flex flex-col items-center gap-0.5 w-full px-2 overflow-y-auto">
+            {navGroups.map((group) => {
+              const active = isGroupActive(group);
+              const isOpen = openGroup === group.title;
+              const featureKey = sectionFeatureKeys[group.title];
+              const locked = featureKey && shouldShowLock(featureKey);
+
+              return (
+                <Tooltip key={group.title}>
+                  <TooltipTrigger asChild>
+                    <button
+                      onClick={() => handleGroupClick(group)}
+                      className={cn(
+                        'relative w-full aspect-square rounded-lg flex items-center justify-center transition-all duration-150',
+                        'hover:bg-accent hover:text-accent-foreground',
+                        active && 'bg-primary/10 text-primary',
+                        isOpen && 'bg-accent text-accent-foreground',
+                        !active && !isOpen && 'text-muted-foreground'
+                      )}
+                    >
+                      {active && (
+                        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-primary" />
+                      )}
+                      <group.icon className="h-5 w-5" />
+                      {locked && (
+                        <Lock className="absolute top-0.5 right-0.5 h-2.5 w-2.5 text-muted-foreground/60" />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  {!isOpen && (
+                    <TooltipContent side="right" className="text-xs font-medium">
+                      {group.title}
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              );
+            })}
+          </nav>
+
+          {/* Footer Icons */}
+          <div className="flex flex-col items-center gap-1 pt-2 border-t border-border w-full px-2">
+            {/* Super Admin */}
+            {isSuperAdmin && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Link
+                    to="/admin"
+                    className="w-full aspect-square rounded-lg flex items-center justify-center text-destructive hover:bg-destructive/10 transition-colors"
                   >
-                    <span className="flex items-center gap-2">
-                      {section.icon && (
-                        <section.icon className={`h-3.5 w-3.5 ${section.highlight ? 'animate-pulse' : ''}`} />
+                    <Shield className="h-5 w-5" />
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent side="right" className="text-xs">Admin Panel</TooltipContent>
+              </Tooltip>
+            )}
+
+            {/* Theme Toggle */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={cycleTheme}
+                  className="w-full aspect-square rounded-lg flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                >
+                  <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+                  <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" className="text-xs">Theme: {theme}</TooltipContent>
+            </Tooltip>
+
+            {/* Settings */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Link
+                  to="/account"
+                  className={cn(
+                    'w-full aspect-square rounded-lg flex items-center justify-center transition-colors',
+                    isActive('/account') ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  )}
+                >
+                  <Settings className="h-4 w-4" />
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent side="right" className="text-xs">Account Settings</TooltipContent>
+            </Tooltip>
+
+            {/* Sign Out */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={signOut}
+                  className="w-full aspect-square rounded-lg flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" className="text-xs">Sign Out</TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+
+        {/* Flyout Panel */}
+        {openGroup && (() => {
+          const group = navGroups.find(g => g.title === openGroup);
+          if (!group?.items) return null;
+          const featureKey = sectionFeatureKeys[group.title];
+          const locked = featureKey && shouldShowLock(featureKey);
+
+          return (
+            <>
+              {/* Backdrop */}
+              <div
+                className="fixed inset-0 z-[-1]"
+                onClick={() => setOpenGroup(null)}
+              />
+              {/* Panel */}
+              <div className="w-52 bg-popover border-r border-border shadow-lg animate-in slide-in-from-left-2 duration-150 flex flex-col">
+                <div className="px-4 pt-4 pb-2 flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.title}
+                  </h3>
+                  {locked && (
+                    <LockedBadge featureKey={featureKey!} />
+                  )}
+                </div>
+                <nav className="flex-1 px-2 pb-3 space-y-0.5">
+                  {group.items.map((item) => (
+                    <Link
+                      key={item.url}
+                      to={item.url}
+                      onClick={() => setOpenGroup(null)}
+                      className={cn(
+                        'flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
+                        isActive(item.url)
+                          ? 'bg-primary/10 text-primary font-medium'
+                          : 'text-popover-foreground hover:bg-accent hover:text-accent-foreground'
                       )}
-                      {section.title}
-                      {sectionFeatureKeys[section.title] && shouldShowLock(sectionFeatureKeys[section.title]) && (
-                        <LockedFeatureIndicator featureKey={sectionFeatureKeys[section.title]} />
-                      )}
-                      {section.badge && (
-                        <Badge variant="secondary" className="h-4 px-1 text-[10px] bg-farm-terracotta/20 text-farm-terracotta">
-                          {section.badge}
+                    >
+                      <item.icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.title}</span>
+                      {item.badge && (
+                        <Badge variant="secondary" className="ml-auto h-5 px-1.5 text-xs">
+                          {item.badge}
                         </Badge>
                       )}
-                    </span>
-                    <ChevronRight 
-                      className={`h-3.5 w-3.5 transition-transform ${
-                        openSections[section.title] ? 'rotate-90' : ''
-                      }`} 
-                    />
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <SidebarGroupContent className="mt-1">
-                    <SidebarMenu>
-                      {section.items.map((item) => (
-                        <SidebarMenuItem key={item.title}>
-                          <SidebarMenuButton 
-                            asChild 
-                            isActive={isActive(item.url)}
-                            className="transition-colors"
-                          >
-                            <Link to={item.url} className="flex items-center gap-3 pl-5">
-                              <item.icon className="h-4 w-4" />
-                              <span className="flex-1">{item.title}</span>
-                              {item.badge && (
-                                <Badge variant="secondary" className="h-5 px-1.5 text-xs">
-                                  {item.badge}
-                                </Badge>
-                              )}
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      ))}
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : (
-              <>
-                <SidebarGroupLabel className="text-sidebar-foreground/60 text-xs uppercase tracking-wider">
-                  {section.title}
-                </SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {section.items.map((item) => (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton 
-                          asChild 
-                          isActive={isActive(item.url)}
-                          className="transition-colors"
-                        >
-                          <Link to={item.url} className="flex items-center gap-3">
-                            <item.icon className="h-5 w-5" />
-                            <span className="flex items-center gap-2">
-                              {item.title}
-                              {sectionFeatureKeys[item.title] && shouldShowLock(sectionFeatureKeys[item.title]) && (
-                                <LockedFeatureIndicator featureKey={sectionFeatureKeys[item.title]} />
-                              )}
-                            </span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </>
-            )}
-          </SidebarGroup>
-        ))}
-      </SidebarContent>
+                    </Link>
+                  ))}
+                </nav>
 
-      <SidebarFooter className="p-4 border-t border-sidebar-border">
-        {/* Free Plan Badge with Upgrade CTA */}
-        {!isAlphaFoundingMember && !isFoundingMember && (
-          <div className="mb-3 px-1">
-            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-muted/50 border border-dashed">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs font-medium text-muted-foreground">
-                  Free Plan
-                </span>
+                {/* Membership badge in flyout footer */}
+                {locked && (
+                  <div className="px-3 pb-3">
+                    <Button asChild size="sm" variant="outline" className="w-full text-xs">
+                      <Link to="/apply">Apply for Free Access</Link>
+                    </Button>
+                  </div>
+                )}
               </div>
-              <Button asChild size="sm" variant="outline" className="h-6 text-xs">
-                <Link to="/apply">Upgrade</Link>
-              </Button>
-            </div>
-          </div>
-        )}
-        {/* Founding Member Badge */}
-        {(isAlphaFoundingMember || isFoundingMember) && (
-          <div className="mb-3 px-1">
-            {isAlphaFoundingMember ? (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border border-amber-500/30">
-                <Crown className="h-4 w-4 text-amber-500" />
-                <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-                  Alpha Founding Member
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-primary/20 to-accent/20 border border-primary/30">
-                <Star className="h-4 w-4 text-primary" />
-                <span className="text-xs font-semibold text-primary">
-                  Founding Member
-                </span>
-            </div>
-          )}
-        </div>
-        )}
-        {/* Super Admin Link */}
-        {isSuperAdmin && (
-          <div className="mb-3 px-1">
-            <Link 
-              to="/admin"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 hover:from-red-500/30 hover:to-orange-500/30 transition-colors"
-            >
-              <Shield className="h-4 w-4 text-red-500" />
-              <span className="text-xs font-semibold text-red-600 dark:text-red-400">
-                Admin Panel
-              </span>
-            </Link>
-          </div>
-        )}
-        <div className="flex items-center gap-2">
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-sidebar-foreground truncate">
-              {user?.email}
-            </p>
-          </div>
-          <ThemeToggleButton />
-          <Button 
-            variant="ghost" 
-            size="icon"
-            asChild
-            className="text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
-          >
-            <Link to="/account">
-              <Settings className="h-4 w-4" />
-            </Link>
-          </Button>
-          <Button 
-            variant="ghost" 
-            size="icon"
-            onClick={signOut}
-            className="text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
-          >
-            <LogOut className="h-4 w-4" />
-          </Button>
-        </div>
-      </SidebarFooter>
-    </Sidebar>
+            </>
+          );
+        })()}
+      </div>
+    </TooltipProvider>
   );
 }
