@@ -91,7 +91,7 @@ export default function Duties() {
       fetchDuties();
       fetchUserStats();
     }
-  }, [currentFarm, user, statusFilter]);
+  }, [currentFarm, user, statusFilter, dateFilter]);
 
   useEffect(() => {
     setSelectedDuties(new Set());
