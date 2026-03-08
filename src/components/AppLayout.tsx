@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from './AppSidebar';
 import { NotificationBell } from './NotificationBell';
 import { NotificationPermissionBanner } from './NotificationPermissionBanner';
@@ -26,7 +25,6 @@ export function AppLayout({ children }: AppLayoutProps) {
   if (isMobile) {
     return (
       <div className="min-h-screen flex flex-col w-full bg-background">
-        {/* Simplified mobile header */}
         <header className="h-14 flex items-center justify-between border-b border-border px-4 bg-card sticky top-0 z-40">
           <div className="flex items-center gap-2.5">
             <img src="/birdbrain-logo.png" alt="BirdBrain" className="w-7 h-7 object-contain" />
@@ -36,7 +34,6 @@ export function AppLayout({ children }: AppLayoutProps) {
           </div>
           <NotificationBell />
         </header>
-        {/* Content with bottom padding for nav bar */}
         <div className="flex-1 p-4 pb-20 bg-background overflow-y-auto overflow-x-hidden">
           <NotificationPermissionBanner />
           {children}
@@ -47,20 +44,18 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
-    <SidebarProvider>
-      <div className="min-h-screen flex w-full">
-        <AppSidebar />
-        <SidebarInset className="flex-1 w-full">
-          <header className="h-14 flex items-center justify-between border-b border-border px-4 bg-card">
-            <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
-            <NotificationBell />
-          </header>
-          <div className="flex-1 p-4 sm:p-6 bg-background min-h-screen-safe overflow-y-auto overflow-x-hidden">
-            <NotificationPermissionBanner />
-            {children}
-          </div>
-        </SidebarInset>
+    <div className="min-h-screen flex w-full">
+      <AppSidebar />
+      {/* Main content area offset by the icon rail width */}
+      <div className="flex-1 ml-16">
+        <header className="h-14 flex items-center justify-end border-b border-border px-4 bg-card sticky top-0 z-20">
+          <NotificationBell />
+        </header>
+        <div className="flex-1 p-4 sm:p-6 bg-background min-h-[calc(100vh-3.5rem)] overflow-y-auto overflow-x-hidden">
+          <NotificationPermissionBanner />
+          {children}
+        </div>
       </div>
-    </SidebarProvider>
+    </div>
   );
 }
