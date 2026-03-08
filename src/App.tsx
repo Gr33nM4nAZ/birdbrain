@@ -21,6 +21,7 @@ import Farms from "./pages/Farms";
 import FarmTeam from "./pages/FarmTeam";
 import Birds from "./pages/Birds";
 import AddBird from "./pages/AddBird";
+import BulkAddBirds from "./pages/BulkAddBirds";
 import EditBird from "./pages/EditBird";
 import Breeds from "./pages/Breeds";
 import Flocks from "./pages/Flocks";
