@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 import { useBrowserNotifications } from './useBrowserNotifications';
+import { toast as sonnerToast } from 'sonner';
+
+// Module-level dedup set to prevent duplicate notifications across multiple hook instances
+const recentlyShownNotificationIds = new Set<string>();
+const DEDUP_TTL_MS = 10_000; // Clear after 10s
 
 export interface Notification {
   id: string;
