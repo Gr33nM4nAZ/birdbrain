@@ -2,6 +2,8 @@ import { useState, useEffect, createContext, useContext, ReactNode } from 'react
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
+const AUTH_CACHE_KEY = 'birdbrain_cached_session';
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
@@ -18,8 +20,41 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function cacheSession(session: Session | null) {
+  try {
+    if (session) {
+      localStorage.setItem(AUTH_CACHE_KEY, JSON.stringify({
+        user: session.user,
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+        expires_at: session.expires_at,
+      }));
+    } else {
+      localStorage.removeItem(AUTH_CACHE_KEY);
+    }
+  } catch {
+    // localStorage may be unavailable
+  }
+}
+
+function getCachedSession(): { user: User; session: Partial<Session> } | null {
+  try {
+    const raw = localStorage.getItem(AUTH_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.user?.id) {
+      return { user: parsed.user, session: parsed };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  // Hydrate immediately from cache so the app shell renders offline
+  const cached = getCachedSession();
+  const [user, setUser] = useState<User | null>(cached?.user ?? null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -29,6 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
+        cacheSession(session);
+        if (event === 'SIGNED_OUT') {
+          cacheSession(null);
+        }
         setLoading(false);
       }
     );
@@ -37,6 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
+      cacheSession(session);
+      setLoading(false);
+    }).catch(() => {
+      // Offline or network error — keep cached user if available
+      if (cached?.user) {
+        setUser(cached.user);
+      }
       setLoading(false);
     });
 
@@ -68,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    cacheSession(null);
     await supabase.auth.signOut();
   };
 

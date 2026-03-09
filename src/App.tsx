@@ -72,7 +72,18 @@ import Stations from "./pages/Stations";
 import NotFound from "./pages/NotFound";
 import { CookieConsent } from "./components/CookieConsent";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      networkMode: 'offlineFirst',
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    },
+    mutations: {
+      networkMode: 'offlineFirst',
+    },
+  },
+});
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
