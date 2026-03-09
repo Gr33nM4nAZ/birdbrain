@@ -32,20 +32,11 @@ import {
 } from "@/components/ui/select";
 import { useAdminAudit } from "@/hooks/useAdminAudit";
 import { 
-  Shield, 
-  Home, 
-  Search, 
-  Loader2, 
-  Edit, 
-  Star, 
-  Image as ImageIcon,
-  ChevronLeft,
-  ChevronRight,
-  Save,
-  X
+  Shield, Home, Search, Loader2, Edit, Star, Image as ImageIcon,
+  ChevronLeft, ChevronRight, Save, X, CheckCircle, XCircle, Camera
 } from "lucide-react";
 import { toast } from "sonner";
-
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 interface Breed {
   id: string;
   common_name: string;
@@ -61,6 +52,19 @@ interface Breed {
   temperament_summary: string | null;
 }
 
+interface Submission {
+  id: string;
+  farm_id: string;
+  user_id: string;
+  global_breed_id: string;
+  image_url: string;
+  status: string;
+  submission_notes: string | null;
+  admin_notes: string | null;
+  created_at: string;
+  global_breeds?: { common_name: string } | null;
+}
+
 const speciesOptions = ["Chicken", "Duck", "Goose", "Turkey", "Quail", "Guinea Fowl", "Peafowl", "Pheasant"];
 
 export default function AdminBreeds() {
@@ -71,6 +75,10 @@ export default function AdminBreeds() {
   const [editingBreed, setEditingBreed] = useState<Breed | null>(null);
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(0);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState(true);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [adminNotes, setAdminNotes] = useState('');
   const pageSize = 20;
 
   const fetchBreeds = async () => {
@@ -88,10 +96,64 @@ export default function AdminBreeds() {
     setLoading(false);
   };
 
+  const fetchSubmissions = async () => {
+    setSubmissionsLoading(true);
+    const { data } = await supabase
+      .from('breed_image_submissions')
+      .select('*, global_breeds(common_name)')
+      .eq('status', 'PENDING')
+      .order('created_at', { ascending: true });
+    setSubmissions(data || []);
+    setSubmissionsLoading(false);
+  };
+
   useEffect(() => {
     logAction('MANAGE_BREEDS');
     fetchBreeds();
+    fetchSubmissions();
   }, [logAction]);
+
+  const approveSubmission = async (sub: Submission) => {
+    setReviewingId(sub.id);
+    // Update submission status
+    await supabase.from('breed_image_submissions').update({
+      status: 'APPROVED',
+      admin_notes: adminNotes.trim() || null,
+    }).eq('id', sub.id);
+
+    // Set verified image on global breed
+    await supabase.from('global_breeds').update({
+      verified_image_url: sub.image_url,
+      verified_contributor_id: sub.user_id,
+    }).eq('id', sub.global_breed_id);
+
+    // Award credits
+    await supabase.from('user_credits').insert({
+      user_id: sub.user_id,
+      farm_id: sub.farm_id,
+      amount: 10,
+      reason: 'Breed image approved: ' + (sub.global_breeds?.common_name || 'Unknown'),
+    });
+
+    toast.success('Submission approved & credits awarded!');
+    setAdminNotes('');
+    setReviewingId(null);
+    fetchSubmissions();
+    fetchBreeds();
+  };
+
+  const rejectSubmission = async (sub: Submission) => {
+    setReviewingId(sub.id);
+    await supabase.from('breed_image_submissions').update({
+      status: 'REJECTED',
+      admin_notes: adminNotes.trim() || null,
+    }).eq('id', sub.id);
+
+    toast.success('Submission rejected');
+    setAdminNotes('');
+    setReviewingId(null);
+    fetchSubmissions();
+  };
 
   const filteredBreeds = breeds.filter((breed) =>
     breed.common_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -179,6 +241,19 @@ export default function AdminBreeds() {
       </div>
 
       <div className="container mx-auto px-4 py-8">
+        <Tabs defaultValue="breeds" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="breeds">Breeds</TabsTrigger>
+            <TabsTrigger value="submissions" className="gap-1.5">
+              <Camera className="h-3.5 w-3.5" />
+              Submissions
+              {submissions.length > 0 && (
+                <Badge variant="destructive" className="ml-1 text-xs h-5 min-w-5 flex items-center justify-center">{submissions.length}</Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="breeds">
         {/* Stats */}
         <div className="grid gap-4 md:grid-cols-3 mb-8">
           <Card>
@@ -315,6 +390,53 @@ export default function AdminBreeds() {
             )}
           </>
         )}
+          </TabsContent>
+
+          <TabsContent value="submissions">
+            {submissionsLoading ? (
+              <div className="flex items-center justify-center py-20">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : submissions.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center text-muted-foreground">
+                  <CheckCircle className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>No pending submissions</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {submissions.map((sub) => (
+                  <Card key={sub.id}>
+                    <CardContent className="p-4 space-y-3">
+                      <img src={sub.image_url} alt="" className="w-full h-48 rounded object-cover" />
+                      <div>
+                        <p className="font-medium">{sub.global_breeds?.common_name || 'Unknown Breed'}</p>
+                        <p className="text-xs text-muted-foreground">Submitted {new Date(sub.created_at).toLocaleDateString()}</p>
+                        {sub.submission_notes && <p className="text-sm text-muted-foreground mt-1">{sub.submission_notes}</p>}
+                      </div>
+                      <Textarea
+                        placeholder="Admin notes (optional)"
+                        value={reviewingId === sub.id ? adminNotes : ''}
+                        onChange={(e) => { setReviewingId(sub.id); setAdminNotes(e.target.value); }}
+                        rows={2}
+                        className="text-sm"
+                      />
+                      <div className="flex gap-2">
+                        <Button size="sm" onClick={() => approveSubmission(sub)} className="flex-1 gap-1.5">
+                          <CheckCircle className="h-3.5 w-3.5" /> Approve
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => rejectSubmission(sub)} className="flex-1 gap-1.5">
+                          <XCircle className="h-3.5 w-3.5" /> Reject
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Edit Dialog */}

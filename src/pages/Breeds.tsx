@@ -9,12 +9,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart, Lock } from 'lucide-react';
+import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart, Lock, Camera } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
 import { CustomBreedForm } from '@/components/CustomBreedForm';
 import { FarmBreedCard } from '@/components/FarmBreedCard';
 import { EditFarmBreedDialog } from '@/components/EditFarmBreedDialog';
 import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
+import { BreedImageSubmission } from '@/components/BreedImageSubmission';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
 import { useUpgradePricing } from '@/hooks/useUpgradePricing';
@@ -42,6 +43,7 @@ export default function Breeds() {
   const [editingBreed, setEditingBreed] = useState<any | null>(null);
   const [deletingBreed, setDeletingBreed] = useState<any | null>(null);
   const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
+  const [submitPhotoBreed, setSubmitPhotoBreed] = useState<{ id: string; name: string } | null>(null);
 
   const canAddBreed = canAddMoreBreeds(farmBreeds.length);
 
@@ -307,8 +309,19 @@ export default function Breeds() {
                     </p>
                   )}
 
+                  <div className="flex gap-2 mt-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setSubmitPhotoBreed({ id: breed.id, name: breed.common_name })}
+                      className="text-xs px-2"
+                    >
+                      <Camera className="h-3.5 w-3.5 mr-1" />Photo
+                    </Button>
+                  </div>
+
                   {farmBreeds.some(fb => fb.global_breed_id === breed.id) ? (
-                    <Button size="sm" disabled className="w-full mt-2">Added</Button>
+                    <Button size="sm" disabled className="w-full">Added</Button>
                   ) : !canAddBreed ? (
                     <Button 
                       size="sm" 
@@ -335,6 +348,15 @@ export default function Breeds() {
           featureName={getFeatureName(FEATURE_KEYS.breeds)}
           pricing={getPricing(FEATURE_KEYS.breeds)}
         />
+
+        {submitPhotoBreed && (
+          <BreedImageSubmission
+            breedId={submitPhotoBreed.id}
+            breedName={submitPhotoBreed.name}
+            open={!!submitPhotoBreed}
+            onOpenChange={(open) => !open && setSubmitPhotoBreed(null)}
+          />
+        )}
       </div>
     </AppLayout>
   );
