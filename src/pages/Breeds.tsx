@@ -43,6 +43,7 @@ export default function Breeds() {
   const [editingBreed, setEditingBreed] = useState<any | null>(null);
   const [deletingBreed, setDeletingBreed] = useState<any | null>(null);
   const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false);
+  const [submitPhotoBreed, setSubmitPhotoBreed] = useState<{ id: string; name: string } | null>(null);
 
   const canAddBreed = canAddMoreBreeds(farmBreeds.length);
 
