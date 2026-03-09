@@ -390,26 +390,7 @@ export default function AdminBreeds() {
             )}
           </>
         )}
-      </div>
-
-      {/* Edit Dialog */}
-      <Dialog open={!!editingBreed} onOpenChange={() => setEditingBreed(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit Breed</DialogTitle>
-            <DialogDescription>Update breed information</DialogDescription>
-          </DialogHeader>
-          
-          {editingBreed && (
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Common Name</Label>
-                  <Input
-                    value={editingBreed.common_name}
-                    onChange={(e) => setEditingBreed({ ...editingBreed, common_name: e.target.value })}
-                  />
-      </TabsContent>
+          </TabsContent>
 
           <TabsContent value="submissions">
             {submissionsLoading ? (
@@ -442,20 +423,10 @@ export default function AdminBreeds() {
                         className="text-sm"
                       />
                       <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => approveSubmission(sub)}
-                          disabled={reviewingId === sub.id && reviewingId !== sub.id}
-                          className="flex-1 gap-1.5"
-                        >
+                        <Button size="sm" onClick={() => approveSubmission(sub)} className="flex-1 gap-1.5">
                           <CheckCircle className="h-3.5 w-3.5" /> Approve
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => rejectSubmission(sub)}
-                          className="flex-1 gap-1.5"
-                        >
+                        <Button size="sm" variant="outline" onClick={() => rejectSubmission(sub)} className="flex-1 gap-1.5">
                           <XCircle className="h-3.5 w-3.5" /> Reject
                         </Button>
                       </div>
