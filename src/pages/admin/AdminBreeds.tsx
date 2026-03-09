@@ -32,22 +32,10 @@ import {
 } from "@/components/ui/select";
 import { useAdminAudit } from "@/hooks/useAdminAudit";
 import { 
-  Shield, 
-  Home, 
-  Search, 
-  Loader2, 
-  Edit, 
-  Star, 
-  Image as ImageIcon,
-  ChevronLeft,
-  ChevronRight,
-  Save,
-  X
-} from "lucide-react";
-import {
   Shield, Home, Search, Loader2, Edit, Star, Image as ImageIcon,
   ChevronLeft, ChevronRight, Save, X, CheckCircle, XCircle, Camera
 } from "lucide-react";
+import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 interface Breed {
   id: string;
