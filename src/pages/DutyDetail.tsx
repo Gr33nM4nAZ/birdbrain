@@ -410,7 +410,6 @@ export default function DutyDetail() {
               <ChecklistProgress
                 steps={steps}
                 onStepToggle={handleStepToggle}
-                disabled={duty.status === 'completed'}
               />
             </CardContent>
           </Card>
