@@ -3,7 +3,8 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { 
   ArrowLeft, Clock, Trophy, CheckCircle2, User, 
-  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode
+  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode,
+  RotateCcw, Save
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -190,6 +191,45 @@ export default function DutyDetail() {
     }, 1500);
   };
 
+  const handleUncomplete = async () => {
+    if (!duty) return;
+
+    const { error } = await supabase
+      .from('duty_instances')
+      .update({
+        status: 'pending',
+        completed_at: null,
+        completed_by_user_id: null,
+      })
+      .eq('id', id);
+
+    if (error) {
+      toast({
+        title: 'Error reopening duty',
+        description: error.message,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    toast({ title: 'Duty reopened', description: 'This duty is now pending again.' });
+    fetchDuty();
+  };
+
+  const handleSaveNotes = async () => {
+    const { error } = await supabase
+      .from('duty_instances')
+      .update({ notes: notes || null })
+      .eq('id', id);
+
+    if (error) {
+      toast({ title: 'Error saving notes', description: error.message, variant: 'destructive' });
+      return;
+    }
+
+    toast({ title: 'Notes saved' });
+  };
+
   const handleStartDuty = async () => {
     const { error } = await supabase
       .from('duty_instances')
@@ -370,7 +410,6 @@ export default function DutyDetail() {
               <ChecklistProgress
                 steps={steps}
                 onStepToggle={handleStepToggle}
-                disabled={duty.status === 'completed'}
               />
             </CardContent>
           </Card>
@@ -389,9 +428,14 @@ export default function DutyDetail() {
               placeholder="Add any observations or notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              disabled={duty.status === 'completed'}
               rows={4}
             />
+            {duty.status === 'completed' && (
+              <Button variant="outline" size="sm" className="mt-2" onClick={handleSaveNotes}>
+                <Save className="h-4 w-4 mr-1" />
+                Save Notes
+              </Button>
+            )}
           </CardContent>
         </Card>
 
@@ -405,6 +449,19 @@ export default function DutyDetail() {
           >
             <CheckCircle2 className="h-5 w-5 mr-2" />
             Complete Duty
+          </Button>
+        )}
+
+        {/* Reopen button for completed duties */}
+        {duty.status === 'completed' && (
+          <Button 
+            onClick={handleUncomplete} 
+            variant="outline"
+            className="w-full" 
+            size="lg"
+          >
+            <RotateCcw className="h-5 w-5 mr-2" />
+            Reopen Duty
           </Button>
         )}
       </div>

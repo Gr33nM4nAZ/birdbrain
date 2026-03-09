@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { format, isPast, isToday, differenceInHours } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import { 
@@ -167,8 +167,21 @@ export function DutyCard({
     );
   }
 
+  const navigateTo = useNavigate();
+
+  const handleCardClick = (e: React.MouseEvent) => {
+    if (bulkMode) return;
+    // Don't navigate if clicking a button or checkbox
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('[role="checkbox"]') || target.closest('a')) return;
+    navigateTo(`/duties/${duty.id}`);
+  };
+
   return (
-    <Card className={cn('shadow-warm transition-all hover:shadow-warm-lg', getStatusColor(), className)}>
+    <Card 
+      className={cn('shadow-warm transition-all hover:shadow-warm-lg cursor-pointer', getStatusColor(), className)}
+      onClick={handleCardClick}
+    >
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           {bulkMode && (
