@@ -241,6 +241,19 @@ export default function AdminBreeds() {
       </div>
 
       <div className="container mx-auto px-4 py-8">
+        <Tabs defaultValue="breeds" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="breeds">Breeds</TabsTrigger>
+            <TabsTrigger value="submissions" className="gap-1.5">
+              <Camera className="h-3.5 w-3.5" />
+              Submissions
+              {submissions.length > 0 && (
+                <Badge variant="destructive" className="ml-1 text-xs h-5 min-w-5 flex items-center justify-center">{submissions.length}</Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="breeds">
         {/* Stats */}
         <div className="grid gap-4 md:grid-cols-3 mb-8">
           <Card>
