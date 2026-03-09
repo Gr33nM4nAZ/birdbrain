@@ -209,6 +209,12 @@ export function DutyCard({
                   Dismissed
                 </Badge>
               )}
+              {duty.farm_duty?.trigger_event && (
+                <Badge className="text-xs bg-status-warning/20 text-status-warning border-status-warning/30">
+                  <Zap className="h-3 w-3 mr-1" />
+                  Auto
+                </Badge>
+              )}
             </div>
             
             <h3 className="font-heading font-semibold text-foreground">{name}</h3>

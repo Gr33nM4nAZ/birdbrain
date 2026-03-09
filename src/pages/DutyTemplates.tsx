@@ -386,12 +386,25 @@ export default function DutyTemplates() {
                         {duty.custom_name || duty.global_duty_template?.template_name}
                       </h4>
                     </div>
-                    {duty.is_recurring && (
-                      <Badge variant="secondary" className="text-xs">
-                        <Repeat className="h-3 w-3 mr-1" />
-                        Recurring
-                      </Badge>
-                    )}
+                    <div className="flex flex-wrap gap-1">
+                      {duty.is_recurring && (
+                        <Badge variant="secondary" className="text-xs">
+                          <Repeat className="h-3 w-3 mr-1" />
+                          Recurring
+                        </Badge>
+                      )}
+                      {duty.trigger_event && (
+                        <Badge className="text-xs bg-status-warning/20 text-status-warning border-status-warning/30">
+                          <AlertCircle className="h-3 w-3 mr-1" />
+                          {TRIGGER_EVENT_OPTIONS.find(t => t.value === duty.trigger_event)?.label || duty.trigger_event}
+                        </Badge>
+                      )}
+                      {duty.trigger_duration_days && (
+                        <Badge variant="outline" className="text-xs">
+                          {duty.trigger_duration_days} days
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
