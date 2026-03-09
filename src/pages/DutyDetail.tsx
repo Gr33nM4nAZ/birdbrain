@@ -3,7 +3,8 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { 
   ArrowLeft, Clock, Trophy, CheckCircle2, User, 
-  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode
+  Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode,
+  RotateCcw, Save
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
