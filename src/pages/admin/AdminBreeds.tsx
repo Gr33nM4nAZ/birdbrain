@@ -75,6 +75,10 @@ export default function AdminBreeds() {
   const [editingBreed, setEditingBreed] = useState<Breed | null>(null);
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(0);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState(true);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [adminNotes, setAdminNotes] = useState('');
   const pageSize = 20;
 
   const fetchBreeds = async () => {
