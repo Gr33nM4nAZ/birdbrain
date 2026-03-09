@@ -429,9 +429,14 @@ export default function DutyDetail() {
               placeholder="Add any observations or notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              disabled={duty.status === 'completed'}
               rows={4}
             />
+            {duty.status === 'completed' && (
+              <Button variant="outline" size="sm" className="mt-2" onClick={handleSaveNotes}>
+                <Save className="h-4 w-4 mr-1" />
+                Save Notes
+              </Button>
+            )}
           </CardContent>
         </Card>
 
