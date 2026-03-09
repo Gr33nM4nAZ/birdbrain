@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart, Lock } from 'lucide-react';
+import { Plus, Layers, Search, Volume2, VolumeX, Volume1, Baby, Heart, Lock, Camera } from 'lucide-react';
 import { EggIcon } from '@/components/EggIcon';
 import { CustomBreedForm } from '@/components/CustomBreedForm';
 import { FarmBreedCard } from '@/components/FarmBreedCard';
