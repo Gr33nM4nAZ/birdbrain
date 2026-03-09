@@ -56,8 +56,18 @@ interface FarmDuty {
   recurrence_pattern: string | null;
   is_active: boolean;
   template_id: string | null;
+  trigger_event: string | null;
+  trigger_duration_days: number | null;
   global_duty_template: GlobalTemplate | null;
 }
+
+const TRIGGER_EVENT_OPTIONS = [
+  { value: '', label: 'None (Manual)' },
+  { value: 'BIRD_SICK', label: 'Bird Marked Sick' },
+  { value: 'BIRD_HEALS', label: 'Bird Recovers' },
+  { value: 'INCUBATION_BATCH_CREATED', label: 'Incubation Batch Started' },
+  { value: 'BROODER_BATCH_STARTED', label: 'Brooder Batch Started' },
+];
 
 interface FarmUser {
   id: string;
@@ -376,12 +386,25 @@ export default function DutyTemplates() {
                         {duty.custom_name || duty.global_duty_template?.template_name}
                       </h4>
                     </div>
-                    {duty.is_recurring && (
-                      <Badge variant="secondary" className="text-xs">
-                        <Repeat className="h-3 w-3 mr-1" />
-                        Recurring
-                      </Badge>
-                    )}
+                    <div className="flex flex-wrap gap-1">
+                      {duty.is_recurring && (
+                        <Badge variant="secondary" className="text-xs">
+                          <Repeat className="h-3 w-3 mr-1" />
+                          Recurring
+                        </Badge>
+                      )}
+                      {duty.trigger_event && (
+                        <Badge className="text-xs bg-status-warning/20 text-status-warning border-status-warning/30">
+                          <AlertCircle className="h-3 w-3 mr-1" />
+                          {TRIGGER_EVENT_OPTIONS.find(t => t.value === duty.trigger_event)?.label || duty.trigger_event}
+                        </Badge>
+                      )}
+                      {duty.trigger_duration_days && (
+                        <Badge variant="outline" className="text-xs">
+                          {duty.trigger_duration_days} days
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

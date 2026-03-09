@@ -3,7 +3,7 @@ import { format, isPast, isToday, differenceInHours } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import { 
   Clock, Trophy, AlertCircle, Play, CheckCircle2, 
-  ChevronRight, User, Building2, Thermometer, Baby
+  ChevronRight, User, Building2, Thermometer, Baby, Zap
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,8 @@ export interface DutyInstance {
     estimated_duration_minutes?: number | null;
     time_window_start?: string | null;
     time_window_end?: string | null;
+    trigger_event?: string | null;
+    trigger_duration_days?: number | null;
     global_duty_template?: {
       template_name: string;
       description?: string | null;
@@ -205,6 +207,12 @@ export function DutyCard({
               {duty.status === 'skipped' && (
                 <Badge variant="secondary" className="text-xs">
                   Dismissed
+                </Badge>
+              )}
+              {duty.farm_duty?.trigger_event && (
+                <Badge className="text-xs bg-status-warning/20 text-status-warning border-status-warning/30">
+                  <Zap className="h-3 w-3 mr-1" />
+                  Auto
                 </Badge>
               )}
             </div>

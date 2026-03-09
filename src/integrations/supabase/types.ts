@@ -1559,6 +1559,8 @@ export type Database = {
           template_id: string | null
           time_window_end: string | null
           time_window_start: string | null
+          trigger_duration_days: number | null
+          trigger_event: string | null
           updated_at: string | null
         }
         Insert: {
@@ -1580,6 +1582,8 @@ export type Database = {
           template_id?: string | null
           time_window_end?: string | null
           time_window_start?: string | null
+          trigger_duration_days?: number | null
+          trigger_event?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -1601,6 +1605,8 @@ export type Database = {
           template_id?: string | null
           time_window_end?: string | null
           time_window_start?: string | null
+          trigger_duration_days?: number | null
+          trigger_event?: string | null
           updated_at?: string | null
         }
         Relationships: [
