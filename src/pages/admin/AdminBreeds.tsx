@@ -61,6 +61,19 @@ interface Breed {
   temperament_summary: string | null;
 }
 
+interface Submission {
+  id: string;
+  farm_id: string;
+  user_id: string;
+  global_breed_id: string;
+  image_url: string;
+  status: string;
+  submission_notes: string | null;
+  admin_notes: string | null;
+  created_at: string;
+  global_breeds?: { common_name: string } | null;
+}
+
 const speciesOptions = ["Chicken", "Duck", "Goose", "Turkey", "Quail", "Guinea Fowl", "Peafowl", "Pheasant"];
 
 export default function AdminBreeds() {
