@@ -409,7 +409,64 @@ export default function AdminBreeds() {
                     value={editingBreed.common_name}
                     onChange={(e) => setEditingBreed({ ...editingBreed, common_name: e.target.value })}
                   />
-                </div>
+      </TabsContent>
+
+          <TabsContent value="submissions">
+            {submissionsLoading ? (
+              <div className="flex items-center justify-center py-20">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : submissions.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center text-muted-foreground">
+                  <CheckCircle className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>No pending submissions</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {submissions.map((sub) => (
+                  <Card key={sub.id}>
+                    <CardContent className="p-4 space-y-3">
+                      <img src={sub.image_url} alt="" className="w-full h-48 rounded object-cover" />
+                      <div>
+                        <p className="font-medium">{sub.global_breeds?.common_name || 'Unknown Breed'}</p>
+                        <p className="text-xs text-muted-foreground">Submitted {new Date(sub.created_at).toLocaleDateString()}</p>
+                        {sub.submission_notes && <p className="text-sm text-muted-foreground mt-1">{sub.submission_notes}</p>}
+                      </div>
+                      <Textarea
+                        placeholder="Admin notes (optional)"
+                        value={reviewingId === sub.id ? adminNotes : ''}
+                        onChange={(e) => { setReviewingId(sub.id); setAdminNotes(e.target.value); }}
+                        rows={2}
+                        className="text-sm"
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => approveSubmission(sub)}
+                          disabled={reviewingId === sub.id && reviewingId !== sub.id}
+                          className="flex-1 gap-1.5"
+                        >
+                          <CheckCircle className="h-3.5 w-3.5" /> Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => rejectSubmission(sub)}
+                          className="flex-1 gap-1.5"
+                        >
+                          <XCircle className="h-3.5 w-3.5" /> Reject
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
                 <div className="space-y-2">
                   <Label>Species Group</Label>
                   <Select
