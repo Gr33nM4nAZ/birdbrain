@@ -309,8 +309,19 @@ export default function Breeds() {
                     </p>
                   )}
 
+                  <div className="flex gap-2 mt-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setSubmitPhotoBreed({ id: breed.id, name: breed.common_name })}
+                      className="text-xs px-2"
+                    >
+                      <Camera className="h-3.5 w-3.5 mr-1" />Photo
+                    </Button>
+                  </div>
+
                   {farmBreeds.some(fb => fb.global_breed_id === breed.id) ? (
-                    <Button size="sm" disabled className="w-full mt-2">Added</Button>
+                    <Button size="sm" disabled className="w-full">Added</Button>
                   ) : !canAddBreed ? (
                     <Button 
                       size="sm" 
