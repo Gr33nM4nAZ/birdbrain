@@ -438,6 +438,25 @@ export default function AdminBreeds() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Edit Dialog */}
+      <Dialog open={!!editingBreed} onOpenChange={() => setEditingBreed(null)}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Breed</DialogTitle>
+            <DialogDescription>Update breed information</DialogDescription>
+          </DialogHeader>
+          
+          {editingBreed && (
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Common Name</Label>
+                  <Input
+                    value={editingBreed.common_name}
+                    onChange={(e) => setEditingBreed({ ...editingBreed, common_name: e.target.value })}
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label>Species Group</Label>
                   <Select
