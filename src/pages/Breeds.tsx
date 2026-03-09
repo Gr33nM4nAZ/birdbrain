@@ -15,6 +15,7 @@ import { CustomBreedForm } from '@/components/CustomBreedForm';
 import { FarmBreedCard } from '@/components/FarmBreedCard';
 import { EditFarmBreedDialog } from '@/components/EditFarmBreedDialog';
 import { RemoveFarmBreedDialog } from '@/components/RemoveFarmBreedDialog';
+import { BreedImageSubmission } from '@/components/BreedImageSubmission';
 import { UpgradePrompt, LimitIndicator } from '@/components/UpgradePrompt';
 import { LimitedActionButton, FEATURE_KEYS } from '@/components/LimitedActionButton';
 import { useUpgradePricing } from '@/hooks/useUpgradePricing';
