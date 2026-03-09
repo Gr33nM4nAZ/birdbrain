@@ -435,6 +435,64 @@ export type Database = {
           },
         ]
       }
+      breed_image_submissions: {
+        Row: {
+          admin_notes: string | null
+          created_at: string | null
+          farm_id: string
+          global_breed_id: string
+          id: string
+          image_url: string
+          status: string
+          submission_notes: string | null
+          user_id: string
+        }
+        Insert: {
+          admin_notes?: string | null
+          created_at?: string | null
+          farm_id: string
+          global_breed_id: string
+          id?: string
+          image_url: string
+          status?: string
+          submission_notes?: string | null
+          user_id: string
+        }
+        Update: {
+          admin_notes?: string | null
+          created_at?: string | null
+          farm_id?: string
+          global_breed_id?: string
+          id?: string
+          image_url?: string
+          status?: string
+          submission_notes?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "breed_image_submissions_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "breed_image_submissions_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms_public_info"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "breed_image_submissions_global_breed_id_fkey"
+            columns: ["global_breed_id"]
+            isOneToOne: false
+            referencedRelation: "global_breeds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brooder_batches: {
         Row: {
           brooder_id: string
