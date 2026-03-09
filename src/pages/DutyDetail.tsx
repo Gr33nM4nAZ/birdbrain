@@ -451,6 +451,19 @@ export default function DutyDetail() {
             Complete Duty
           </Button>
         )}
+
+        {/* Reopen button for completed duties */}
+        {duty.status === 'completed' && (
+          <Button 
+            onClick={handleUncomplete} 
+            variant="outline"
+            className="w-full" 
+            size="lg"
+          >
+            <RotateCcw className="h-5 w-5 mr-2" />
+            Reopen Duty
+          </Button>
+        )}
       </div>
 
       <AssignmentDialog
