@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { format, addDays, isPast, isToday, isTomorrow, startOfWeek, endOfWeek } from 'date-fns';
 import { getFarmToday } from '@/lib/farmDateUtils';
 import { 
-  ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig
+  ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig, WifiOff
 } from 'lucide-react';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
