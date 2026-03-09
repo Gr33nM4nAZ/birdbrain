@@ -191,6 +191,45 @@ export default function DutyDetail() {
     }, 1500);
   };
 
+  const handleUncomplete = async () => {
+    if (!duty) return;
+
+    const { error } = await supabase
+      .from('duty_instances')
+      .update({
+        status: 'pending',
+        completed_at: null,
+        completed_by_user_id: null,
+      })
+      .eq('id', id);
+
+    if (error) {
+      toast({
+        title: 'Error reopening duty',
+        description: error.message,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    toast({ title: 'Duty reopened', description: 'This duty is now pending again.' });
+    fetchDuty();
+  };
+
+  const handleSaveNotes = async () => {
+    const { error } = await supabase
+      .from('duty_instances')
+      .update({ notes: notes || null })
+      .eq('id', id);
+
+    if (error) {
+      toast({ title: 'Error saving notes', description: error.message, variant: 'destructive' });
+      return;
+    }
+
+    toast({ title: 'Notes saved' });
+  };
+
   const handleStartDuty = async () => {
     const { error } = await supabase
       .from('duty_instances')
