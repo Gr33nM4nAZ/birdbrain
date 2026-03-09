@@ -29,19 +29,42 @@ interface FarmContextType {
 const FarmContext = createContext<FarmContextType | undefined>(undefined);
 
 const SELECTED_FARM_KEY = 'birdbrain_selected_farm_id';
+const FARMS_CACHE_KEY = 'birdbrain_cached_farms';
+
+function cacheFarms(farms: Farm[]) {
+  try {
+    localStorage.setItem(FARMS_CACHE_KEY, JSON.stringify(farms));
+  } catch { /* ignore */ }
+}
+
+function getCachedFarms(): Farm[] {
+  try {
+    const raw = localStorage.getItem(FARMS_CACHE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch { /* ignore */ }
+  return [];
+}
 
 export function FarmProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [farms, setFarms] = useState<Farm[]>([]);
-  const [currentFarm, setCurrentFarmState] = useState<Farm | null>(null);
+
+  // Hydrate from cache immediately
+  const cachedFarms = useRef(getCachedFarms());
+  const [farms, setFarms] = useState<Farm[]>(cachedFarms.current);
+  const [currentFarm, setCurrentFarmState] = useState<Farm | null>(() => {
+    const savedId = localStorage.getItem(SELECTED_FARM_KEY);
+    if (savedId) {
+      const found = cachedFarms.current.find(f => f.id === savedId);
+      if (found) return found;
+    }
+    return cachedFarms.current[0] ?? null;
+  });
   const [defaultFarmId, setDefaultFarmId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   
-  // Track which user we've initialized for to prevent duplicate fetches
   const initializedForUserId = useRef<string | null>(null);
 
-  // Wrapper to persist farm selection
   const setCurrentFarm = useCallback((farm: Farm | null) => {
     setCurrentFarmState(farm);
     if (farm) {
@@ -51,7 +74,6 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Set a farm as the default
   const setDefaultFarm = useCallback(async (farmId: string) => {
     if (!user) return;
 
@@ -86,44 +108,38 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Prevent duplicate fetches for the same user
     if (initializedForUserId.current === user.id) {
       return;
     }
 
     setLoading(true);
 
-    // Fetch farms and user's default farm in parallel
-    const [farmsResult, profileResult] = await Promise.all([
-      supabase
-        .from('farms')
-        .select('*')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('profiles')
-        .select('default_farm_id')
-        .eq('id', user.id)
-        .maybeSingle(),
-    ]);
+    try {
+      const [farmsResult, profileResult] = await Promise.all([
+        supabase
+          .from('farms')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('profiles')
+          .select('default_farm_id')
+          .eq('id', user.id)
+          .maybeSingle(),
+      ]);
 
-    if (farmsResult.error) {
-      console.error('Error fetching farms:', farmsResult.error);
-      setFarms([]);
-      setCurrentFarmState(null);
-    } else {
+      if (farmsResult.error) {
+        throw farmsResult.error;
+      }
+
       const data = farmsResult.data || [];
       setFarms(data);
+      cacheFarms(data);
       
-      // Get default farm from profile
       const userDefaultFarmId = profileResult.data?.default_farm_id;
       setDefaultFarmId(userDefaultFarmId || null);
 
-      // Priority: 1. Default farm, 2. localStorage saved farm, 3. First farm
       const savedFarmId = localStorage.getItem(SELECTED_FARM_KEY);
-      
-      // Try default farm first
       const defaultFarm = userDefaultFarmId ? data.find(f => f.id === userDefaultFarmId) : null;
-      // Then try saved farm
       const savedFarm = savedFarmId ? data.find(f => f.id === savedFarmId) : null;
       
       if (defaultFarm) {
@@ -136,8 +152,13 @@ export function FarmProvider({ children }: { children: ReactNode }) {
         setCurrentFarmState(null);
       }
       
-      // Mark as initialized for this user
       initializedForUserId.current = user.id;
+    } catch (err) {
+      // Network error — keep cached data
+      console.warn('Failed to fetch farms, using cached data:', err);
+      if (cachedFarms.current.length > 0 && farms.length === 0) {
+        setFarms(cachedFarms.current);
+      }
     }
     setLoading(false);
   }, [user, setCurrentFarm]);
@@ -146,7 +167,6 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     fetchFarms();
   }, [fetchFarms]);
 
-  // Manual refetch that bypasses the initialization guard
   const refetch = useCallback(async () => {
     initializedForUserId.current = null;
     await fetchFarms();
