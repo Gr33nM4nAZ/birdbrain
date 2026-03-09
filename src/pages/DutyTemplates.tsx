@@ -56,8 +56,18 @@ interface FarmDuty {
   recurrence_pattern: string | null;
   is_active: boolean;
   template_id: string | null;
+  trigger_event: string | null;
+  trigger_duration_days: number | null;
   global_duty_template: GlobalTemplate | null;
 }
+
+const TRIGGER_EVENT_OPTIONS = [
+  { value: '', label: 'None (Manual)' },
+  { value: 'BIRD_SICK', label: 'Bird Marked Sick' },
+  { value: 'BIRD_HEALS', label: 'Bird Recovers' },
+  { value: 'INCUBATION_BATCH_CREATED', label: 'Incubation Batch Started' },
+  { value: 'BROODER_BATCH_STARTED', label: 'Brooder Batch Started' },
+];
 
 interface FarmUser {
   id: string;
