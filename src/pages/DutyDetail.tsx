@@ -113,6 +113,19 @@ export default function DutyDetail() {
 
     if (error) {
       console.error('Error fetching duty:', error);
+      // Offline fallback: try cache
+      try {
+        const cached = localStorage.getItem(`birdbrain_cached_duty_${id}`);
+        if (cached) {
+          const cachedDuty = JSON.parse(cached) as DutyDetail;
+          setDuty(cachedDuty);
+          setNotes(cachedDuty.notes || '');
+          const progress = cachedDuty.checklist_progress;
+          setCompletedSteps(progress?.completed || []);
+          setLoading(false);
+          return;
+        }
+      } catch {}
       toast({
         title: 'Error loading duty',
         description: error.message,
@@ -122,10 +135,13 @@ export default function DutyDetail() {
       return;
     }
 
-    setDuty(data as unknown as DutyDetail);
+    const dutyData = data as unknown as DutyDetail;
+    setDuty(dutyData);
     setNotes(data.notes || '');
     const progress = data.checklist_progress as { completed: string[] } | null;
     setCompletedSteps(progress?.completed || []);
+    // Cache for offline
+    try { localStorage.setItem(`birdbrain_cached_duty_${id}`, JSON.stringify(dutyData)); } catch {}
     setLoading(false);
   };
 

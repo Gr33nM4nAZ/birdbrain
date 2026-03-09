@@ -308,6 +308,16 @@ export default function Duties() {
           </div>
         </div>
 
+        {/* Offline banner */}
+        {(!isOnline || isFromCache) && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/20 border border-amber-500/30">
+            <WifiOff className="h-4 w-4 text-amber-600 shrink-0" />
+            <span className="text-sm font-medium text-amber-700 dark:text-amber-500">
+              {!isOnline ? 'Offline — showing cached duties' : 'Showing cached data'}
+            </span>
+          </div>
+        )}
+
         {/* Week Strip Calendar */}
         <WeekStrip
           currentWeek={currentWeek}
