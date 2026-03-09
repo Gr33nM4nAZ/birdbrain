@@ -348,6 +348,15 @@ export default function Breeds() {
           featureName={getFeatureName(FEATURE_KEYS.breeds)}
           pricing={getPricing(FEATURE_KEYS.breeds)}
         />
+
+        {submitPhotoBreed && (
+          <BreedImageSubmission
+            breedId={submitPhotoBreed.id}
+            breedName={submitPhotoBreed.name}
+            open={!!submitPhotoBreed}
+            onOpenChange={(open) => !open && setSubmitPhotoBreed(null)}
+          />
+        )}
       </div>
     </AppLayout>
   );
