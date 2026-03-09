@@ -103,17 +103,25 @@ export default function Duties() {
 
   const fetchUserStats = async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('duty_streak_current, duty_streak_best, total_duty_points')
       .eq('id', user.id)
       .single();
     if (data) {
-      setUserStats({
+      const stats = {
         dutyStreakCurrent: data.duty_streak_current || 0,
         dutyStreakBest: data.duty_streak_best || 0,
         totalDutyPoints: data.total_duty_points || 0,
-      });
+      };
+      setUserStats(stats);
+      try { localStorage.setItem('birdbrain_cached_duty_stats', JSON.stringify(stats)); } catch {}
+    } else if (error) {
+      // Offline fallback
+      try {
+        const cached = localStorage.getItem('birdbrain_cached_duty_stats');
+        if (cached) setUserStats(JSON.parse(cached));
+      } catch {}
     }
   };
 
