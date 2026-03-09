@@ -38,6 +38,8 @@ export interface DutyInstance {
     estimated_duration_minutes?: number | null;
     time_window_start?: string | null;
     time_window_end?: string | null;
+    trigger_event?: string | null;
+    trigger_duration_days?: number | null;
     global_duty_template?: {
       template_name: string;
       description?: string | null;
