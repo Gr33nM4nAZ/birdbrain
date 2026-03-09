@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { format, addDays, isPast, isToday, isTomorrow, startOfWeek, endOfWeek } from 'date-fns';
 import { getFarmToday } from '@/lib/farmDateUtils';
 import { 
-  ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig
+  ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig, WifiOff
 } from 'lucide-react';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
@@ -31,6 +32,8 @@ export default function Duties() {
   const { toast } = useToast();
   useSubscription();
   const navigate = useNavigate();
+  const { isOnline } = useNetworkStatus();
+  const [isFromCache, setIsFromCache] = useState(false);
   
   const [duties, setDuties] = useState<DutyInstance[]>([]);
   const [userStats, setUserStats] = useState<UserStats>({ 
@@ -100,17 +103,25 @@ export default function Duties() {
 
   const fetchUserStats = async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('duty_streak_current, duty_streak_best, total_duty_points')
       .eq('id', user.id)
       .single();
     if (data) {
-      setUserStats({
+      const stats = {
         dutyStreakCurrent: data.duty_streak_current || 0,
         dutyStreakBest: data.duty_streak_best || 0,
         totalDutyPoints: data.total_duty_points || 0,
-      });
+      };
+      setUserStats(stats);
+      try { localStorage.setItem('birdbrain_cached_duty_stats', JSON.stringify(stats)); } catch {}
+    } else if (error) {
+      // Offline fallback
+      try {
+        const cached = localStorage.getItem('birdbrain_cached_duty_stats');
+        if (cached) setUserStats(JSON.parse(cached));
+      } catch {}
     }
   };
 
@@ -150,11 +161,23 @@ export default function Duties() {
 
     if (error) {
       console.error('Error fetching duties:', error);
+      // Offline fallback: load from cache
+      try {
+        const cached = localStorage.getItem('birdbrain_cached_duties');
+        if (cached) {
+          setDuties(JSON.parse(cached) as DutyInstance[]);
+          setIsFromCache(true);
+        }
+      } catch {}
       setLoading(false);
       return;
     }
 
-    setDuties((data || []) as unknown as DutyInstance[]);
+    const result = (data || []) as unknown as DutyInstance[];
+    setDuties(result);
+    setIsFromCache(false);
+    // Cache for offline use
+    try { localStorage.setItem('birdbrain_cached_duties', JSON.stringify(result)); } catch {}
     setLoading(false);
   };
 
@@ -284,6 +307,16 @@ export default function Duties() {
             </Button>
           </div>
         </div>
+
+        {/* Offline banner */}
+        {(!isOnline || isFromCache) && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/20 border border-amber-500/30">
+            <WifiOff className="h-4 w-4 text-amber-600 shrink-0" />
+            <span className="text-sm font-medium text-amber-700 dark:text-amber-500">
+              {!isOnline ? 'Offline — showing cached duties' : 'Showing cached data'}
+            </span>
+          </div>
+        )}
 
         {/* Week Strip Calendar */}
         <WeekStrip
