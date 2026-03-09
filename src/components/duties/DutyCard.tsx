@@ -3,7 +3,7 @@ import { format, isPast, isToday, differenceInHours } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import { 
   Clock, Trophy, AlertCircle, Play, CheckCircle2, 
-  ChevronRight, User, Building2, Thermometer, Baby
+  ChevronRight, User, Building2, Thermometer, Baby, Zap
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
