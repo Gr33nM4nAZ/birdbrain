@@ -32,6 +32,8 @@ export default function Duties() {
   const { toast } = useToast();
   useSubscription();
   const navigate = useNavigate();
+  const { isOnline } = useNetworkStatus();
+  const [isFromCache, setIsFromCache] = useState(false);
   
   const [duties, setDuties] = useState<DutyInstance[]>([]);
   const [userStats, setUserStats] = useState<UserStats>({ 
