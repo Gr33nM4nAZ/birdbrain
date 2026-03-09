@@ -161,11 +161,23 @@ export default function Duties() {
 
     if (error) {
       console.error('Error fetching duties:', error);
+      // Offline fallback: load from cache
+      try {
+        const cached = localStorage.getItem('birdbrain_cached_duties');
+        if (cached) {
+          setDuties(JSON.parse(cached) as DutyInstance[]);
+          setIsFromCache(true);
+        }
+      } catch {}
       setLoading(false);
       return;
     }
 
-    setDuties((data || []) as unknown as DutyInstance[]);
+    const result = (data || []) as unknown as DutyInstance[];
+    setDuties(result);
+    setIsFromCache(false);
+    // Cache for offline use
+    try { localStorage.setItem('birdbrain_cached_duties', JSON.stringify(result)); } catch {}
     setLoading(false);
   };
 
