@@ -96,10 +96,64 @@ export default function AdminBreeds() {
     setLoading(false);
   };
 
+  const fetchSubmissions = async () => {
+    setSubmissionsLoading(true);
+    const { data } = await supabase
+      .from('breed_image_submissions')
+      .select('*, global_breeds(common_name)')
+      .eq('status', 'PENDING')
+      .order('created_at', { ascending: true });
+    setSubmissions(data || []);
+    setSubmissionsLoading(false);
+  };
+
   useEffect(() => {
     logAction('MANAGE_BREEDS');
     fetchBreeds();
+    fetchSubmissions();
   }, [logAction]);
+
+  const approveSubmission = async (sub: Submission) => {
+    setReviewingId(sub.id);
+    // Update submission status
+    await supabase.from('breed_image_submissions').update({
+      status: 'APPROVED',
+      admin_notes: adminNotes.trim() || null,
+    }).eq('id', sub.id);
+
+    // Set verified image on global breed
+    await supabase.from('global_breeds').update({
+      verified_image_url: sub.image_url,
+      verified_contributor_id: sub.user_id,
+    }).eq('id', sub.global_breed_id);
+
+    // Award credits
+    await supabase.from('user_credits').insert({
+      user_id: sub.user_id,
+      farm_id: sub.farm_id,
+      amount: 10,
+      reason: 'Breed image approved: ' + (sub.global_breeds?.common_name || 'Unknown'),
+    });
+
+    toast.success('Submission approved & credits awarded!');
+    setAdminNotes('');
+    setReviewingId(null);
+    fetchSubmissions();
+    fetchBreeds();
+  };
+
+  const rejectSubmission = async (sub: Submission) => {
+    setReviewingId(sub.id);
+    await supabase.from('breed_image_submissions').update({
+      status: 'REJECTED',
+      admin_notes: adminNotes.trim() || null,
+    }).eq('id', sub.id);
+
+    toast.success('Submission rejected');
+    setAdminNotes('');
+    setReviewingId(null);
+    fetchSubmissions();
+  };
 
   const filteredBreeds = breeds.filter((breed) =>
     breed.common_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
