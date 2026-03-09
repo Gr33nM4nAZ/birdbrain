@@ -21,23 +21,35 @@ interface NotificationEmailRequest {
   };
 }
 
+// HTML-escape user-supplied strings to prevent injection
+const escapeHtml = (str: string): string =>
+  str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
 const getSubject = (type: string, data: any): string => {
   switch (type) {
     case 'duty_assigned':
-      return `[BirdBrain] New duty assigned: ${data.dutyName || 'Farm Duty'}`;
+      return `[BirdBrain] New duty assigned: ${escapeHtml(data.dutyName || 'Farm Duty')}`;
     case 'duty_reminder':
-      return `[BirdBrain] Reminder: ${data.dutyName || 'Farm Duty'} is due today`;
+      return `[BirdBrain] Reminder: ${escapeHtml(data.dutyName || 'Farm Duty')} is due today`;
     case 'duty_overdue':
-      return `[BirdBrain] Overdue: ${data.dutyName || 'Farm Duty'} needs attention`;
+      return `[BirdBrain] Overdue: ${escapeHtml(data.dutyName || 'Farm Duty')} needs attention`;
     default:
       return '[BirdBrain] Farm Notification';
   }
 };
 
 const getEmailHtml = (type: string, data: any, userName: string | null): string => {
-  const greeting = userName ? `Hi ${userName}` : 'Hi there';
+  const greeting = userName ? `Hi ${escapeHtml(userName)}` : 'Hi there';
   const baseUrl = 'https://birdbrain.site';
-  const dutyLink = data.dutyId ? `${baseUrl}/duties/${data.dutyId}` : `${baseUrl}/duties`;
+  // Validate dutyId is a UUID to prevent URL manipulation
+  const dutyIdSafe = data.dutyId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.dutyId)
+    ? data.dutyId : null;
+  const dutyLink = dutyIdSafe ? `${baseUrl}/duties/${dutyIdSafe}` : `${baseUrl}/duties`;
+
+  const safeDutyName = escapeHtml(data.dutyName || 'Farm Duty');
+  const safeScheduledDate = data.scheduledDate ? escapeHtml(data.scheduledDate) : null;
+  const safeFarmName = data.farmName ? escapeHtml(data.farmName) : null;
+  const safeAssignedBy = data.assignedBy ? escapeHtml(data.assignedBy) : null;
 
   switch (type) {
     case 'duty_assigned':
@@ -48,11 +60,11 @@ const getEmailHtml = (type: string, data: any, userName: string | null): string 
         <body style="font-family: system-ui, -apple-system, sans-serif; padding: 20px; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #4a7c59;">🐔 New Duty Assigned</h2>
           <p>${greeting},</p>
-          <p>A new duty has been assigned to you${data.assignedBy ? ` by ${data.assignedBy}` : ''}:</p>
+          <p>A new duty has been assigned to you${safeAssignedBy ? ` by ${safeAssignedBy}` : ''}:</p>
           <div style="background: #f4f4f4; padding: 16px; border-radius: 8px; margin: 16px 0;">
-            <strong style="color: #333;">${data.dutyName || 'Farm Duty'}</strong>
-            ${data.scheduledDate ? `<br><span style="color: #666;">Scheduled for: ${data.scheduledDate}</span>` : ''}
-            ${data.farmName ? `<br><span style="color: #666;">Farm: ${data.farmName}</span>` : ''}
+            <strong style="color: #333;">${safeDutyName}</strong>
+            ${safeScheduledDate ? `<br><span style="color: #666;">Scheduled for: ${safeScheduledDate}</span>` : ''}
+            ${safeFarmName ? `<br><span style="color: #666;">Farm: ${safeFarmName}</span>` : ''}
           </div>
           <a href="${dutyLink}" style="display: inline-block; background: #4a7c59; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin-top: 16px;">View Duty</a>
           <p style="color: #999; font-size: 12px; margin-top: 32px;">— The BirdBrain Team</p>
@@ -69,8 +81,8 @@ const getEmailHtml = (type: string, data: any, userName: string | null): string 
           <p>${greeting},</p>
           <p>Just a friendly reminder that you have a duty scheduled for today:</p>
           <div style="background: #f4f4f4; padding: 16px; border-radius: 8px; margin: 16px 0;">
-            <strong style="color: #333;">${data.dutyName || 'Farm Duty'}</strong>
-            ${data.farmName ? `<br><span style="color: #666;">Farm: ${data.farmName}</span>` : ''}
+            <strong style="color: #333;">${safeDutyName}</strong>
+            ${safeFarmName ? `<br><span style="color: #666;">Farm: ${safeFarmName}</span>` : ''}
           </div>
           <a href="${dutyLink}" style="display: inline-block; background: #4a7c59; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin-top: 16px;">Start Duty</a>
           <p style="color: #999; font-size: 12px; margin-top: 32px;">— The BirdBrain Team</p>
@@ -87,9 +99,9 @@ const getEmailHtml = (type: string, data: any, userName: string | null): string 
           <p>${greeting},</p>
           <p>A duty is overdue and needs your attention:</p>
           <div style="background: #fff3cd; padding: 16px; border-radius: 8px; margin: 16px 0; border-left: 4px solid #dc3545;">
-            <strong style="color: #333;">${data.dutyName || 'Farm Duty'}</strong>
-            ${data.scheduledDate ? `<br><span style="color: #666;">Was due: ${data.scheduledDate}</span>` : ''}
-            ${data.farmName ? `<br><span style="color: #666;">Farm: ${data.farmName}</span>` : ''}
+            <strong style="color: #333;">${safeDutyName}</strong>
+            ${safeScheduledDate ? `<br><span style="color: #666;">Was due: ${safeScheduledDate}</span>` : ''}
+            ${safeFarmName ? `<br><span style="color: #666;">Farm: ${safeFarmName}</span>` : ''}
           </div>
           <a href="${dutyLink}" style="display: inline-block; background: #dc3545; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin-top: 16px;">Complete Now</a>
           <p style="color: #999; font-size: 12px; margin-top: 32px;">— The BirdBrain Team</p>
@@ -119,8 +131,36 @@ serve(async (req) => {
   }
 
   try {
+    // --- Authentication: Verify the caller is a real logged-in user ---
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Create an auth-scoped client to verify the caller
+    const authSupabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const token = authHeader.replace("Bearer ", "");
+    const { data: claimsData, error: claimsError } = await authSupabase.auth.getClaims(token);
+    if (claimsError || !claimsData?.claims?.sub) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    const callerUserId = claimsData.claims.sub;
+
     const { type, userId, data }: NotificationEmailRequest = await req.json();
 
+    // --- Input validation ---
     if (!type || !userId) {
       return new Response(
         JSON.stringify({ error: "Missing required fields: type, userId" }),
@@ -128,11 +168,63 @@ serve(async (req) => {
       );
     }
 
-    // Create Supabase client with service role
+    const allowedTypes = ['duty_assigned', 'duty_reminder', 'duty_overdue'];
+    if (!allowedTypes.includes(type)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid notification type" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Validate string lengths to prevent abuse
+    if (data?.dutyName && data.dutyName.length > 200) {
+      return new Response(
+        JSON.stringify({ error: "dutyName too long" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+    if (data?.farmName && data.farmName.length > 200) {
+      return new Response(
+        JSON.stringify({ error: "farmName too long" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Create service-role client for privileged operations
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
+
+    // --- Farm membership check: caller must share a farm with the recipient ---
+    const { data: sharedFarm, error: farmCheckError } = await supabase
+      .from("farm_users")
+      .select("farm_id")
+      .eq("user_id", callerUserId)
+      .eq("is_active", true);
+
+    if (farmCheckError || !sharedFarm?.length) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized: no farm membership" }),
+        { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    const callerFarmIds = sharedFarm.map((f: any) => f.farm_id);
+
+    const { data: recipientFarms } = await supabase
+      .from("farm_users")
+      .select("farm_id")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .in("farm_id", callerFarmIds);
+
+    if (!recipientFarms?.length) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized: you do not share a farm with this user" }),
+        { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
 
     // Get user email and name from profiles
     const { data: profile, error: profileError } = await supabase
@@ -156,7 +248,6 @@ serve(async (req) => {
       .eq("user_id", userId)
       .maybeSingle();
 
-    // Check if user wants email for this type
     if (type === "duty_reminder" && prefs?.email_duty_reminders === false) {
       return new Response(
         JSON.stringify({ skipped: true, reason: "User disabled duty reminder emails" }),
@@ -171,7 +262,7 @@ serve(async (req) => {
       );
     }
 
-    // Send email
+    // Send email (all data fields are HTML-escaped in getEmailHtml)
     const emailResponse = await resend.emails.send({
       from: "BirdBrain <notifications@birdbrain.site>",
       to: [profile.email],
@@ -188,7 +279,7 @@ serve(async (req) => {
   } catch (error: any) {
     console.error("Error in send-notification-email function:", error);
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: "Internal server error" }),
       { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
   }
