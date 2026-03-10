@@ -56,6 +56,7 @@ export default function Duties() {
     const today: DutyInstance[] = [];
     const tomorrow: DutyInstance[] = [];
     const upcoming: Map<string, DutyInstance[]> = new Map();
+    const past: DutyInstance[] = [];
 
     const farmTodayDate = farmToday;
     const tomorrowStr = format(addDays(new Date(farmTodayDate + 'T12:00:00'), 1), 'yyyy-MM-dd');
@@ -64,6 +65,8 @@ export default function Duties() {
       const dateStr = d.scheduled_for_date;
       if (dateStr < farmTodayDate && d.status !== 'completed' && d.status !== 'skipped') {
         overdue.push(d);
+      } else if (dateStr < farmTodayDate && (d.status === 'completed' || d.status === 'skipped')) {
+        past.push(d);
       } else if (dateStr === farmTodayDate) {
         today.push(d);
       } else if (dateStr === tomorrowStr) {
@@ -75,7 +78,7 @@ export default function Duties() {
       }
     }
 
-    return { overdue, today, tomorrow, upcoming };
+    return { overdue, today, tomorrow, upcoming, past };
   }, [duties, farmToday]);
 
   // Day info for the week strip dots
