@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { format, addDays, isPast, isToday, isTomorrow, startOfWeek, endOfWeek } from 'date-fns';
 import { getFarmToday } from '@/lib/farmDateUtils';
 import { 
-  ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig, WifiOff
+  ClipboardList, Plus, CheckCircle2, Trash2, CalendarClock, SquareCheckBig, WifiOff, ChevronDown
 } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -56,6 +57,7 @@ export default function Duties() {
     const today: DutyInstance[] = [];
     const tomorrow: DutyInstance[] = [];
     const upcoming: Map<string, DutyInstance[]> = new Map();
+    const past: DutyInstance[] = [];
 
     const farmTodayDate = farmToday;
     const tomorrowStr = format(addDays(new Date(farmTodayDate + 'T12:00:00'), 1), 'yyyy-MM-dd');
@@ -64,6 +66,8 @@ export default function Duties() {
       const dateStr = d.scheduled_for_date;
       if (dateStr < farmTodayDate && d.status !== 'completed' && d.status !== 'skipped') {
         overdue.push(d);
+      } else if (dateStr < farmTodayDate && (d.status === 'completed' || d.status === 'skipped')) {
+        past.push(d);
       } else if (dateStr === farmTodayDate) {
         today.push(d);
       } else if (dateStr === tomorrowStr) {
@@ -75,7 +79,7 @@ export default function Duties() {
       }
     }
 
-    return { overdue, today, tomorrow, upcoming };
+    return { overdue, today, tomorrow, upcoming, past };
   }, [duties, farmToday]);
 
   // Day info for the week strip dots
@@ -406,6 +410,25 @@ export default function Duties() {
                 onToggleSelect={toggleSelect}
               />
             ))}
+
+            {sections.past.length > 0 && (
+              <Collapsible>
+                <CollapsibleTrigger className="flex items-center gap-2 w-full text-sm font-heading font-bold uppercase tracking-wide text-muted-foreground py-2">
+                  <ChevronDown className="h-4 w-4 transition-transform [[data-state=open]_&]:rotate-180" />
+                  Completed & Dismissed ({sections.past.length})
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <DutySection
+                    title=""
+                    duties={sections.past}
+                    onStart={handleStartDuty}
+                    bulkMode={bulkMode}
+                    selectedDuties={selectedDuties}
+                    onToggleSelect={toggleSelect}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            )}
           </div>
         )}
 
