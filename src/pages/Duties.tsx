@@ -410,6 +410,25 @@ export default function Duties() {
                 onToggleSelect={toggleSelect}
               />
             ))}
+
+            {sections.past.length > 0 && (
+              <Collapsible>
+                <CollapsibleTrigger className="flex items-center gap-2 w-full text-sm font-heading font-bold uppercase tracking-wide text-muted-foreground py-2">
+                  <ChevronDown className="h-4 w-4 transition-transform [[data-state=open]_&]:rotate-180" />
+                  Completed & Dismissed ({sections.past.length})
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <DutySection
+                    title=""
+                    duties={sections.past}
+                    onStart={handleStartDuty}
+                    bulkMode={bulkMode}
+                    selectedDuties={selectedDuties}
+                    onToggleSelect={toggleSelect}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            )}
           </div>
         )}
 
