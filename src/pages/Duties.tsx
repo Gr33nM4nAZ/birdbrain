@@ -280,7 +280,7 @@ export default function Duties() {
     setSelectedDate(prev => prev && format(prev, 'yyyy-MM-dd') === format(day, 'yyyy-MM-dd') ? null : day);
   };
 
-  const showFilteredByDay = selectedDate !== null;
+  const showFilteredByDay = selectedDate !== null && !isHistoryMode;
   const selectedDateStr = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : '';
   const selectedDayDuties = showFilteredByDay 
     ? duties.filter(d => d.scheduled_for_date === selectedDateStr) 
