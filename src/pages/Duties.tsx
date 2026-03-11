@@ -379,6 +379,24 @@ export default function Duties() {
               </p>
             </CardContent>
           </Card>
+        ) : isHistoryMode ? (
+          <div className="space-y-6">
+            {historyByDate.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No duties found.</p>
+            ) : (
+              historyByDate.map(([dateStr, dayDuties]) => (
+                <DutySection
+                  key={dateStr}
+                  title={dateStr === farmToday ? `Today · ${format(new Date(dateStr + 'T12:00:00'), 'MMM d')}` : format(new Date(dateStr + 'T12:00:00'), 'EEEE, MMM d')}
+                  duties={dayDuties}
+                  onStart={handleStartDuty}
+                  bulkMode={bulkMode}
+                  selectedDuties={selectedDuties}
+                  onToggleSelect={toggleSelect}
+                />
+              ))
+            )}
+          </div>
         ) : showFilteredByDay ? (
           <DutySection
             title={isToday(selectedDate!) ? 'Today' : isTomorrow(selectedDate!) ? 'Tomorrow' : format(selectedDate!, 'EEEE, MMM d')}
