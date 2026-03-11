@@ -51,6 +51,8 @@ export default function Duties() {
 
   const farmToday = useMemo(() => getFarmToday(currentFarm?.timezone), [currentFarm?.timezone]);
 
+  const isHistoryMode = statusFilter === 'completed' || statusFilter === 'skipped';
+
   // Group duties into sections
   const sections = useMemo(() => {
     const overdue: DutyInstance[] = [];
@@ -81,6 +83,20 @@ export default function Duties() {
 
     return { overdue, today, tomorrow, upcoming, past };
   }, [duties, farmToday]);
+
+  // History mode: group all duties by date descending
+  const historyByDate = useMemo(() => {
+    if (!isHistoryMode) return [];
+    const grouped = new Map<string, DutyInstance[]>();
+    // Sort duties by date descending
+    const sorted = [...duties].sort((a, b) => b.scheduled_for_date.localeCompare(a.scheduled_for_date));
+    for (const d of sorted) {
+      const existing = grouped.get(d.scheduled_for_date) || [];
+      existing.push(d);
+      grouped.set(d.scheduled_for_date, existing);
+    }
+    return Array.from(grouped.entries());
+  }, [duties, isHistoryMode]);
 
   // Day info for the week strip dots
   const getDayInfo = useCallback((dateStr: string) => {
