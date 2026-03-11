@@ -51,6 +51,8 @@ export default function Duties() {
 
   const farmToday = useMemo(() => getFarmToday(currentFarm?.timezone), [currentFarm?.timezone]);
 
+  const isHistoryMode = statusFilter === 'completed' || statusFilter === 'skipped';
+
   // Group duties into sections
   const sections = useMemo(() => {
     const overdue: DutyInstance[] = [];
@@ -82,6 +84,20 @@ export default function Duties() {
     return { overdue, today, tomorrow, upcoming, past };
   }, [duties, farmToday]);
 
+  // History mode: group all duties by date descending
+  const historyByDate = useMemo(() => {
+    if (!isHistoryMode) return [];
+    const grouped = new Map<string, DutyInstance[]>();
+    // Sort duties by date descending
+    const sorted = [...duties].sort((a, b) => b.scheduled_for_date.localeCompare(a.scheduled_for_date));
+    for (const d of sorted) {
+      const existing = grouped.get(d.scheduled_for_date) || [];
+      existing.push(d);
+      grouped.set(d.scheduled_for_date, existing);
+    }
+    return Array.from(grouped.entries());
+  }, [duties, isHistoryMode]);
+
   // Day info for the week strip dots
   const getDayInfo = useCallback((dateStr: string) => {
     const dayDuties = duties.filter(d => d.scheduled_for_date === dateStr);
@@ -101,8 +117,13 @@ export default function Duties() {
     }
   }, [currentFarm, user, statusFilter, dateFilter]);
 
+  // When switching to history mode, clear day selection and force 'all' date filter
   useEffect(() => {
     setSelectedDuties(new Set());
+    if (statusFilter === 'completed' || statusFilter === 'skipped') {
+      setSelectedDate(null);
+      setDateFilter('all');
+    }
   }, [statusFilter]);
 
   const fetchUserStats = async () => {
@@ -259,7 +280,7 @@ export default function Duties() {
     setSelectedDate(prev => prev && format(prev, 'yyyy-MM-dd') === format(day, 'yyyy-MM-dd') ? null : day);
   };
 
-  const showFilteredByDay = selectedDate !== null;
+  const showFilteredByDay = selectedDate !== null && !isHistoryMode;
   const selectedDateStr = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : '';
   const selectedDayDuties = showFilteredByDay 
     ? duties.filter(d => d.scheduled_for_date === selectedDateStr) 
@@ -358,6 +379,24 @@ export default function Duties() {
               </p>
             </CardContent>
           </Card>
+        ) : isHistoryMode ? (
+          <div className="space-y-6">
+            {historyByDate.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No duties found.</p>
+            ) : (
+              historyByDate.map(([dateStr, dayDuties]) => (
+                <DutySection
+                  key={dateStr}
+                  title={dateStr === farmToday ? `Today · ${format(new Date(dateStr + 'T12:00:00'), 'MMM d')}` : format(new Date(dateStr + 'T12:00:00'), 'EEEE, MMM d')}
+                  duties={dayDuties}
+                  onStart={handleStartDuty}
+                  bulkMode={bulkMode}
+                  selectedDuties={selectedDuties}
+                  onToggleSelect={toggleSelect}
+                />
+              ))
+            )}
+          </div>
         ) : showFilteredByDay ? (
           <DutySection
             title={isToday(selectedDate!) ? 'Today' : isTomorrow(selectedDate!) ? 'Tomorrow' : format(selectedDate!, 'EEEE, MMM d')}
