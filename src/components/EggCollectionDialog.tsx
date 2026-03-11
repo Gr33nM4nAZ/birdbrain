@@ -101,7 +101,7 @@ export function EggCollectionDialog({
 
   // Voice transcript buffer for debounced processing
   const transcriptBufferRef = useRef<string[]>([]);
-  const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const processTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Voice input handler with debounce
   const handleVoiceTranscript = useCallback((text: string) => {

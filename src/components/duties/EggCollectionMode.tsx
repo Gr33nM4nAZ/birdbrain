@@ -217,7 +217,7 @@ export function EggCollectionMode({ duty, housingId, flockId, nestingBoxId, onCo
 
   // Voice transcript buffer for debounced processing
   const transcriptBufferRef = useRef<string[]>([]);
-  const processTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const processTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   
   // Refs for audio and mic control from voice commands
   const playAudioRef = useRef(playAudio);
