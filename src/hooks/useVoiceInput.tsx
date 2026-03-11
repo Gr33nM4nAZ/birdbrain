@@ -50,7 +50,7 @@ export function useVoiceInput(options?: UseVoiceInputOptions): UseVoiceInputRetu
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const silenceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const silenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastProcessedIndexRef = useRef<number>(0);
   const processedTextsRef = useRef<Set<string>>(new Set());
   const optionsRef = useRef(options);
