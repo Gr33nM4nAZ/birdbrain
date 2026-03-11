@@ -117,8 +117,13 @@ export default function Duties() {
     }
   }, [currentFarm, user, statusFilter, dateFilter]);
 
+  // When switching to history mode, clear day selection and force 'all' date filter
   useEffect(() => {
     setSelectedDuties(new Set());
+    if (statusFilter === 'completed' || statusFilter === 'skipped') {
+      setSelectedDate(null);
+      setDateFilter('all');
+    }
   }, [statusFilter]);
 
   const fetchUserStats = async () => {
