@@ -210,7 +210,44 @@ serve(async (req) => {
     }
     // Service-role calls (cron functions) skip JWT and farm-membership checks
 
-    // Get user email and name from profiles
+    const { type, userId, data }: NotificationEmailRequest = await req.json();
+
+    // --- Input validation ---
+    if (!type || !userId) {
+      return new Response(
+        JSON.stringify({ error: "Missing required fields: type, userId" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    const allowedTypes = ['duty_assigned', 'duty_reminder', 'duty_overdue'];
+    if (!allowedTypes.includes(type)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid notification type" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Validate string lengths to prevent abuse
+    if (data?.dutyName && data.dutyName.length > 200) {
+      return new Response(
+        JSON.stringify({ error: "dutyName too long" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+    if (data?.farmName && data.farmName.length > 200) {
+      return new Response(
+        JSON.stringify({ error: "farmName too long" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Create service-role client for privileged operations
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("email, full_name")
