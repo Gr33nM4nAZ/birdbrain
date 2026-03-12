@@ -248,6 +248,41 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
         await supabase.from('brooders').update({ is_occupied: true }).eq('id', group.brooderId);
       }
 
+      // Auto-update presale inventory with actual hatch count
+      if (batchInfo?.id) {
+        try {
+          // Find presale record linked to this incubation batch
+          const { data: presaleRecord } = await supabase
+            .from('presale_inventory')
+            .select('id')
+            .eq('farm_id', currentFarm.id)
+            .like('notes', `%${batchInfo.id}%`)
+            .maybeSingle();
+
+          if (presaleRecord) {
+            await supabase.from('presale_inventory').update({
+              quantity_available: totalStagedChicks,
+              notes: `incubation_batch:${batchInfo.id} | Updated with actual hatch count`,
+            }).eq('id', presaleRecord.id);
+          } else {
+            // Create presale record if none exists
+            await supabase.from('presale_inventory').insert({
+              farm_id: currentFarm.id,
+              farm_breed_id: batchInfo.farm_breed_id,
+              title: `Chicks from ${batchInfo.batch_name}`,
+              description: `${totalStagedChicks} chicks hatched`,
+              quantity_available: totalStagedChicks,
+              presale_price: 0,
+              is_active: false,
+              created_by_user_id: user.id,
+              notes: `incubation_batch:${batchInfo.id} | Auto-created on hatch`,
+            });
+          }
+        } catch (presaleErr) {
+          console.error('Presale update error:', presaleErr);
+        }
+      }
+
       playAudio('save_success');
       setStagedGroups([]);
       setPendingConfirmation(false);
