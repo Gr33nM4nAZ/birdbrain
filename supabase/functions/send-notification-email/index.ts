@@ -131,7 +131,7 @@ serve(async (req) => {
   }
 
   try {
-    // --- Authentication: Verify the caller is a real logged-in user ---
+    // --- Authentication ---
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return new Response(
@@ -140,91 +140,75 @@ serve(async (req) => {
       );
     }
 
-    // Create an auth-scoped client to verify the caller
-    const authSupabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
     const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsError } = await authSupabase.auth.getClaims(token);
-    if (claimsError || !claimsData?.claims?.sub) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized" }),
-        { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
+    const isServiceRole = token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+    if (!isServiceRole) {
+      // --- User JWT validation (client-side calls) ---
+      const authSupabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } }
       );
-    }
 
-    const callerUserId = claimsData.claims.sub;
+      const { data: claimsData, error: claimsError } = await authSupabase.auth.getClaims(token);
+      if (claimsError || !claimsData?.claims?.sub) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized" }),
+          { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
 
-    const { type, userId, data }: NotificationEmailRequest = await req.json();
+      const callerUserId = claimsData.claims.sub;
 
-    // --- Input validation ---
-    if (!type || !userId) {
-      return new Response(
-        JSON.stringify({ error: "Missing required fields: type, userId" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      // We need to parse the body to get userId for the farm membership check,
+      // but we also need it later — clone the request first
+      const body = await req.clone().json();
+      const targetUserId = body.userId;
+
+      if (!targetUserId) {
+        return new Response(
+          JSON.stringify({ error: "Missing required field: userId" }),
+          { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+
+      // --- Farm membership check: caller must share a farm with the recipient ---
+      const svcSupabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
       );
+
+      const { data: sharedFarm, error: farmCheckError } = await svcSupabase
+        .from("farm_users")
+        .select("farm_id")
+        .eq("user_id", callerUserId)
+        .eq("is_active", true);
+
+      if (farmCheckError || !sharedFarm?.length) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized: no farm membership" }),
+          { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+
+      const callerFarmIds = sharedFarm.map((f: any) => f.farm_id);
+
+      const { data: recipientFarms } = await svcSupabase
+        .from("farm_users")
+        .select("farm_id")
+        .eq("user_id", targetUserId)
+        .eq("is_active", true)
+        .in("farm_id", callerFarmIds);
+
+      if (!recipientFarms?.length) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized: you do not share a farm with this user" }),
+          { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
     }
-
-    const allowedTypes = ['duty_assigned', 'duty_reminder', 'duty_overdue'];
-    if (!allowedTypes.includes(type)) {
-      return new Response(
-        JSON.stringify({ error: "Invalid notification type" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
-
-    // Validate string lengths to prevent abuse
-    if (data?.dutyName && data.dutyName.length > 200) {
-      return new Response(
-        JSON.stringify({ error: "dutyName too long" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
-    if (data?.farmName && data.farmName.length > 200) {
-      return new Response(
-        JSON.stringify({ error: "farmName too long" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
-
-    // Create service-role client for privileged operations
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-
-    // --- Farm membership check: caller must share a farm with the recipient ---
-    const { data: sharedFarm, error: farmCheckError } = await supabase
-      .from("farm_users")
-      .select("farm_id")
-      .eq("user_id", callerUserId)
-      .eq("is_active", true);
-
-    if (farmCheckError || !sharedFarm?.length) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized: no farm membership" }),
-        { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
-
-    const callerFarmIds = sharedFarm.map((f: any) => f.farm_id);
-
-    const { data: recipientFarms } = await supabase
-      .from("farm_users")
-      .select("farm_id")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .in("farm_id", callerFarmIds);
-
-    if (!recipientFarms?.length) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized: you do not share a farm with this user" }),
-        { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    // Service-role calls (cron functions) skip JWT and farm-membership checks
 
     // Get user email and name from profiles
     const { data: profile, error: profileError } = await supabase
