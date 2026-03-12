@@ -347,12 +347,12 @@ export default function IncubationBatches() {
     }
 
     // Auto-create presale draft (non-blocking)
-    const breedId = resolvedDamBreedId || resolvedSireBreedId;
+    const breedId = resolvedDamBreedId || resolvedSireBreedId || (farmBreeds.length > 0 ? farmBreeds[0].id : null);
     if (breedId) {
       try {
         const breedForPresale = farmBreeds.find(b => b.id === breedId);
         const breedName = breedForPresale ? getBreedDisplayName(breedForPresale) : 'Mixed';
-        await supabase.from('presale_inventory').insert({
+        const { error: presaleErr } = await supabase.from('presale_inventory').insert({
           farm_id: currentFarm.id,
           farm_breed_id: breedId,
           title: `Chicks from ${formData.batch_name}`,
@@ -362,12 +362,20 @@ export default function IncubationBatches() {
           available_date: batch.expected_hatch_date,
           is_active: false,
           created_by_user_id: user.id,
-          notes: `Auto-created from incubation batch: ${batch.id}`,
+          notes: `incubation_batch:${batch.id}`,
         });
-        toast({ title: '🐣 Draft presale listing created', description: 'You can set pricing in the Presales page.' });
-      } catch (presaleErr) {
+        if (presaleErr) {
+          console.error('Presale creation error:', presaleErr);
+          toast({ title: '⚠️ Presale draft not created', description: presaleErr.message, variant: 'destructive' });
+        } else {
+          toast({ title: '🐣 Draft presale listing created', description: 'You can set pricing in the Presales page.' });
+        }
+      } catch (presaleErr: any) {
         console.error('Non-blocking presale creation error:', presaleErr);
+        toast({ title: '⚠️ Presale draft not created', description: presaleErr?.message || 'Unknown error', variant: 'destructive' });
       }
+    } else {
+      toast({ title: '⚠️ No breed found for presale', description: 'Add breeds to your farm to auto-create presale listings.' });
     }
 
     // Pre-create milestone duties on the duty calendar (non-blocking)
