@@ -291,6 +291,19 @@ export default function ChickNursery() {
         )}
       </div>
 
+      {/* Graduate Dialog */}
+      {currentFarm && (
+        <GraduateChickDialog
+          chick={graduateChick}
+          farmId={currentFarm.id}
+          onClose={() => setGraduateChick(null)}
+          onSuccess={() => {
+            setGraduateChick(null);
+            fetchChicks();
+          }}
+        />
+      )}
+
       {/* Mark Deceased Confirmation */}
       <AlertDialog open={!!deceasedChick} onOpenChange={(open) => { if (!open) setDeceasedChick(null); }}>
         <AlertDialogContent>
