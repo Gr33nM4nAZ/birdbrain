@@ -46,6 +46,7 @@ export default function Incubators() {
     capacity_eggs: '',
     location_description: '',
     notes: '',
+    humidity_checks_per_day: '1',
   });
 
   // Show locked page for Free tier users
