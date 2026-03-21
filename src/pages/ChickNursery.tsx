@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Baby, GraduationCap, Calendar, HelpCircle, ArrowRight, Skull } from 'lucide-react';
+import { GraduateChickDialog } from '@/components/GraduateChickDialog';
 import { format, differenceInDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -50,6 +51,7 @@ export default function ChickNursery() {
   const [chicks, setChicks] = useState<BrooderChick[]>([]);
   const [loading, setLoading] = useState(true);
   const [deceasedChick, setDeceasedChick] = useState<BrooderChick | null>(null);
+  const [graduateChick, setGraduateChick] = useState<BrooderChick | null>(null);
   const [markingDeceased, setMarkingDeceased] = useState(false);
 
   const fetchChicks = async () => {
@@ -130,8 +132,8 @@ export default function ChickNursery() {
     return { label: 'Ready to graduate!', color: 'text-farm-green' };
   };
 
-  const handleGraduate = async (chickId: string) => {
-    toast({ title: 'Coming soon!', description: 'Graduate to farm bird feature will be available soon.' });
+  const handleGraduate = (chick: BrooderChick) => {
+    setGraduateChick(chick);
   };
 
   // Group chicks by age cohort
@@ -266,7 +268,7 @@ export default function ChickNursery() {
                         <Button 
                           className="flex-1 gap-2 bg-farm-green hover:bg-farm-green/90"
                           size="sm"
-                          onClick={() => handleGraduate(chick.id)}
+                          onClick={() => handleGraduate(chick)}
                         >
                           <GraduationCap className="h-4 w-4" />
                           Graduate
@@ -288,6 +290,19 @@ export default function ChickNursery() {
           </div>
         )}
       </div>
+
+      {/* Graduate Dialog */}
+      {currentFarm && (
+        <GraduateChickDialog
+          chick={graduateChick}
+          farmId={currentFarm.id}
+          onClose={() => setGraduateChick(null)}
+          onSuccess={() => {
+            setGraduateChick(null);
+            fetchChicks();
+          }}
+        />
+      )}
 
       {/* Mark Deceased Confirmation */}
       <AlertDialog open={!!deceasedChick} onOpenChange={(open) => { if (!open) setDeceasedChick(null); }}>
