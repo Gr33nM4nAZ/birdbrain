@@ -1,39 +1,24 @@
 
 
-## Plan: Fix Batch Actions and Integrate Candling into Duty Flow
+## Plan: Fix Hatch Save UUID Error and Disable Voice Readback
 
-### Issues Found
+### Problem 1: UUID Error on Save
+In `HatchCheckMode.tsx` line 248, `farm_breed_id: batchInfo?.farm_breed_id || ''` passes an empty string when `farm_breed_id` is null. The `brooder_chicks` table expects a UUID, causing "invalid input syntax for type uuid".
 
-1. **"Record Hatch" and "End Batch" buttons not appearing** — The code is correct (shows when `daysUntilHatch <= 0`), but may not have deployed. However, there's also a subtle bug: the `CardDescription` import from `@/components/ui/card` is used inside `BatchCard` but never imported — it's actually missing from the import list at line 8. Let me verify... it IS imported on line 8. The real issue is likely that the latest code changes haven't been picked up. I'll add a fallback: also show "Record Hatch" when `currentDay > batch.incubation_period_days` as a safety net.
+**Fix**: Use `null` instead of empty string: `farm_breed_id: batchInfo?.farm_breed_id || null`
 
-2. **"View Details" does nothing** — The dialog relies on `detailBatch` state being set, and the Dialog at line 1049 renders based on `!!detailBatch`. This should work. I'll verify the dialog isn't being blocked by the outer Dialog (Start New Batch). Since `detailBatch` Dialog uses its own state, it should be fine. May need to ensure the dialog is rendered outside of any conditional.
+Also fix line 207 (offline path): `farmBreedId: batchInfo?.farm_breed_id || null`
 
-3. **"Log Candling" not working** — Same as above; the CandlingDialog renders conditionally at line 1347. This should work if the state is being set. Will verify no rendering issues.
+### Problem 2: Voice Readback Without Voice Input
+The "Save Chicks" button calls `triggerReadback()` which speaks a summary and waits for confirmation. But voice input isn't available/working, so the user hears audio but can't respond by voice. 
 
-4. **Candling duty (from Duties page) has no per-egg status marking** — This is the real functional gap. When you open a candling duty from the Duties page, it shows the generic duty detail view (timer, notes, checklist). It does NOT open the CandlingDialog with per-egg status marking (viable/infertile/early quit/blood ring). The infrastructure exists in `CandlingDialog` component — it just needs to be wired into `DutyDetail.tsx`.
-
-### Changes
-
-#### 1. Wire CandlingDialog into DutyDetail (`src/pages/DutyDetail.tsx`)
-- Detect candling duties (template name contains "candling")
-- When a candling duty is detected and has a `related_batch_id`, render a "Log Candling" button that opens the CandlingDialog
-- The CandlingDialog already handles per-egg status marking (viable, infertile, early quit, blood ring) with notes
-- After candling is complete, auto-complete the duty
-
-#### 2. Fix "Record Hatch" visibility (`src/pages/IncubationBatches.tsx`)
-- Add a secondary condition: also show when `currentDay > batch.incubation_period_days` as a safety net
-- This ensures the button appears even if date calculation edge cases occur
-
-#### 3. Verify dialog rendering for "View Details" and "Log Candling" (`src/pages/IncubationBatches.tsx`)
-- Ensure the CandlingDialog and detail Dialog are not nested inside other Dialogs that could block them
-- Both dialogs are already rendered at the page level (outside BatchCard), so this should be fine — will confirm no state conflicts
+**Fix**: Remove the readback step entirely. The "Save Chicks" button should call `confirmAndSave` directly instead of `triggerReadback`. Remove the `pendingConfirmation` state toggle — just save on click. Remove the voice mic button and all voice-related imports/hooks (ElevenLabs, voice readback, audio feedback chimes) since voice is being turned off.
 
 ### Files Changed
-- **`src/pages/DutyDetail.tsx`** — detect candling duties, render CandlingDialog with per-egg status marking, auto-complete after logging
-- **`src/pages/IncubationBatches.tsx`** — widen "Record Hatch" button visibility condition
-
-### Technical Notes
-- CandlingDialog infrastructure is fully intact: `CANDLING_STATUSES` array includes set, viable, infertile, early_quit, blood_ring with per-egg notes
-- The `incubation_batch_eggs` table has `candling_status` and `notes` columns ready
-- No database changes needed
+- **`src/components/duties/HatchCheckMode.tsx`**:
+  - Change `farm_breed_id` fallback from `''` to `null` (lines 207, 248)
+  - Replace `triggerReadback` with direct `confirmAndSave` on the save button
+  - Remove the floating mic button at the bottom
+  - Remove voice-related hook calls (useElevenLabsVoice, useVoiceReadback, useChickVoiceCommands, useAudioFeedback) and all associated state/refs
+  - Simplify button to just "Save Chicks" → `confirmAndSave`
 
