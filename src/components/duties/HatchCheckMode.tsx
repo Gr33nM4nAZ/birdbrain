@@ -130,12 +130,12 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
     fetchData();
   }, [currentFarm, resolvedBatchId]);
 
-  // Auto-start duty
+  // Auto-start duty (only when launched from a duty)
   useEffect(() => {
-    if (duty.status === 'pending') {
+    if (duty && duty.status === 'pending') {
       supabase.from('duty_instances').update({ status: 'in_progress', started_at: new Date().toISOString() }).eq('id', duty.id);
     }
-  }, [duty.id, duty.status]);
+  }, [duty?.id, duty?.status]);
 
   const totalStagedChicks = stagedGroups.reduce((sum, g) => sum + g.chicks.length, 0);
 
