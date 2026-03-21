@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Baby, GraduationCap, Calendar, HelpCircle, ArrowRight, Skull } from 'lucide-react';
+import { GraduateChickDialog } from '@/components/GraduateChickDialog';
 import { format, differenceInDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
