@@ -5,7 +5,7 @@
 # SEO: expose a dynamic sitemap for crawlers
 [[redirects]]
   from = "/sitemap.xml"
-  to = "https://lvhgdxqdnkwszphwtrvu.supabase.co/functions/v1/sitemap"
+  to = "https://wkejamocxfgqqtqwgpby.supabase.co/functions/v1/sitemap"
   status = 200
   force = true
 
