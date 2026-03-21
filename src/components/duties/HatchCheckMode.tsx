@@ -390,6 +390,32 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
               </div>
             )}
 
+            {/* Hatch date picker */}
+            <div className="space-y-2 mb-4">
+              <Label>Hatch Date</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn("w-full justify-start text-left font-normal", !hatchDate && "text-muted-foreground")}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {format(hatchDate, 'PPP')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={hatchDate}
+                    onSelect={(d) => d && setHatchDate(d)}
+                    disabled={(date) => date > new Date()}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+
             {/* Brooder selector */}
             <div className="space-y-2 mb-4">
               <Label>Active Brooder</Label>

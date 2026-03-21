@@ -9,7 +9,17 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { LockedFeaturePage } from '@/components/UpgradeDialog';
-import { Baby, GraduationCap, Calendar, HelpCircle, ArrowRight } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Baby, GraduationCap, Calendar, HelpCircle, ArrowRight, Skull } from 'lucide-react';
 import { format, differenceInDays } from 'date-fns';
 import type { Tables } from '@/integrations/supabase/types';
 
@@ -26,6 +36,7 @@ const sexLabels: Record<string, { label: string; color: string }> = {
 
 const statusLabels: Record<string, { label: string; color: string }> = {
   chick: { label: 'Chick', color: 'bg-farm-gold/15 text-farm-gold' },
+  healthy: { label: 'Healthy', color: 'bg-farm-green/15 text-farm-green' },
   pullet: { label: 'Pullet', color: 'bg-farm-terracotta/15 text-farm-terracotta' },
   cockerel: { label: 'Cockerel', color: 'bg-status-info/15 text-status-info' },
   moved_to_flock: { label: 'In Flock', color: 'bg-farm-green/15 text-farm-green' },
@@ -38,6 +49,8 @@ export default function ChickNursery() {
   const { canUseIncubation, isFreeTier } = useSubscription();
   const [chicks, setChicks] = useState<BrooderChick[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deceasedChick, setDeceasedChick] = useState<BrooderChick | null>(null);
+  const [markingDeceased, setMarkingDeceased] = useState(false);
 
   // Show locked page for Free tier users
   if (isFreeTier && !canUseIncubation) {
@@ -80,12 +93,32 @@ export default function ChickNursery() {
     fetchChicks();
   }, [currentFarm]);
 
+  const handleMarkDeceased = async () => {
+    if (!deceasedChick) return;
+    setMarkingDeceased(true);
+    try {
+      const { error } = await supabase
+        .from('brooder_chicks')
+        .update({ status: 'deceased' })
+        .eq('id', deceasedChick.id);
+      
+      if (error) throw error;
+      
+      toast({ title: 'Chick marked as deceased', description: 'Sorry for your loss.' });
+      setDeceasedChick(null);
+      fetchChicks();
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    } finally {
+      setMarkingDeceased(false);
+    }
+  };
+
   const getAgeInDays = (hatchDate: string) => {
     return differenceInDays(new Date(), new Date(hatchDate));
   };
 
   const getAgeProgress = (ageInDays: number) => {
-    // 84 days (12 weeks) is when they're fully ready to join flock
     return Math.min((ageInDays / 84) * 100, 100);
   };
 
@@ -227,17 +260,27 @@ export default function ChickNursery() {
                       <Badge className={statusInfo.color}>{statusInfo.label}</Badge>
                     </div>
 
-                    {/* Graduate Button */}
-                    {isReadyToGraduate && (
+                    {/* Actions */}
+                    <div className="flex gap-2">
+                      {isReadyToGraduate && (
+                        <Button 
+                          className="flex-1 gap-2 bg-farm-green hover:bg-farm-green/90"
+                          size="sm"
+                          onClick={() => handleGraduate(chick.id)}
+                        >
+                          <GraduationCap className="h-4 w-4" />
+                          Graduate
+                        </Button>
+                      )}
                       <Button 
-                        className="w-full gap-2 bg-farm-green hover:bg-farm-green/90"
-                        onClick={() => handleGraduate(chick.id)}
+                        variant="ghost" 
+                        size="sm"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => setDeceasedChick(chick)}
                       >
-                        <GraduationCap className="h-4 w-4" />
-                        Graduate to Farm Bird
-                        <ArrowRight className="h-3 w-3" />
+                        <Skull className="h-4 w-4" />
                       </Button>
-                    )}
+                    </div>
                   </CardContent>
                 </Card>
               );
@@ -245,6 +288,28 @@ export default function ChickNursery() {
           </div>
         )}
       </div>
+
+      {/* Mark Deceased Confirmation */}
+      <AlertDialog open={!!deceasedChick} onOpenChange={(open) => { if (!open) setDeceasedChick(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mark chick as deceased?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove the {deceasedChick?.breed?.local_name || 'chick'} (hatched {deceasedChick ? format(new Date(deceasedChick.hatch_date), 'MMM d') : ''}) from the active nursery. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={markingDeceased}>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={handleMarkDeceased} 
+              disabled={markingDeceased}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {markingDeceased ? 'Updating...' : "Didn't Make It"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }

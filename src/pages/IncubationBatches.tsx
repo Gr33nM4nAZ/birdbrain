@@ -1119,6 +1119,60 @@ export default function IncubationBatches() {
           </AlertDialogContent>
         </AlertDialog>
 
+        {/* End Batch Dialog */}
+        <AlertDialog open={!!endBatch} onOpenChange={(open) => { if (!open) { setEndBatch(null); setEndBatchHatchedCount(''); } }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>End Batch: {endBatch?.batch_name}</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="space-y-3">
+                  <p>Complete this batch and free the incubator for the next hatch.</p>
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="bg-muted/50 rounded-lg p-3 text-center">
+                      <p className="text-2xl font-bold font-heading">{endBatch?.total_eggs_set}</p>
+                      <p className="text-xs text-muted-foreground">Eggs Set</p>
+                    </div>
+                    <div className="bg-muted/50 rounded-lg p-3 text-center">
+                      <p className="text-2xl font-bold font-heading">
+                        {endBatch?.total_hatched || endBatchHatchedCount || 0}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Hatched</p>
+                    </div>
+                  </div>
+                  {(!endBatch?.total_hatched || endBatch.total_hatched === 0) && (
+                    <div className="space-y-2">
+                      <Label htmlFor="hatched_count">How many chicks hatched?</Label>
+                      <Input
+                        id="hatched_count"
+                        type="number"
+                        min="0"
+                        max={endBatch?.total_eggs_set}
+                        value={endBatchHatchedCount}
+                        onChange={(e) => setEndBatchHatchedCount(e.target.value)}
+                        placeholder="Enter hatched count"
+                      />
+                    </div>
+                  )}
+                  {(endBatch?.total_hatched || parseInt(endBatchHatchedCount) > 0) && endBatch?.total_eggs_set && (
+                    <div className="text-center">
+                      <p className="text-sm text-muted-foreground">Hatch Rate</p>
+                      <p className="text-xl font-bold text-farm-green">
+                        {Math.round(((endBatch.total_hatched || parseInt(endBatchHatchedCount) || 0) / endBatch.total_eggs_set) * 100)}%
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={endBatchEnding}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleEndBatch} disabled={endBatchEnding} className="bg-farm-green hover:bg-farm-green/90">
+                {endBatchEnding ? 'Completing...' : 'Complete Batch'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {/* No incubators warning */}
         {incubators.length === 0 && !loading && (
           <Card className="border-status-warning/30 bg-status-warning/5">
