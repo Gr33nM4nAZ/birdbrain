@@ -50,7 +50,8 @@ interface DutyDetail {
 }
 
 interface HatchCheckModeProps {
-  duty: DutyDetail;
+  duty?: DutyDetail;
+  batchId?: string;
   onComplete: () => void;
 }
 
