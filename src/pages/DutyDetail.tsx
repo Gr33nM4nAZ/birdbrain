@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { 
   ArrowLeft, Clock, Trophy, CheckCircle2, User, 
   Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode,
-  RotateCcw, Save
+  RotateCcw, Save, Egg
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -19,6 +19,7 @@ import { PointsEarned } from '@/components/duties/PointsEarned';
 import { AssignmentDialog } from '@/components/duties/AssignmentDialog';
 import { EggCollectionMode } from '@/components/duties/EggCollectionMode';
 import { HatchCheckMode } from '@/components/duties/HatchCheckMode';
+import { CandlingDialog } from '@/components/hatchery/CandlingDialog';
 import { useToast } from '@/hooks/use-toast';
 import confetti from 'canvas-confetti';
 
@@ -65,6 +66,7 @@ export default function DutyDetail() {
   const [showPointsAnimation, setShowPointsAnimation] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<string[]>([]);
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [showCandlingDialog, setShowCandlingDialog] = useState(false);
 
   useEffect(() => {
     if (id && currentFarm) {
@@ -307,6 +309,10 @@ export default function DutyDetail() {
     (templateName.includes('hatch') && templateName.includes('check')) ||
     assetType === 'incubator';
 
+  // Detect if this is a Candling duty
+  const isCandlingDuty = templateName.includes('candl');
+  const relatedBatchId = (duty as any).related_batch_id || null;
+
   // Render specialized Egg Collection UI with location context
   if (isEggCollectionDuty && duty.status !== 'completed') {
     return (
@@ -416,6 +422,25 @@ export default function DutyDetail() {
           </CardContent>
         </Card>
 
+        {/* Candling action for candling duties */}
+        {isCandlingDuty && relatedBatchId && duty.status !== 'completed' && (
+          <Card className="shadow-warm border-primary/20">
+            <CardContent className="py-4">
+              <Button 
+                className="w-full gap-2" 
+                size="lg"
+                onClick={() => setShowCandlingDialog(true)}
+              >
+                <Egg className="h-5 w-5" />
+                Log Candling — Mark Each Egg
+              </Button>
+              <p className="text-xs text-muted-foreground text-center mt-2">
+                Mark eggs as viable, infertile, early quit, or blood ring
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Checklist */}
         {steps.length > 0 && (
           <Card className="shadow-warm">
@@ -489,6 +514,22 @@ export default function DutyDetail() {
         currentAssigneeId={duty.assigned_to_user_id}
         onAssigned={fetchDuty}
       />
+
+      {/* Candling Dialog for per-egg status marking */}
+      {isCandlingDuty && relatedBatchId && currentFarm && (
+        <CandlingDialog
+          open={showCandlingDialog}
+          onOpenChange={setShowCandlingDialog}
+          batchId={relatedBatchId}
+          batchName={name}
+          farmId={currentFarm.id}
+          onComplete={() => {
+            setShowCandlingDialog(false);
+            // Auto-complete the duty after candling
+            handleComplete();
+          }}
+        />
+      )}
     </AppLayout>
   );
 }

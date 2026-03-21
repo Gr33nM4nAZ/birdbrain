@@ -799,7 +799,7 @@ export default function IncubationBatches() {
                   View Details
                   <ArrowRight className="h-3 w-3" />
                 </Button>
-                {(daysUntilHatch <= 0 || batch.status === 'hatched') && (
+                {(daysUntilHatch <= 0 || currentDay > batch.incubation_period_days || batch.status === 'hatched') && (
                   <>
                     <Button
                       size="sm"
