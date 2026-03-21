@@ -363,7 +363,9 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
     onError: (err) => toast({ variant: 'destructive', title: 'Voice Error', description: err }),
   });
 
-  const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Hatch Check';
+  const name = duty?.farm_duty?.custom_name || duty?.farm_duty?.global_duty_template?.template_name || 'Record Hatch';
+  const backLink = duty ? '/duties' : '/incubation-batches';
+  const backLabel = duty ? 'Back to Duties' : 'Back to Batches';
 
   return (
     <AppLayout>
