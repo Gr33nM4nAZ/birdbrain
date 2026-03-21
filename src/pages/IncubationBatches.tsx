@@ -95,6 +95,7 @@ const statusLabels: Record<string, string> = {
   candling: 'Candling',
   lockdown: 'Lockdown',
   hatching: 'Hatching',
+  hatched: 'Hatched',
   completed: 'Completed',
   failed: 'Failed',
 };
