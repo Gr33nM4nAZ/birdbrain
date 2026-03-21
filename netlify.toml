@@ -2,13 +2,6 @@
   command = "npm run build"
   publish = "dist"
 
-# SEO: expose a dynamic sitemap for crawlers
-[[redirects]]
-  from = "/sitemap.xml"
-  to = "https://wkejamocxfgqqtqwgpby.supabase.co/functions/v1/sitemap"
-  status = 200
-  force = true
-
 # SPA fallback for client-side routing
 [[redirects]]
   from = "/*"
