@@ -19,6 +19,10 @@ export function CookieConsent() {
   const handleAccept = () => {
     localStorage.setItem("birdbrain_cookie_consent", "accepted");
     setIsVisible(false);
+    // Initialize GA4 immediately so no reload is needed
+    if (typeof window.gtag === "function") {
+      window.gtag("config", "G-V2KLFMBBE1");
+    }
   };
 
   const handleDecline = () => {
