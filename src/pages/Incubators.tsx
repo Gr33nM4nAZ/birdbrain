@@ -227,7 +227,7 @@ export default function Incubators() {
 
     toast({ title: 'Incubator added!' });
     setDialogOpen(false);
-    setFormData({ name: '', model: '', capacity_eggs: '', location_description: '', notes: '' });
+    setFormData({ name: '', model: '', capacity_eggs: '', location_description: '', notes: '', humidity_checks_per_day: '1' });
     fetchIncubators();
   };
 
