@@ -108,6 +108,8 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
   const brooderNames = brooders.map(b => b.name);
   const { parseTranscript } = useChickVoiceCommands(brooderNames);
 
+  const resolvedBatchId = duty?.related_batch_id || directBatchId || null;
+
   // Fetch brooders and batch info
   useEffect(() => {
     if (!currentFarm) return;
@@ -115,9 +117,9 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
       const [brooderRes, batchRes] = await Promise.all([
         supabase.from('brooders').select('id, name, capacity_chicks, is_occupied')
           .eq('farm_id', currentFarm.id).eq('is_active', true),
-        duty.related_batch_id
+        resolvedBatchId
           ? supabase.from('incubation_batches').select('id, batch_name, egg_count, farm_breed_id')
-              .eq('id', duty.related_batch_id).single()
+              .eq('id', resolvedBatchId).single()
           : Promise.resolve({ data: null }),
       ]);
       const b = (brooderRes.data || []) as Brooder[];
@@ -126,7 +128,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
       if (batchRes.data) setBatchInfo(batchRes.data as any);
     };
     fetchData();
-  }, [currentFarm, duty.related_batch_id]);
+  }, [currentFarm, resolvedBatchId]);
 
   // Auto-start duty
   useEffect(() => {
