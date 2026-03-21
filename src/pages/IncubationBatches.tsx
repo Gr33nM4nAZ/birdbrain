@@ -812,8 +812,8 @@ export default function IncubationBatches() {
                     </Button>
                     <Button 
                       size="sm" 
-                      variant="default"
-                      className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
+                      variant="destructive"
+                      className="w-full gap-1"
                       onClick={() => {
                         setEndBatch(batch);
                         setEndBatchHatchedCount(String(batch.total_hatched || ''));
