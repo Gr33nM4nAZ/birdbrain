@@ -50,7 +50,8 @@ interface DutyDetail {
 }
 
 interface HatchCheckModeProps {
-  duty: DutyDetail;
+  duty?: DutyDetail;
+  batchId?: string;
   onComplete: () => void;
 }
 
@@ -72,7 +73,7 @@ interface StagedGroup {
   chicks: StagedChick[];
 }
 
-export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
+export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: HatchCheckModeProps) {
   const { isFreeTier } = useSubscription();
   const navigate = useNavigate();
   const { currentFarm } = useFarm();
@@ -107,6 +108,8 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
   const brooderNames = brooders.map(b => b.name);
   const { parseTranscript } = useChickVoiceCommands(brooderNames);
 
+  const resolvedBatchId = duty?.related_batch_id || directBatchId || null;
+
   // Fetch brooders and batch info
   useEffect(() => {
     if (!currentFarm) return;
@@ -114,9 +117,9 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
       const [brooderRes, batchRes] = await Promise.all([
         supabase.from('brooders').select('id, name, capacity_chicks, is_occupied')
           .eq('farm_id', currentFarm.id).eq('is_active', true),
-        duty.related_batch_id
+        resolvedBatchId
           ? supabase.from('incubation_batches').select('id, batch_name, egg_count, farm_breed_id')
-              .eq('id', duty.related_batch_id).single()
+              .eq('id', resolvedBatchId).single()
           : Promise.resolve({ data: null }),
       ]);
       const b = (brooderRes.data || []) as Brooder[];
@@ -125,14 +128,14 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
       if (batchRes.data) setBatchInfo(batchRes.data as any);
     };
     fetchData();
-  }, [currentFarm, duty.related_batch_id]);
+  }, [currentFarm, resolvedBatchId]);
 
-  // Auto-start duty
+  // Auto-start duty (only when launched from a duty)
   useEffect(() => {
-    if (duty.status === 'pending') {
+    if (duty && duty.status === 'pending') {
       supabase.from('duty_instances').update({ status: 'in_progress', started_at: new Date().toISOString() }).eq('id', duty.id);
     }
-  }, [duty.id, duty.status]);
+  }, [duty?.id, duty?.status]);
 
   const totalStagedChicks = stagedGroups.reduce((sum, g) => sum + g.chicks.length, 0);
 
@@ -360,14 +363,16 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
     onError: (err) => toast({ variant: 'destructive', title: 'Voice Error', description: err }),
   });
 
-  const name = duty.farm_duty.custom_name || duty.farm_duty.global_duty_template?.template_name || 'Hatch Check';
+  const name = duty?.farm_duty?.custom_name || duty?.farm_duty?.global_duty_template?.template_name || 'Record Hatch';
+  const backLink = duty ? '/duties' : '/incubation-batches';
+  const backLabel = duty ? 'Back to Duties' : 'Back to Batches';
 
   return (
     <AppLayout>
       <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-32">
         {/* Header */}
         <Button variant="ghost" asChild className="mb-2">
-          <Link to="/duties"><ArrowLeft className="h-4 w-4 mr-2" />Back to Duties</Link>
+          <Link to={backLink}><ArrowLeft className="h-4 w-4 mr-2" />{backLabel}</Link>
         </Button>
 
         <Card className="shadow-warm">

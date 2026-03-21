@@ -66,6 +66,7 @@ import Privacy from "./pages/Privacy";
 // import CreditsHistory from "./pages/CreditsHistory";
 import Notifications from "./pages/Notifications";
 import ScanHandler from "./pages/ScanHandler";
+import HatchRecord from "./pages/HatchRecord";
 import Stations from "./pages/Stations";
 // Referrals page hidden for MVP launch - import preserved for future use
 // import Referrals from "./pages/Referrals";
@@ -129,6 +130,7 @@ const App = () => (
                     <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
                     <Route path="/incubators" element={<ProtectedRoute><Incubators /></ProtectedRoute>} />
                     <Route path="/incubation-batches" element={<ProtectedRoute><IncubationBatches /></ProtectedRoute>} />
+                    <Route path="/hatch-check/:batchId" element={<ProtectedRoute><HatchRecord /></ProtectedRoute>} />
                     <Route path="/brooders" element={<ProtectedRoute><Brooders /></ProtectedRoute>} />
                     <Route path="/chick-nursery" element={<ProtectedRoute><ChickNursery /></ProtectedRoute>} />
                     <Route path="/duties" element={<ProtectedRoute><Duties /></ProtectedRoute>} />

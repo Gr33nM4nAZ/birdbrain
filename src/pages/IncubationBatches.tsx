@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { useSubscription } from '@/hooks/useSubscription';
@@ -32,7 +32,7 @@ import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
 import { EggSelector } from '@/components/hatchery/EggSelector';
 import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Progress } from '@/components/ui/progress';
-import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info } from 'lucide-react';
+import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info, Baby } from 'lucide-react';
 import { CandlingDialog } from '@/components/hatchery/CandlingDialog';
 import { createMilestoneDuties } from '@/lib/incubationMilestones';
 import { format, differenceInDays, addDays } from 'date-fns';
@@ -123,6 +123,7 @@ export default function IncubationBatches() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const { canUseIncubation, isFreeTier } = useSubscription();
   const [batches, setBatches] = useState<IncubationBatch[]>([]);
   const [incubators, setIncubators] = useState<Tables<'incubators'>[]>([]);
@@ -799,18 +800,29 @@ export default function IncubationBatches() {
                   <ArrowRight className="h-3 w-3" />
                 </Button>
                 {(daysUntilHatch <= 0 || batch.status === 'hatched') && (
-                  <Button 
-                    size="sm" 
-                    variant="default"
-                    className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
-                    onClick={() => {
-                      setEndBatch(batch);
-                      setEndBatchHatchedCount(String(batch.total_hatched || ''));
-                    }}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    End Batch
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full gap-1"
+                      onClick={() => navigate(`/hatch-check/${batch.id}`)}
+                    >
+                      <Baby className="h-4 w-4" />
+                      Record Hatch
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="default"
+                      className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
+                      onClick={() => {
+                        setEndBatch(batch);
+                        setEndBatchHatchedCount(String(batch.total_hatched || ''));
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      End Batch
+                    </Button>
+                  </>
                 )}
               </>
             ) : (
@@ -1200,6 +1212,10 @@ export default function IncubationBatches() {
                   </div>
                   {(!endBatch?.total_hatched || endBatch.total_hatched === 0) && (
                     <div className="space-y-2">
+                      <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs">
+                        <Info className="h-4 w-4 mt-0.5 shrink-0" />
+                        <span>No chicks have been recorded in brooder yet. Use <strong>"Record Hatch"</strong> first to stage chicks into brooders so they appear in the nursery.</span>
+                      </div>
                       <Label htmlFor="hatched_count">How many chicks hatched?</Label>
                       <Input
                         id="hatched_count"
