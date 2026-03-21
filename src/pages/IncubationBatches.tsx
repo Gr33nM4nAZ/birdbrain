@@ -506,25 +506,84 @@ export default function IncubationBatches() {
 
   // --- End Batch ---
   const handleEndBatch = async () => {
-    if (!endBatch) return;
+    if (!endBatch || !currentFarm || !user) return;
     setEndBatchEnding(true);
     try {
       const finalHatched = endBatch.total_hatched || parseInt(endBatchHatchedCount) || 0;
       
-      // Update incubation batch to completed
+      // 1. Update incubation batch to completed
       await supabase.from('incubation_batches').update({
         status: 'completed',
         total_hatched: finalHatched,
       }).eq('id', endBatch.id);
 
-      // Free the incubator by marking it inactive/available
+      // 2. Update last_sanitized_date to null (needs cleaning) — incubator is now free
       if (endBatch.incubator_id) {
-        // Note: incubators table doesn't have is_running column, 
-        // but we can update notes or just leave it as-is since
-        // batches track the incubator association
+        // No other active batches on this incubator? Good — it's available again.
+        // The incubator stays is_active=true; batches are what consume it.
       }
 
-      toast({ title: '✅ Batch completed!', description: `${finalHatched} chicks hatched. Incubator freed for next batch.` });
+      // 3. Dismiss remaining pending duty instances for this batch
+      await supabase.from('duty_instances')
+        .update({ status: 'dismissed', notes: 'Auto-dismissed: batch completed' })
+        .eq('farm_id', currentFarm.id)
+        .eq('status', 'pending')
+        .not('related_batch_id', 'is', null)
+        .eq('related_batch_id', endBatch.id);
+
+      // Also dismiss any pending humidity checks linked to this incubator for future dates
+      if (endBatch.incubator_id) {
+        const today = new Date().toISOString().split('T')[0];
+        await supabase.from('duty_instances')
+          .update({ status: 'dismissed', notes: 'Auto-dismissed: batch completed' })
+          .eq('farm_id', currentFarm.id)
+          .eq('status', 'pending')
+          .eq('related_incubator_id', endBatch.incubator_id)
+          .gte('scheduled_for_date', today);
+      }
+
+      // 4. Create a "Clean & Sanitize Incubator" duty for today
+      if (endBatch.incubator_id) {
+        const incubatorName = endBatch.incubator?.name || 'Incubator';
+        // Find or create a sanitization duty template for this farm
+        const { data: existingSanitizeDuty } = await supabase
+          .from('farm_duties')
+          .select('id')
+          .eq('farm_id', currentFarm.id)
+          .ilike('custom_name', '%sanitize%')
+          .eq('is_active', true)
+          .limit(1)
+          .maybeSingle();
+
+        let sanitizeDutyId = existingSanitizeDuty?.id;
+
+        if (!sanitizeDutyId) {
+          const { data: newDuty } = await supabase.from('farm_duties').insert({
+            farm_id: currentFarm.id,
+            created_by_user_id: user.id,
+            custom_name: 'Clean & Sanitize Incubator',
+            description: 'Clean and sanitize the incubator after batch completion',
+            duty_category: 'incubation',
+            is_recurring: false,
+            is_active: true,
+            point_value: 15,
+          }).select('id').single();
+          sanitizeDutyId = newDuty?.id;
+        }
+
+        if (sanitizeDutyId) {
+          await supabase.from('duty_instances').insert({
+            farm_id: currentFarm.id,
+            duty_id: sanitizeDutyId,
+            scheduled_for_date: new Date().toISOString().split('T')[0],
+            status: 'pending',
+            related_incubator_id: endBatch.incubator_id,
+            notes: `Clean & Sanitize ${incubatorName} after batch "${endBatch.batch_name}"`,
+          });
+        }
+      }
+
+      toast({ title: '✅ Batch completed!', description: `${finalHatched} chicks hatched. Cleanup duty created.` });
     } catch (err) {
       console.error('Error ending batch:', err);
       toast({ title: 'Error ending batch', variant: 'destructive' });

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -46,6 +47,7 @@ export default function Incubators() {
     capacity_eggs: '',
     location_description: '',
     notes: '',
+    humidity_checks_per_day: '1',
   });
 
   // Show locked page for Free tier users
@@ -216,7 +218,8 @@ export default function Incubators() {
       capacity_eggs: parseInt(formData.capacity_eggs),
       location_description: formData.location_description || null,
       notes: formData.notes || null,
-    });
+      humidity_checks_per_day: parseInt(formData.humidity_checks_per_day) || 1,
+    } as any);
 
     if (error) {
       toast({ title: 'Error creating incubator', description: error.message, variant: 'destructive' });
@@ -225,7 +228,7 @@ export default function Incubators() {
 
     toast({ title: 'Incubator added!' });
     setDialogOpen(false);
-    setFormData({ name: '', model: '', capacity_eggs: '', location_description: '', notes: '' });
+    setFormData({ name: '', model: '', capacity_eggs: '', location_description: '', notes: '', humidity_checks_per_day: '1' });
     fetchIncubators();
   };
 
@@ -303,6 +306,24 @@ export default function Incubators() {
                     onChange={(e) => setFormData(prev => ({ ...prev, location_description: e.target.value }))}
                     placeholder="e.g., Barn, Shelf 2"
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="humidity_checks">Humidity Checks Per Day</Label>
+                  <Select
+                    value={formData.humidity_checks_per_day}
+                    onValueChange={(v) => setFormData(prev => ({ ...prev, humidity_checks_per_day: v }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1× daily</SelectItem>
+                      <SelectItem value="2">2× daily (Morning & Evening)</SelectItem>
+                      <SelectItem value="3">3× daily (AM, Noon, PM)</SelectItem>
+                      <SelectItem value="4">4× daily (every 6 hours)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">How often to check humidity & temp during incubation</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="notes">Notes</Label>

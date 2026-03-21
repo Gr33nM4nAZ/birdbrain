@@ -583,8 +583,15 @@ async function generateIncubationMilestoneDuties(supabase: any, eligibleFarmIds:
 
 // ─── PART 4: Daily Humidity & Temp Check duties ───
 
+const TIME_OF_DAY_LABELS: Record<number, string[]> = {
+  1: [''],
+  2: ['Morning', 'Evening'],
+  3: ['Morning', 'Afternoon', 'Evening'],
+  4: ['Early Morning', 'Late Morning', 'Afternoon', 'Evening'],
+};
+
 async function generateHumidityCheckDuties(supabase: any, eligibleFarmIds: Set<string>): Promise<number> {
-  // Get all active incubation batches (same query criteria as Part 3)
+  // Get all active incubation batches with incubator settings
   const { data: allBatches, error: batchError } = await supabase
     .from('incubation_batches')
     .select('id, farm_id, batch_name, incubator_id')
@@ -594,10 +601,22 @@ async function generateHumidityCheckDuties(supabase: any, eligibleFarmIds: Set<s
   const batches = (allBatches || []).filter((b: any) => eligibleFarmIds.has(b.farm_id));
   if (batches.length === 0) { console.log('No active batches for humidity checks in eligible farms'); return 0; }
 
+  // Fetch incubator settings for humidity_checks_per_day
+  const incubatorIds = [...new Set(batches.map((b: any) => b.incubator_id))];
+  const { data: incubatorData } = await supabase
+    .from('incubators')
+    .select('id, humidity_checks_per_day')
+    .in('id', incubatorIds);
+
+  const incubatorFreq: Record<string, number> = {};
+  for (const inc of (incubatorData || [])) {
+    incubatorFreq[inc.id] = inc.humidity_checks_per_day || 1;
+  }
+
   const farmIds = batches.map((b: any) => b.farm_id);
   const farmTimezones = await getFarmTimezones(supabase, farmIds);
 
-  // Group by farm, then dedupe by incubator (one duty per incubator per day)
+  // Group by farm, then dedupe by incubator
   const incubatorsByFarm: Record<string, Map<string, any>> = {};
   for (const batch of batches) {
     if (!incubatorsByFarm[batch.farm_id]) incubatorsByFarm[batch.farm_id] = new Map();
@@ -611,23 +630,27 @@ async function generateHumidityCheckDuties(supabase: any, eligibleFarmIds: Set<s
   for (const [farmId, incubatorMap] of Object.entries(incubatorsByFarm)) {
     const today = getFarmToday(farmTimezones[farmId] || null);
 
-    // Check existing humidity duties for today
+    // Count existing humidity duties for today per incubator
     const { data: existingDuties } = await supabase
       .from('duty_instances')
-      .select('related_incubator_id, notes')
+      .select('related_incubator_id')
       .eq('farm_id', farmId)
       .eq('scheduled_for_date', today)
       .not('related_incubator_id', 'is', null)
       .ilike('notes', '%humidity%');
 
-    const existingIncubatorIds = new Set(
-      (existingDuties || []).map((d: any) => d.related_incubator_id)
-    );
+    const existingCountByIncubator: Record<string, number> = {};
+    for (const d of (existingDuties || [])) {
+      existingCountByIncubator[d.related_incubator_id] = (existingCountByIncubator[d.related_incubator_id] || 0) + 1;
+    }
 
     const dutiesToCreate: any[] = [];
 
     for (const [incubatorId, batch] of incubatorMap.entries()) {
-      if (existingIncubatorIds.has(incubatorId)) continue;
+      const frequency = Math.min(Math.max(incubatorFreq[incubatorId] || 1, 1), 4);
+      const existingCount = existingCountByIncubator[incubatorId] || 0;
+      
+      if (existingCount >= frequency) continue;
 
       const dutyId = await getOrCreateFarmDuty(
         supabase, farmId, 'incubation',
@@ -637,14 +660,19 @@ async function generateHumidityCheckDuties(supabase: any, eligibleFarmIds: Set<s
       );
       if (!dutyId) continue;
 
-      dutiesToCreate.push({
-        farm_id: farmId,
-        duty_id: dutyId,
-        scheduled_for_date: today,
-        status: 'pending',
-        related_incubator_id: incubatorId,
-        notes: `Humidity & Temp Check for ${batch.batch_name}`,
-      });
+      const labels = TIME_OF_DAY_LABELS[frequency] || [''];
+      // Create only the missing checks
+      for (let i = existingCount; i < frequency; i++) {
+        const timeLabel = labels[i] ? ` (${labels[i]})` : '';
+        dutiesToCreate.push({
+          farm_id: farmId,
+          duty_id: dutyId,
+          scheduled_for_date: today,
+          status: 'pending',
+          related_incubator_id: incubatorId,
+          notes: `Humidity & Temp Check${timeLabel} for ${batch.batch_name}`,
+        });
+      }
     }
 
     if (dutiesToCreate.length > 0) {

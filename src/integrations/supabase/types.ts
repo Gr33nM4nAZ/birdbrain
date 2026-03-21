@@ -2958,6 +2958,7 @@ export type Database = {
           created_at: string | null
           created_by_user_id: string
           farm_id: string
+          humidity_checks_per_day: number
           id: string
           is_active: boolean
           last_sanitized_date: string | null
@@ -2973,6 +2974,7 @@ export type Database = {
           created_at?: string | null
           created_by_user_id: string
           farm_id: string
+          humidity_checks_per_day?: number
           id?: string
           is_active?: boolean
           last_sanitized_date?: string | null
@@ -2988,6 +2990,7 @@ export type Database = {
           created_at?: string | null
           created_by_user_id?: string
           farm_id?: string
+          humidity_checks_per_day?: number
           id?: string
           is_active?: boolean
           last_sanitized_date?: string | null
