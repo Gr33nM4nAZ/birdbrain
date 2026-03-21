@@ -17,14 +17,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  ArrowLeft, Baby, Mic, MicOff, Loader2, CheckCircle2, Trash2, Plus, Volume2, Sparkles
+  ArrowLeft, Baby, Mic, MicOff, Loader2, CheckCircle2, Trash2, Plus, Volume2, Sparkles, CalendarIcon
 } from 'lucide-react';
 import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 import { useOfflineSync, PendingChickGroup } from '@/hooks/useOfflineSync';
 import { OfflineIndicator } from '@/components/OfflineIndicator';
+import { format } from 'date-fns';
 
 interface DutyDetail {
   id: string;
