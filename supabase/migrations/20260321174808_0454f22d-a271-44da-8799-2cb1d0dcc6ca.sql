@@ -1,0 +1,1 @@
+ALTER TABLE public.incubators ADD COLUMN IF NOT EXISTS humidity_checks_per_day INTEGER NOT NULL DEFAULT 1;
