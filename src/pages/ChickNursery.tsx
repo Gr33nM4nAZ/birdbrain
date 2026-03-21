@@ -132,8 +132,8 @@ export default function ChickNursery() {
     return { label: 'Ready to graduate!', color: 'text-farm-green' };
   };
 
-  const handleGraduate = async (chickId: string) => {
-    toast({ title: 'Coming soon!', description: 'Graduate to farm bird feature will be available soon.' });
+  const handleGraduate = (chick: BrooderChick) => {
+    setGraduateChick(chick);
   };
 
   // Group chicks by age cohort
