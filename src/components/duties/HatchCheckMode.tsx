@@ -1,14 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
-import { useElevenLabsVoice } from '@/hooks/useElevenLabsVoice';
-import { useChickVoiceCommands, ChickCommand } from '@/hooks/useChickVoiceCommands';
-import { useAudioFeedback } from '@/hooks/useAudioFeedback';
-import { useVoiceReadback } from '@/hooks/useVoiceReadback';
-import { useSubscription } from '@/hooks/useSubscription';
 import { AppLayout } from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,13 +11,11 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  ArrowLeft, Baby, Mic, MicOff, Loader2, CheckCircle2, Trash2, Plus, Volume2, Sparkles, CalendarIcon
+  ArrowLeft, Baby, Loader2, CheckCircle2, Trash2, Plus, CalendarIcon
 } from 'lucide-react';
-import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 import { useOfflineSync, PendingChickGroup } from '@/hooks/useOfflineSync';
@@ -74,39 +67,21 @@ interface StagedGroup {
 }
 
 export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: HatchCheckModeProps) {
-  const { isFreeTier } = useSubscription();
-  const navigate = useNavigate();
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
-  const { play: playAudio } = useAudioFeedback();
-  const { speakConfirmation, stopSpeaking, isSpeaking, voiceMode, setVoiceMode } = useVoiceReadback();
   const { isOnline, pendingCount, isSyncing, storeOfflineChicks, syncAll } = useOfflineSync();
 
   const [brooders, setBrooders] = useState<Brooder[]>([]);
   const [activeBrooder, setActiveBrooder] = useState<Brooder | null>(null);
   const [stagedGroups, setStagedGroups] = useState<StagedGroup[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [manualCount, setManualCount] = useState('');
   const [hatchDate, setHatchDate] = useState<Date>(new Date());
   const [manualSex, setManualSex] = useState<'unknown' | 'male' | 'female'>('unknown');
 
   // Batch info
   const [batchInfo, setBatchInfo] = useState<{ id: string; batch_name: string; egg_count: number; farm_breed_id: string } | null>(null);
-
-  const stagedGroupsRef = useRef<StagedGroup[]>([]);
-  const pendingConfirmationRef = useRef(false);
-  const speakConfirmationRef = useRef(speakConfirmation);
-  const stopSpeakingRef = useRef(stopSpeaking);
-  const confirmAndSaveRef = useRef<(() => Promise<void>) | null>(null);
-
-  useEffect(() => { stagedGroupsRef.current = stagedGroups; }, [stagedGroups]);
-  useEffect(() => { pendingConfirmationRef.current = pendingConfirmation; }, [pendingConfirmation]);
-  useEffect(() => { speakConfirmationRef.current = speakConfirmation; stopSpeakingRef.current = stopSpeaking; }, [speakConfirmation, stopSpeaking]);
-
-  const brooderNames = brooders.map(b => b.name);
-  const { parseTranscript } = useChickVoiceCommands(brooderNames);
 
   const resolvedBatchId = duty?.related_batch_id || directBatchId || null;
 
@@ -159,37 +134,11 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
     } else {
       setStagedGroups(prev => [...prev, { brooderId: activeBrooder.id, brooder: activeBrooder, chicks: newChicks }]);
     }
-    playAudio('egg_staged');
-  }, [activeBrooder, stagedGroups, playAudio, toast]);
+  }, [activeBrooder, stagedGroups, toast]);
 
   const clearStaged = useCallback(() => {
     setStagedGroups([]);
-    setPendingConfirmation(false);
   }, []);
-
-  const buildReadbackText = useCallback((): string => {
-    const groups = stagedGroupsRef.current;
-    if (groups.length === 0) return '';
-    const parts = groups.map(g => {
-      const maleCount = g.chicks.filter(c => c.sex === 'male').length;
-      const femaleCount = g.chicks.filter(c => c.sex === 'female').length;
-      const unknownCount = g.chicks.filter(c => c.sex === 'unknown').length;
-      const sexParts: string[] = [];
-      if (femaleCount > 0) sexParts.push(`${femaleCount} female`);
-      if (maleCount > 0) sexParts.push(`${maleCount} male`);
-      if (unknownCount > 0) sexParts.push(`${unknownCount} unsexed`);
-      return `${g.chicks.length} chicks (${sexParts.join(', ')}) into ${g.brooder.name} with ${g.brooder.capacity_chicks} capacity`;
-    });
-    return `We got ${parts.join(', and ')}. Would you like me to save?`;
-  }, []);
-
-  const triggerReadback = useCallback(async () => {
-    const text = buildReadbackText();
-    if (!text) return;
-    playAudio('readback');
-    setPendingConfirmation(true);
-    await speakConfirmationRef.current(text);
-  }, [buildReadbackText, playAudio]);
 
   const confirmAndSave = useCallback(async () => {
     if (!currentFarm || !user || stagedGroups.length === 0) return;
@@ -204,7 +153,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
           brooder: { name: group.brooder.name, capacity_chicks: group.brooder.capacity_chicks },
           farmId: currentFarm.id,
           userId: user.id,
-          farmBreedId: batchInfo?.farm_breed_id || '',
+          farmBreedId: batchInfo?.farm_breed_id || null,
           incubationBatchId: batchInfo?.id || null,
           chicks: group.chicks.map(c => ({ sex: c.sex })),
           createdAt: new Date().toISOString(),
@@ -213,9 +162,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
         }));
         await storeOfflineChicks(offlineGroups);
 
-        playAudio('save_success');
         setStagedGroups([]);
-        setPendingConfirmation(false);
         confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 }, colors: ['#4a7c59', '#d4a574', '#f4d03f'] });
         toast({ title: `📴 ${totalStagedChicks} chicks saved offline`, description: 'Will sync when back online' });
         setTimeout(() => onComplete(), 1500);
@@ -245,7 +192,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
         const chickRecords = group.chicks.map(c => ({
           brooder_batch_id: batch.id,
           farm_id: currentFarm.id,
-          farm_breed_id: batchInfo?.farm_breed_id || '',
+          farm_breed_id: batchInfo?.farm_breed_id || null,
           hatch_date: hatchDateStr,
           sex: c.sex,
           status: 'healthy',
@@ -268,7 +215,6 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
       // Auto-update presale inventory with actual hatch count
       if (batchInfo?.id) {
         try {
-          // Find presale record linked to this incubation batch
           const { data: presaleRecord } = await supabase
             .from('presale_inventory')
             .select('id')
@@ -282,7 +228,6 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
               notes: `incubation_batch:${batchInfo.id} | Updated with actual hatch count`,
             }).eq('id', presaleRecord.id);
           } else {
-            // Create presale record if none exists
             await supabase.from('presale_inventory').insert({
               farm_id: currentFarm.id,
               farm_breed_id: batchInfo.farm_breed_id,
@@ -300,68 +245,17 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
         }
       }
 
-      playAudio('save_success');
       setStagedGroups([]);
-      setPendingConfirmation(false);
-
       confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 }, colors: ['#4a7c59', '#d4a574', '#f4d03f'] });
       toast({ title: `${totalStagedChicks} chicks saved!` });
 
       setTimeout(() => onComplete(), 1500);
     } catch (err: any) {
-      playAudio('error');
       toast({ variant: 'destructive', title: 'Error saving chicks', description: err.message });
     } finally {
       setIsSaving(false);
     }
-  }, [currentFarm, user, stagedGroups, batchInfo, totalStagedChicks, isOnline, storeOfflineChicks, playAudio, toast, onComplete]);
-
-  confirmAndSaveRef.current = confirmAndSave;
-
-  // Voice handler
-  const handleVoiceTranscript = useCallback(async (text: string) => {
-    const commands = parseTranscript(text);
-    for (const cmd of commands) {
-      switch (cmd.action) {
-        case 'stage_chicks':
-          stageChicks(cmd.count, cmd.sex || 'unknown');
-          toast({ title: `🐣 ${cmd.count} chick${cmd.count > 1 ? 's' : ''} staged` });
-          break;
-        case 'set_brooder':
-          if (cmd.brooder) {
-            const b = brooders.find(br => br.name === cmd.brooder);
-            if (b) { setActiveBrooder(b); toast({ title: `📦 Selected ${b.name}` }); }
-          }
-          break;
-        case 'confirm':
-          if (stagedGroupsRef.current.length > 0) {
-            if (pendingConfirmationRef.current) {
-              stopSpeakingRef.current();
-              setPendingConfirmation(false);
-              setTimeout(() => { confirmAndSaveRef.current?.(); }, 100);
-            } else {
-              triggerReadback();
-            }
-          }
-          break;
-        case 'cancel':
-          stopSpeakingRef.current();
-          clearStaged();
-          playAudio('error');
-          toast({ title: '🗑️ Cleared staged chicks' });
-          break;
-        case 'mic_off':
-          stopListening();
-          playAudio('mic_off');
-          break;
-      }
-    }
-  }, [parseTranscript, stageChicks, brooders, triggerReadback, clearStaged, playAudio, toast]);
-
-  const { isListening, isConnecting, startListening, stopListening } = useElevenLabsVoice({
-    onTranscript: handleVoiceTranscript,
-    onError: (err) => toast({ variant: 'destructive', title: 'Voice Error', description: err }),
-  });
+  }, [currentFarm, user, stagedGroups, batchInfo, totalStagedChicks, isOnline, storeOfflineChicks, toast, onComplete, hatchDate]);
 
   const name = duty?.farm_duty?.custom_name || duty?.farm_duty?.global_duty_template?.template_name || 'Record Hatch';
   const backLink = duty ? '/duties' : '/incubation-batches';
@@ -369,7 +263,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
 
   return (
     <AppLayout>
-      <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-32">
+      <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-16">
         {/* Header */}
         <Button variant="ghost" asChild className="mb-2">
           <Link to={backLink}><ArrowLeft className="h-4 w-4 mr-2" />{backLabel}</Link>
@@ -382,10 +276,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
                 <Baby className="h-5 w-5 text-primary" />
                 {name}
               </CardTitle>
-              <div className="flex items-center gap-2">
-                <OfflineIndicator isOnline={isOnline} pendingCount={pendingCount} isSyncing={isSyncing} onSync={syncAll} compact />
-                {isSpeaking && <Badge variant="outline" className="animate-pulse"><Volume2 className="h-3 w-3 mr-1" />Speaking</Badge>}
-              </div>
+              <OfflineIndicator isOnline={isOnline} pendingCount={pendingCount} isSyncing={isSyncing} onSync={syncAll} compact />
             </div>
           </CardHeader>
           <CardContent>
@@ -482,41 +373,14 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
                 <Button variant="outline" className="flex-1" onClick={clearStaged}>
                   <Trash2 className="h-4 w-4 mr-1" />Clear
                 </Button>
-                <Button className="flex-1" onClick={pendingConfirmation ? confirmAndSave : triggerReadback} disabled={isSaving}>
+                <Button className="flex-1" onClick={confirmAndSave} disabled={isSaving}>
                   {isSaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1" />}
-                  {pendingConfirmation ? 'Confirm Save' : 'Save Chicks'}
+                  Save Chicks
                 </Button>
               </div>
             </CardContent>
           </Card>
         )}
-
-        {/* Voice controls */}
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3">
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <Button
-                    size="lg"
-                    variant={isListening ? 'default' : 'outline'}
-                    className={cn('rounded-full w-16 h-16 shadow-lg', isListening && 'animate-pulse')}
-                    onClick={isListening ? stopListening : startListening}
-                    disabled={isConnecting || !isOnline}
-                  >
-                    {isConnecting ? <Loader2 className="h-6 w-6 animate-spin" /> : isListening ? <Mic className="h-6 w-6" /> : <MicOff className="h-6 w-6" />}
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              {!isOnline && (
-                <TooltipContent>
-                  <p>Voice commands unavailable offline. Use manual entry above.</p>
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </TooltipProvider>
-          {/* HD Voice toggle - currently disabled while we optimize costs */}
-        </div>
       </div>
     </AppLayout>
   );
