@@ -88,6 +88,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [manualCount, setManualCount] = useState('');
+  const [hatchDate, setHatchDate] = useState<Date>(new Date());
   const [manualSex, setManualSex] = useState<'unknown' | 'male' | 'female'>('unknown');
 
   // Batch info
