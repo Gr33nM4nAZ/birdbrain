@@ -145,6 +145,11 @@ export default function IncubationBatches() {
   const [cancelBatch, setCancelBatch] = useState<IncubationBatch | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
+  // End batch dialog state
+  const [endBatch, setEndBatch] = useState<IncubationBatch | null>(null);
+  const [endBatchHatchedCount, setEndBatchHatchedCount] = useState('');
+  const [endBatchEnding, setEndBatchEnding] = useState(false);
+
   // Candling dialog state
   const [candlingBatch, setCandlingBatch] = useState<IncubationBatch | null>(null);
 
