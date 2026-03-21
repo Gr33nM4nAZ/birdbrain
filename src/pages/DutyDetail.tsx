@@ -309,6 +309,10 @@ export default function DutyDetail() {
     (templateName.includes('hatch') && templateName.includes('check')) ||
     assetType === 'incubator';
 
+  // Detect if this is a Candling duty
+  const isCandlingDuty = templateName.includes('candl');
+  const relatedBatchId = (duty as any).related_batch_id || null;
+
   // Render specialized Egg Collection UI with location context
   if (isEggCollectionDuty && duty.status !== 'completed') {
     return (
