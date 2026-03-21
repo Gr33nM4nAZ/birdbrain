@@ -504,6 +504,37 @@ export default function IncubationBatches() {
   const activeBatches = batches.filter(b => !['completed', 'failed'].includes(b.status));
   const completedBatches = batches.filter(b => ['completed', 'failed'].includes(b.status));
 
+  // --- End Batch ---
+  const handleEndBatch = async () => {
+    if (!endBatch) return;
+    setEndBatchEnding(true);
+    try {
+      const finalHatched = endBatch.total_hatched || parseInt(endBatchHatchedCount) || 0;
+      
+      // Update incubation batch to completed
+      await supabase.from('incubation_batches').update({
+        status: 'completed',
+        total_hatched: finalHatched,
+      }).eq('id', endBatch.id);
+
+      // Free the incubator
+      if (endBatch.incubator_id) {
+        await supabase.from('incubators').update({
+          is_running: false,
+        }).eq('id', endBatch.incubator_id);
+      }
+
+      toast({ title: '✅ Batch completed!', description: `${finalHatched} chicks hatched. Incubator freed for next batch.` });
+    } catch (err) {
+      console.error('Error ending batch:', err);
+      toast({ title: 'Error ending batch', variant: 'destructive' });
+    }
+    setEndBatch(null);
+    setEndBatchHatchedCount('');
+    setEndBatchEnding(false);
+    fetchData();
+  };
+
   const getEggCount = () => creationMode === 'select' ? selectedEggs.length : parseInt(formData.total_eggs_set) || 0;
   const getIncubatorName = () => incubators.find(i => i.id === formData.incubator_id)?.name || 'Unknown';
 
