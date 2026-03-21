@@ -217,7 +217,8 @@ export default function Incubators() {
       capacity_eggs: parseInt(formData.capacity_eggs),
       location_description: formData.location_description || null,
       notes: formData.notes || null,
-    });
+      humidity_checks_per_day: parseInt(formData.humidity_checks_per_day) || 1,
+    } as any);
 
     if (error) {
       toast({ title: 'Error creating incubator', description: error.message, variant: 'destructive' });
