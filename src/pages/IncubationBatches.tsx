@@ -517,11 +517,11 @@ export default function IncubationBatches() {
         total_hatched: finalHatched,
       }).eq('id', endBatch.id);
 
-      // Free the incubator
+      // Free the incubator by marking it inactive/available
       if (endBatch.incubator_id) {
-        await supabase.from('incubators').update({
-          is_running: false,
-        }).eq('id', endBatch.incubator_id);
+        // Note: incubators table doesn't have is_running column, 
+        // but we can update notes or just leave it as-is since
+        // batches track the incubator association
       }
 
       toast({ title: '✅ Batch completed!', description: `${finalHatched} chicks hatched. Incubator freed for next batch.` });

@@ -52,19 +52,6 @@ export default function ChickNursery() {
   const [deceasedChick, setDeceasedChick] = useState<BrooderChick | null>(null);
   const [markingDeceased, setMarkingDeceased] = useState(false);
 
-  // Show locked page for Free tier users
-  if (isFreeTier && !canUseIncubation) {
-    return (
-      <AppLayout>
-        <LockedFeaturePage
-          featureName="Chick Nursery"
-          featureDescription="Track chicks from hatch until they join the flock. This feature is available on paid plans."
-          icon={<Baby className="h-8 w-8 text-muted-foreground" />}
-        />
-      </AppLayout>
-    );
-  }
-
   const fetchChicks = async () => {
     if (!currentFarm) return;
     
@@ -92,6 +79,19 @@ export default function ChickNursery() {
   useEffect(() => {
     fetchChicks();
   }, [currentFarm]);
+
+  // Show locked page for Free tier users
+  if (isFreeTier && !canUseIncubation) {
+    return (
+      <AppLayout>
+        <LockedFeaturePage
+          featureName="Chick Nursery"
+          featureDescription="Track chicks from hatch until they join the flock. This feature is available on paid plans."
+          icon={<Baby className="h-8 w-8 text-muted-foreground" />}
+        />
+      </AppLayout>
+    );
+  }
 
   const handleMarkDeceased = async () => {
     if (!deceasedChick) return;
