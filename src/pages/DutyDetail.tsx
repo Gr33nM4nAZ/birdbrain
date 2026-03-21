@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { 
   ArrowLeft, Clock, Trophy, CheckCircle2, User, 
   Building2, Thermometer, Baby, MessageSquare, Camera, ClipboardList, QrCode,
-  RotateCcw, Save
+  RotateCcw, Save, Egg
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFarm } from '@/hooks/useFarm';
@@ -19,6 +19,7 @@ import { PointsEarned } from '@/components/duties/PointsEarned';
 import { AssignmentDialog } from '@/components/duties/AssignmentDialog';
 import { EggCollectionMode } from '@/components/duties/EggCollectionMode';
 import { HatchCheckMode } from '@/components/duties/HatchCheckMode';
+import { CandlingDialog } from '@/components/hatchery/CandlingDialog';
 import { useToast } from '@/hooks/use-toast';
 import confetti from 'canvas-confetti';
 
