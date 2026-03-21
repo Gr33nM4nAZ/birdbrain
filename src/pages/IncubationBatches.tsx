@@ -1212,6 +1212,10 @@ export default function IncubationBatches() {
                   </div>
                   {(!endBatch?.total_hatched || endBatch.total_hatched === 0) && (
                     <div className="space-y-2">
+                      <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs">
+                        <Info className="h-4 w-4 mt-0.5 shrink-0" />
+                        <span>No chicks have been recorded in brooder yet. Use <strong>"Record Hatch"</strong> first to stage chicks into brooders so they appear in the nursery.</span>
+                      </div>
                       <Label htmlFor="hatched_count">How many chicks hatched?</Label>
                       <Input
                         id="hatched_count"
