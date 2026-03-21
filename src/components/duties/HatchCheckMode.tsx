@@ -73,7 +73,7 @@ interface StagedGroup {
   chicks: StagedChick[];
 }
 
-export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
+export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: HatchCheckModeProps) {
   const { isFreeTier } = useSubscription();
   const navigate = useNavigate();
   const { currentFarm } = useFarm();
