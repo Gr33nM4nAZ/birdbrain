@@ -422,6 +422,25 @@ export default function DutyDetail() {
           </CardContent>
         </Card>
 
+        {/* Candling action for candling duties */}
+        {isCandlingDuty && relatedBatchId && duty.status !== 'completed' && (
+          <Card className="shadow-warm border-primary/20">
+            <CardContent className="py-4">
+              <Button 
+                className="w-full gap-2" 
+                size="lg"
+                onClick={() => setShowCandlingDialog(true)}
+              >
+                <Egg className="h-5 w-5" />
+                Log Candling — Mark Each Egg
+              </Button>
+              <p className="text-xs text-muted-foreground text-center mt-2">
+                Mark eggs as viable, infertile, early quit, or blood ring
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Checklist */}
         {steps.length > 0 && (
           <Card className="shadow-warm">
@@ -495,6 +514,22 @@ export default function DutyDetail() {
         currentAssigneeId={duty.assigned_to_user_id}
         onAssigned={fetchDuty}
       />
+
+      {/* Candling Dialog for per-egg status marking */}
+      {isCandlingDuty && relatedBatchId && currentFarm && (
+        <CandlingDialog
+          open={showCandlingDialog}
+          onOpenChange={setShowCandlingDialog}
+          batchId={relatedBatchId}
+          batchName={name}
+          farmId={currentFarm.id}
+          onComplete={() => {
+            setShowCandlingDialog(false);
+            // Auto-complete the duty after candling
+            handleComplete();
+          }}
+        />
+      )}
     </AppLayout>
   );
 }
