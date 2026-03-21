@@ -372,7 +372,7 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
       <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-32">
         {/* Header */}
         <Button variant="ghost" asChild className="mb-2">
-          <Link to="/duties"><ArrowLeft className="h-4 w-4 mr-2" />Back to Duties</Link>
+          <Link to={backLink}><ArrowLeft className="h-4 w-4 mr-2" />{backLabel}</Link>
         </Button>
 
         <Card className="shadow-warm">
