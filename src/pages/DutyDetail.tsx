@@ -66,6 +66,7 @@ export default function DutyDetail() {
   const [showPointsAnimation, setShowPointsAnimation] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<string[]>([]);
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [showCandlingDialog, setShowCandlingDialog] = useState(false);
 
   useEffect(() => {
     if (id && currentFarm) {
