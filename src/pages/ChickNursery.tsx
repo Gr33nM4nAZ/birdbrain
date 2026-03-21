@@ -268,7 +268,7 @@ export default function ChickNursery() {
                         <Button 
                           className="flex-1 gap-2 bg-farm-green hover:bg-farm-green/90"
                           size="sm"
-                          onClick={() => handleGraduate(chick.id)}
+                          onClick={() => handleGraduate(chick)}
                         >
                           <GraduationCap className="h-4 w-4" />
                           Graduate
