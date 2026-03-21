@@ -51,6 +51,7 @@ export default function ChickNursery() {
   const [chicks, setChicks] = useState<BrooderChick[]>([]);
   const [loading, setLoading] = useState(true);
   const [deceasedChick, setDeceasedChick] = useState<BrooderChick | null>(null);
+  const [graduateChick, setGraduateChick] = useState<BrooderChick | null>(null);
   const [markingDeceased, setMarkingDeceased] = useState(false);
 
   const fetchChicks = async () => {
