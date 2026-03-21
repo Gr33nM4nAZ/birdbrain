@@ -10,6 +10,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, ArrowLeft, Users, Mail } from 'lucide-react';
 import { z } from 'zod';
+import { getStoredUtmData } from '@/lib/utmTracker';
+import { supabase } from '@/integrations/supabase/client';
 
 const emailSchema = z.string().email('Please enter a valid email address');
 const passwordSchema = z.string().min(6, 'Password must be at least 6 characters');
@@ -162,6 +164,26 @@ export default function Auth() {
         });
       }
     } else {
+      // Save UTM attribution data
+      try {
+        const utm = getStoredUtmData();
+        const { data: { user: newUser } } = await supabase.auth.getUser();
+        if (newUser && utm) {
+          await supabase.from('signup_attributions' as any).insert({
+            user_id: newUser.id,
+            utm_source: utm.utm_source || null,
+            utm_medium: utm.utm_medium || null,
+            utm_campaign: utm.utm_campaign || null,
+            utm_content: utm.utm_content || null,
+            utm_term: utm.utm_term || null,
+            referrer: utm.referrer || null,
+            landing_url: utm.landing_url || null,
+            landed_at: utm.landed_at || null,
+          });
+        }
+      } catch (e) {
+        console.error('Failed to save UTM attribution:', e);
+      }
       toast({
         title: 'Account created!',
         description: 'Welcome to BirdBrain. Your account is ready.',
