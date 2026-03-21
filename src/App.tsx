@@ -130,6 +130,7 @@ const App = () => (
                     <Route path="/cartons" element={<ProtectedRoute><Cartons /></ProtectedRoute>} />
                     <Route path="/incubators" element={<ProtectedRoute><Incubators /></ProtectedRoute>} />
                     <Route path="/incubation-batches" element={<ProtectedRoute><IncubationBatches /></ProtectedRoute>} />
+                    <Route path="/hatch-check/:batchId" element={<ProtectedRoute><HatchRecord /></ProtectedRoute>} />
                     <Route path="/brooders" element={<ProtectedRoute><Brooders /></ProtectedRoute>} />
                     <Route path="/chick-nursery" element={<ProtectedRoute><ChickNursery /></ProtectedRoute>} />
                     <Route path="/duties" element={<ProtectedRoute><Duties /></ProtectedRoute>} />

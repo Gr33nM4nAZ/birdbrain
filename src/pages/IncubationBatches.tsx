@@ -800,18 +800,29 @@ export default function IncubationBatches() {
                   <ArrowRight className="h-3 w-3" />
                 </Button>
                 {(daysUntilHatch <= 0 || batch.status === 'hatched') && (
-                  <Button 
-                    size="sm" 
-                    variant="default"
-                    className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
-                    onClick={() => {
-                      setEndBatch(batch);
-                      setEndBatchHatchedCount(String(batch.total_hatched || ''));
-                    }}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    End Batch
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full gap-1"
+                      onClick={() => navigate(`/hatch-check/${batch.id}`)}
+                    >
+                      <Baby className="h-4 w-4" />
+                      Record Hatch
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="default"
+                      className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
+                      onClick={() => {
+                        setEndBatch(batch);
+                        setEndBatchHatchedCount(String(batch.total_hatched || ''));
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      End Batch
+                    </Button>
+                  </>
                 )}
               </>
             ) : (
