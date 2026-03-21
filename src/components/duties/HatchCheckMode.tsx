@@ -17,14 +17,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  ArrowLeft, Baby, Mic, MicOff, Loader2, CheckCircle2, Trash2, Plus, Volume2, Sparkles
+  ArrowLeft, Baby, Mic, MicOff, Loader2, CheckCircle2, Trash2, Plus, Volume2, Sparkles, CalendarIcon
 } from 'lucide-react';
 import { ElevenLabsBadge } from '@/components/ElevenLabsBadge';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 import { useOfflineSync, PendingChickGroup } from '@/hooks/useOfflineSync';
 import { OfflineIndicator } from '@/components/OfflineIndicator';
+import { format } from 'date-fns';
 
 interface DutyDetail {
   id: string;
@@ -85,6 +88,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [manualCount, setManualCount] = useState('');
+  const [hatchDate, setHatchDate] = useState<Date>(new Date());
   const [manualSex, setManualSex] = useState<'unknown' | 'male' | 'female'>('unknown');
 
   // Batch info
@@ -216,6 +220,8 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
       }
 
       // Online path
+      const hatchDateStr = format(hatchDate, 'yyyy-MM-dd');
+      
       for (const group of stagedGroups) {
         const { data: batch, error: batchErr } = await supabase
           .from('brooder_batches')
@@ -223,7 +229,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
             brooder_id: group.brooderId,
             farm_id: currentFarm.id,
             created_by_user_id: user.id,
-            start_date: new Date().toISOString().split('T')[0],
+            start_date: hatchDateStr,
             total_chicks_in: group.chicks.length,
             status: 'active',
             incubation_batch_id: batchInfo?.id || null,
@@ -237,7 +243,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
           brooder_batch_id: batch.id,
           farm_id: currentFarm.id,
           farm_breed_id: batchInfo?.farm_breed_id || '',
-          hatch_date: new Date().toISOString().split('T')[0],
+          hatch_date: hatchDateStr,
           sex: c.sex,
           status: 'healthy',
         }));
@@ -246,6 +252,14 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
         if (chickErr) throw chickErr;
 
         await supabase.from('brooders').update({ is_occupied: true }).eq('id', group.brooderId);
+      }
+
+      // Update incubation batch with hatch results
+      if (batchInfo?.id) {
+        await supabase.from('incubation_batches').update({
+          total_hatched: totalStagedChicks,
+          status: 'hatched',
+        }).eq('id', batchInfo.id);
       }
 
       // Auto-update presale inventory with actual hatch count
@@ -375,6 +389,32 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
                 Batch: <span className="font-medium text-foreground">{batchInfo.batch_name}</span> · {batchInfo.egg_count} eggs set
               </div>
             )}
+
+            {/* Hatch date picker */}
+            <div className="space-y-2 mb-4">
+              <Label>Hatch Date</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn("w-full justify-start text-left font-normal", !hatchDate && "text-muted-foreground")}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {format(hatchDate, 'PPP')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={hatchDate}
+                    onSelect={(d) => d && setHatchDate(d)}
+                    disabled={(date) => date > new Date()}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
 
             {/* Brooder selector */}
             <div className="space-y-2 mb-4">
