@@ -32,7 +32,7 @@ import { HatchRateMeter } from '@/components/hatchery/HatchRateMeter';
 import { EggSelector } from '@/components/hatchery/EggSelector';
 import { LockedFeaturePage } from '@/components/UpgradeDialog';
 import { Progress } from '@/components/ui/progress';
-import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info } from 'lucide-react';
+import { FlameKindling, Plus, Egg, Calendar, Thermometer, ArrowRight, CheckCircle2, Package, XCircle, User, Info, Baby } from 'lucide-react';
 import { CandlingDialog } from '@/components/hatchery/CandlingDialog';
 import { createMilestoneDuties } from '@/lib/incubationMilestones';
 import { format, differenceInDays, addDays } from 'date-fns';
