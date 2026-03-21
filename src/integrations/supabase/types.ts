@@ -574,7 +574,7 @@ export type Database = {
         Row: {
           brooder_batch_id: string
           created_at: string | null
-          farm_breed_id: string
+          farm_breed_id: string | null
           farm_id: string
           final_bird_id: string | null
           hatch_date: string
@@ -588,7 +588,7 @@ export type Database = {
         Insert: {
           brooder_batch_id: string
           created_at?: string | null
-          farm_breed_id: string
+          farm_breed_id?: string | null
           farm_id: string
           final_bird_id?: string | null
           hatch_date: string
@@ -602,7 +602,7 @@ export type Database = {
         Update: {
           brooder_batch_id?: string
           created_at?: string | null
-          farm_breed_id?: string
+          farm_breed_id?: string | null
           farm_id?: string
           final_bird_id?: string | null
           hatch_date?: string

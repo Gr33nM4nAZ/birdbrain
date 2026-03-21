@@ -1,0 +1,1 @@
+ALTER TABLE public.brooder_chicks ALTER COLUMN farm_breed_id DROP NOT NULL;
