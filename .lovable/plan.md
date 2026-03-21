@@ -1,24 +1,51 @@
 
 
-## Plan: Fix Hatch Date and Clean Up Data
+## Issues Found and Plan
 
-### Data Corrections (all via database updates)
+### 1. Sitemap 404 — Wrong URL in netlify.toml
 
-#### 1. Fix hatch date to March 11
-- Update `brooder_batches` row `7ec45762` → `start_date = '2026-03-11'`
-- Update all 8 `brooder_chicks` → `hatch_date = '2026-03-11'`
+The `netlify.toml` redirect for `/sitemap.xml` points to the **wrong backend project**:
+```
+to = "https://lvhgdxqdnkwszphwtrvu.supabase.co/functions/v1/sitemap"
+```
+It should point to `wkejamocxfgqqtqwgpby` (your actual project). This is why you get a 404.
 
-#### 2. Delete 3 orphan brooder_batches
-- Remove empty brooder_batches `0633fdd1`, `db52a8f1`, `b6c62669` (created from failed save attempts, have 0 chicks)
+**Fix**: Update `netlify.toml` line 8 to use the correct URL via the `VITE_SUPABASE_URL` env var pattern, or hardcode the correct project ID.
 
-#### 3. Link chicks to incubation batch and update counts
-- Update `brooder_batches` row `7ec45762` → `incubation_batch_id = 'fc8c4e34-cf2b-4751-8859-d32c335d1d8f'`
-- Update `incubation_batches` row `fc8c4e34` → `total_hatched = 8`, `status = 'hatched'`
-- This makes the batch show 10 eggs set, 8 hatched → 2 remaining
+### 2. Add GA4 to index.html
 
-### How the "2 eggs" question works
-The incubation batch has `total_eggs_set = 10`. Once `total_hatched` is updated to 8, the UI will correctly show 2 eggs still in incubation. Whether the batch status should be `hatched` or remain `set` depends on your intent — I'll set it to `hatched` since chicks have come out.
+You need to add the Google Analytics gtag.js snippet to `index.html` `<head>`. You'll need to provide your **GA4 Measurement ID** (format: `G-XXXXXXXXXX`).
+
+The snippet:
+```html
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-XXXXXXXXXX');
+</script>
+```
+
+### 3. Add UTM Parameter Tracking
+
+Capture UTM parameters on landing and store them so they persist through signup:
+
+- **New utility** `src/lib/utmTracker.ts` — on first page load, reads `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` from the URL and stores them in `sessionStorage`.
+- **Call it from `App.tsx`** on mount.
+- **On signup** in `Auth.tsx`, read stored UTM params and save them to a new `signup_attributions` database table (user_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer, landed_at).
+- **Database migration**: Create `signup_attributions` table with RLS policy allowing users to insert their own row.
 
 ### Files Changed
-- **Database only** — no code changes needed. All updates via SQL.
+| File | Change |
+|---|---|
+| `netlify.toml` | Fix sitemap URL to correct project |
+| `index.html` | Add GA4 script (need your Measurement ID) |
+| `src/lib/utmTracker.ts` | New — capture & store UTM params from URL |
+| `src/App.tsx` | Call UTM capture on mount |
+| `src/pages/Auth.tsx` | Save UTM data on signup |
+| **DB migration** | Create `signup_attributions` table |
+
+### What I Need From You
+- Your **GA4 Measurement ID** (e.g. `G-ABC123XYZ`) to add the tracking script.
 
