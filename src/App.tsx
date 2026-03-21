@@ -1,5 +1,6 @@
 import { Toaster } from "@/components/ui/toaster";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { captureUtmParams } from "@/lib/utmTracker";
 import ResearchBirdDirectory from "./pages/public/ResearchBirdDirectory";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
