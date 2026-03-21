@@ -812,8 +812,8 @@ export default function IncubationBatches() {
                     </Button>
                     <Button 
                       size="sm" 
-                      variant="default"
-                      className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
+                      variant="destructive"
+                      className="w-full gap-1"
                       onClick={() => {
                         setEndBatch(batch);
                         setEndBatchHatchedCount(String(batch.total_hatched || ''));
@@ -1194,10 +1194,14 @@ export default function IncubationBatches() {
         <AlertDialog open={!!endBatch} onOpenChange={(open) => { if (!open) { setEndBatch(null); setEndBatchHatchedCount(''); } }}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>End Batch: {endBatch?.batch_name}</AlertDialogTitle>
+              <AlertDialogTitle className="text-destructive">⚠️ End Batch: {endBatch?.batch_name}</AlertDialogTitle>
               <AlertDialogDescription asChild>
                 <div className="space-y-3">
-                  <p>Complete this batch and free the incubator for the next hatch.</p>
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm">
+                    <Info className="h-4 w-4 mt-0.5 shrink-0" />
+                    <span>This action is <strong>permanent</strong>. Ending the batch will mark it as completed, dismiss all remaining duties, and trigger an incubator sanitization task. This cannot be undone.</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">Complete this batch and free the incubator for the next hatch.</p>
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div className="bg-muted/50 rounded-lg p-3 text-center">
                       <p className="text-2xl font-bold font-heading">{endBatch?.total_eggs_set}</p>
@@ -1241,8 +1245,8 @@ export default function IncubationBatches() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={endBatchEnding}>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleEndBatch} disabled={endBatchEnding} className="bg-farm-green hover:bg-farm-green/90">
-                {endBatchEnding ? 'Completing...' : 'Complete Batch'}
+              <AlertDialogAction onClick={handleEndBatch} disabled={endBatchEnding} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">
+                {endBatchEnding ? 'Ending...' : 'End Batch Permanently'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

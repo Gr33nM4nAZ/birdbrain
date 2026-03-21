@@ -171,6 +171,25 @@ export function CandlingDialog({ open, onOpenChange, batchId, batchName, farmId,
       toast({ title: `${errorCount} egg(s) failed to update`, variant: 'destructive' });
     } else {
       toast({ title: `Candling logged for ${entries.length} egg(s)` });
+
+      // Check if all eggs are now non-viable → auto-end the batch
+      const finalEggs = eggs.map(egg => {
+        const update = changes[egg.id];
+        return update?.candling_status || egg.candling_status;
+      });
+      const NON_VIABLE = ['infertile', 'early_quit', 'blood_ring'];
+      const allRemoved = finalEggs.length > 0 && finalEggs.every(s => NON_VIABLE.includes(s));
+      
+      if (allRemoved) {
+        // Auto-complete the batch since no viable eggs remain
+        await supabase.from('incubation_batches').update({
+          status: 'completed',
+          total_hatched: 0,
+        }).eq('id', batchId);
+        
+        toast({ title: '🛑 Batch auto-ended', description: 'All eggs were marked non-viable. Batch has been completed.' });
+      }
+
       onComplete?.();
       onOpenChange(false);
     }

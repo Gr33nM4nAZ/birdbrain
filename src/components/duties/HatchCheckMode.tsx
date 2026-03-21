@@ -206,10 +206,16 @@ export function HatchCheckMode({ duty, batchId: directBatchId, onComplete }: Hat
 
       // Update incubation batch with hatch results
       if (batchInfo?.id) {
+        // Auto-complete if all eggs are accounted for
+        const newStatus = totalStagedChicks >= batchInfo.egg_count ? 'completed' : 'hatched';
         await supabase.from('incubation_batches').update({
           total_hatched: totalStagedChicks,
-          status: 'hatched',
+          status: newStatus,
         }).eq('id', batchInfo.id);
+        
+        if (newStatus === 'completed') {
+          toast({ title: '✅ Batch auto-completed', description: 'All eggs accounted for — batch ended automatically.' });
+        }
       }
 
       // Auto-update presale inventory with actual hatch count
