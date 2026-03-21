@@ -96,7 +96,7 @@ export default function ChickNursery() {
   }
 
   const handleMarkDeceased = async () => {
-    if (!deceasedChick) return;
+    if (!deceasedChick || !currentFarm) return;
     setMarkingDeceased(true);
     try {
       const { error } = await supabase
@@ -105,8 +105,36 @@ export default function ChickNursery() {
         .eq('id', deceasedChick.id);
       
       if (error) throw error;
+
+      // Decrement presale inventory linked to this chick's batch
+      if (deceasedChick.brooder_batch_id) {
+        // Find the incubation batch linked to this brooder batch
+        const { data: brooderBatch } = await supabase
+          .from('brooder_batches')
+          .select('incubation_batch_id')
+          .eq('id', deceasedChick.brooder_batch_id)
+          .single();
+
+        if (brooderBatch?.incubation_batch_id) {
+          // Find presale inventory linked to this incubation batch (via notes convention)
+          const { data: presaleItems } = await supabase
+            .from('presale_inventory')
+            .select('id, quantity_available')
+            .eq('farm_id', currentFarm.id)
+            .ilike('notes', `%incubation_batch:${brooderBatch.incubation_batch_id}%`);
+
+          if (presaleItems && presaleItems.length > 0) {
+            const item = presaleItems[0];
+            const newQty = Math.max((item.quantity_available || 0) - 1, 0);
+            await supabase
+              .from('presale_inventory')
+              .update({ quantity_available: newQty } as any)
+              .eq('id', item.id);
+          }
+        }
+      }
       
-      toast({ title: 'Chick marked as deceased', description: 'Sorry for your loss.' });
+      toast({ title: 'Chick marked as deceased', description: 'Sorry for your loss. Inventory updated.' });
       setDeceasedChick(null);
       fetchChicks();
     } catch (err: any) {

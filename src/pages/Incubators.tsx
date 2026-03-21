@@ -307,6 +307,24 @@ export default function Incubators() {
                   />
                 </div>
                 <div className="space-y-2">
+                  <Label htmlFor="humidity_checks">Humidity Checks Per Day</Label>
+                  <Select
+                    value={formData.humidity_checks_per_day}
+                    onValueChange={(v) => setFormData(prev => ({ ...prev, humidity_checks_per_day: v }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1× daily</SelectItem>
+                      <SelectItem value="2">2× daily (Morning & Evening)</SelectItem>
+                      <SelectItem value="3">3× daily (AM, Noon, PM)</SelectItem>
+                      <SelectItem value="4">4× daily (every 6 hours)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">How often to check humidity & temp during incubation</p>
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="notes">Notes</Label>
                   <Textarea
                     id="notes"
