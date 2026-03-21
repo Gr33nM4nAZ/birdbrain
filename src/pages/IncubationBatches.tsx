@@ -123,6 +123,7 @@ export default function IncubationBatches() {
   const { currentFarm } = useFarm();
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const { canUseIncubation, isFreeTier } = useSubscription();
   const [batches, setBatches] = useState<IncubationBatch[]>([]);
   const [incubators, setIncubators] = useState<Tables<'incubators'>[]>([]);
