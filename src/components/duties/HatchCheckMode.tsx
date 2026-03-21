@@ -220,6 +220,8 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
       }
 
       // Online path
+      const hatchDateStr = format(hatchDate, 'yyyy-MM-dd');
+      
       for (const group of stagedGroups) {
         const { data: batch, error: batchErr } = await supabase
           .from('brooder_batches')
@@ -227,7 +229,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
             brooder_id: group.brooderId,
             farm_id: currentFarm.id,
             created_by_user_id: user.id,
-            start_date: new Date().toISOString().split('T')[0],
+            start_date: hatchDateStr,
             total_chicks_in: group.chicks.length,
             status: 'active',
             incubation_batch_id: batchInfo?.id || null,
@@ -241,7 +243,7 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
           brooder_batch_id: batch.id,
           farm_id: currentFarm.id,
           farm_breed_id: batchInfo?.farm_breed_id || '',
-          hatch_date: new Date().toISOString().split('T')[0],
+          hatch_date: hatchDateStr,
           sex: c.sex,
           status: 'healthy',
         }));
@@ -250,6 +252,14 @@ export function HatchCheckMode({ duty, onComplete }: HatchCheckModeProps) {
         if (chickErr) throw chickErr;
 
         await supabase.from('brooders').update({ is_occupied: true }).eq('id', group.brooderId);
+      }
+
+      // Update incubation batch with hatch results
+      if (batchInfo?.id) {
+        await supabase.from('incubation_batches').update({
+          total_hatched: totalStagedChicks,
+          status: 'hatched',
+        }).eq('id', batchInfo.id);
       }
 
       // Auto-update presale inventory with actual hatch count
