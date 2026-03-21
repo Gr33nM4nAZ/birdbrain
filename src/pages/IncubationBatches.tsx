@@ -729,7 +729,7 @@ export default function IncubationBatches() {
             </div>
           )}
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-2 pt-2 flex-wrap">
             {isActive ? (
               <>
                 <Button variant="outline" size="sm" className="flex-1" onClick={() => setCandlingBatch(batch)}>
@@ -739,6 +739,20 @@ export default function IncubationBatches() {
                   View Details
                   <ArrowRight className="h-3 w-3" />
                 </Button>
+                {(daysUntilHatch <= 0 || batch.status === 'hatched') && (
+                  <Button 
+                    size="sm" 
+                    variant="default"
+                    className="w-full gap-1 bg-farm-green hover:bg-farm-green/90"
+                    onClick={() => {
+                      setEndBatch(batch);
+                      setEndBatchHatchedCount(String(batch.total_hatched || ''));
+                    }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    End Batch
+                  </Button>
+                )}
               </>
             ) : (
               <Button variant="outline" size="sm" className="flex-1" onClick={() => openBatchDetails(batch)}>
