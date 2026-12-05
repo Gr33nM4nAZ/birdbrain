@@ -21,8 +21,7 @@ export default function FoundingTesters() {
   useEffect(() => {
     const fetchSlots = async () => {
       const { data } = await supabase
-        .from("founding_member_slots")
-        .select("total_slots, claimed_count")
+        .rpc("get_public_founding_slots")
         .single();
       
       if (data) setSlotsRemaining(data.total_slots - data.claimed_count);

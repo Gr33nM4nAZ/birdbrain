@@ -4794,6 +4794,13 @@ export type Database = {
         }[]
       }
       get_public_farm_name: { Args: { _farm_id: string }; Returns: string }
+      get_public_founding_slots: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          claimed_count: number
+          total_slots: number
+        }[]
+      }
       get_user_farm_role: {
         Args: { _farm_id: string }
         Returns: Database["public"]["Enums"]["app_role"]

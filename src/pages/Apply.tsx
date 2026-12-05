@@ -33,8 +33,7 @@ export default function Apply() {
   useEffect(() => {
     const fetchSlots = async () => {
       const { data } = await supabase
-        .from("founding_member_slots")
-        .select("total_slots, claimed_count")
+        .rpc("get_public_founding_slots")
         .single();
       
       if (data) {
