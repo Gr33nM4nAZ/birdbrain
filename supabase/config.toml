@@ -1,9 +1,1 @@
-project_id = "wkejamocxfgqqtqwgpby"
-
-[functions]
-  [functions.auth-email-hook]
-    verify_jwt = false
-  [functions.generate-bird-illustration]
-    verify_jwt = false
-  [functions.send-notification-email]
-    verify_jwt = false
+project_id = "lvhgdxqdnkwszphwtrvu"
